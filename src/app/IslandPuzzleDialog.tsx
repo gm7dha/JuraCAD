@@ -621,7 +621,7 @@ export function IslandPuzzleDialog() {
   );
   const named = puzzle?.pieces.filter((p) => p.region).length ?? 0;
   // Plain, with a border of sea: the sea's top drawn blue in the 3D view.
-  const plainPaint = useMemo(() => (puzzle?.seaLevel !== undefined ? puzzle.pieces.map((p) => seaPreview(p.bodies, puzzle.seaLevel!)) : null), [puzzle]);
+  const plainPaint = useMemo(() => (!colourOn && puzzle?.seaLevel !== undefined ? puzzle.pieces.map((p) => seaPreview(p.bodies, puzzle.seaLevel!)) : null), [puzzle, colourOn]);
   const nearbyIslands = typeof area !== "string" ? (area.only?.nearby ?? []) : [];
 
   return (
