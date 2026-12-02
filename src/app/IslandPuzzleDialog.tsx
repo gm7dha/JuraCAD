@@ -18,6 +18,7 @@ import { boundariesOnGrid, boundaryLevels, featuresOnGrid, featureSummary, level
 import { allPlatesZip, IN_PLACE_SETTINGS, plate3mf, platesByLevel, platesFor, platesInPlace, TOWER_ROOM, towerWhere, type BedRect } from "../terrain/puzzle3mf";
 import { GROUND_BROWN, islandBands, mapOnPuzzle, mapRaster, NO_MAP, SEA_BLUE, type HeightScale } from "../terrain/colour";
 import { undersideLoops } from "../terrain/topOutline";
+import { MOST_SEA_MARGIN, SEA_MARGIN, seaPreview, withNearby, withSea } from "../terrain/islandSea";
 import { ColourDownloads, ColourPanel, useBandsFollow, useColoured, useUsualColour } from "./PuzzleColour";
 import { bandsIn, MaterialSelect, useMaterialFollow, usePuzzleMaterial } from "./PuzzleMaterial";
 import { lochLayers } from "../terrain/groundMarks";
@@ -128,6 +129,7 @@ function coastFetchingNote(state: CoastState | null, now: number): string {
   return `Getting the coastline from OpenStreetMap (asking both map servers, ${s} s so far)…${busy}${slow}`;
 }
 
+const NO_NEARBY: ReadonlySet<string> = new Set<string>();
 const areaKey = (a: Area) => `${a.sw.e},${a.sw.n},${a.width},${a.height}`;
 
 const sameArea = (a: Area | null, b: Area | null) => !!a && !!b && a.sw.e === b.sw.e && a.sw.n === b.sw.n && a.width === b.width && a.height === b.height;
@@ -147,6 +149,12 @@ export function IslandPuzzleDialog() {
   const [printer, setPrinter] = useState(() => loadPrinter());
   const bed = printerBed(printer);
   const [spec, setSpec] = useState<Omit<IslandSpec, "bed">>(() => ({ ...ISLAND_DEFAULTS }));
+  // A border of sea round the coast (on at first): its width (mm on the puzzle) and whether it's on.
+  const [seaOn, setSeaOn] = useState(true);
+  const [seaMm, setSeaMm] = useState(SEA_MARGIN);
+  // A list island's nearby small islands taken in (none at first; forgotten when another island is chosen).
+  const [nearby, setNearby] = useState<ReadonlySet<string>>(NO_NEARBY);
+  useEffect(() => setNearby(NO_NEARBY), [islandId]);
   // How the island is cut: into pieces, along boundaries, or not at all — one solid model ("one").
   const [cutBy, setCutBy] = useState<"pieces" | "boundaries" | "one">("pieces");
   const onePiece = cutBy === "one";
@@ -188,8 +196,8 @@ export function IslandPuzzleDialog() {
   // Which land is kept ("every island", a list island's own land) is decided on the whole area, so a trim through the
   // island doesn't make its cut edge "the area's edge" and drop it.
   const used = useMemo(
-    () => (loaded ? trimmedIsland(loaded.area, loaded.grid, trim, { sea: spec.sea, land: spec.land, only: loaded.area.only, ...(coast ? { coast, coastOk } : {}) }) : null),
-    [loaded, trim, spec.sea, spec.land, coast, coastOk],
+    () => (loaded ? trimmedIsland(loaded.area, loaded.grid, trim, { sea: spec.sea, land: spec.land, only: withNearby(loaded.area.only, nearby), ...(coast ? { coast, coastOk } : {}) }) : null),
+    [loaded, trim, spec.sea, spec.land, coast, coastOk, nearby],
   );
   // The map file the heights came from, if they did: it is the map for marks (and boundaries, if it has them).
   const fileMap = loaded?.area.osm ? { name: loaded.area.name, data: loaded.area.osm, fetched: null } : null;
@@ -433,7 +441,7 @@ export function IslandPuzzleDialog() {
   const putTogether = !!spec.inPlace || onePiece;
   const placeBed: [number, number, number] = putTogether ? (printerInfo?.slicerBed ?? bed) : bed;
   const keepOut: BedRect[] = [...(printerInfo?.bedExclude ?? []), ...(printerInfo?.oneNozzleOnly ?? [])];
-  const only = loaded?.area.only;
+  const only = withNearby(loaded?.area.only, nearby);
   const fullSpec: IslandSpec = {
     ...(putTogether ? { ...spec, inPlace: true, bed: placeBed, keepOut, tower: colourOn && !towerOff } : { ...spec, bed }),
     ...(onePiece ? { onePiece: true, scale: Math.min(spec.scale, 1) } : {}),
@@ -441,7 +449,8 @@ export function IslandPuzzleDialog() {
     // (Its sea lochs still stay sea: `only` with no keep points.)
     ...(used?.decided ? { land: "all" as const, ...(only?.sea ? { only: { keep: [], sea: only.sea } } : {}) } : only ? { only } : {}),
     // Lochs' flat tops on the colour panel's layers (only with water, so other layer changes don't rebuild).
-    ...lochLayers(colourOn, colour, features),
+    ...lochLayers(colourOn, colour, features, seaOn && seaMm > 0),
+    ...(seaOn && seaMm > 0 ? { seaMargin: seaMm } : {}),
   };
   const problems = islandChecks(fullSpec);
   const specKey = JSON.stringify(fullSpec);
@@ -599,7 +608,7 @@ export function IslandPuzzleDialog() {
   // How ground heights sit in the puzzle (base + height × relief / highest), and the map over it, for colouring.
   const scaleKey = puzzle ? [spec.base, spec.relief, puzzle.high].join(",") : "";
   const scale: HeightScale | null = useMemo(() => (puzzle ? { z0: spec.base, h0: 0, mmPerM: spec.relief / Math.max(puzzle.high, 1) } : null), [scaleKey]);
-  const puzzleMap = useMemo(() => (puzzle && loaded ? mapOnPuzzle(featuresForIsland(features, puzzle.k).features, (puzzle.origin ?? used?.sw ?? loaded.area.sw).e, (puzzle.origin ?? used?.sw ?? loaded.area.sw).n, puzzle.k) : NO_MAP), [puzzle, features]);
+  const puzzleMap = useMemo(() => (puzzle && loaded ? mapOnPuzzle(withSea(featuresForIsland(features, puzzle.k).features, puzzle.sea), (puzzle.origin ?? used?.sw ?? loaded.area.sw).e, (puzzle.origin ?? used?.sw ?? loaded.area.sw).n, puzzle.k) : NO_MAP), [puzzle, features]);
   const mapSize: [number, number] = puzzle ? [puzzle.width, puzzle.height] : [1, 1];
   const paintMap = useMemo(() => mapRaster(puzzleMap, mapSize[0], mapSize[1]), [puzzleMap]);
   const { coloured, working: colouring, error: colourError } = useColoured(colourOn ? puzzle?.pieces ?? null : null, colour, scale, puzzleMap, mapSize, paintMap);
@@ -611,6 +620,9 @@ export function IslandPuzzleDialog() {
     </span>
   );
   const named = puzzle?.pieces.filter((p) => p.region).length ?? 0;
+  // Plain, with a border of sea: the sea's top drawn blue in the 3D view.
+  const plainPaint = useMemo(() => (puzzle?.seaLevel !== undefined ? puzzle.pieces.map((p) => seaPreview(p.bodies, puzzle.seaLevel!)) : null), [puzzle]);
+  const nearbyIslands = typeof area !== "string" ? (area.only?.nearby ?? []) : [];
 
   return (
     <Modal title="Island puzzle" onClose={close} width={1280}>
@@ -668,7 +680,32 @@ export function IslandPuzzleDialog() {
             </>
           )}
           {typeof area !== "string" && area.only ? (
-            <p className="muted small">Only {area.name} itself is used. Other land in the area is left out, and any land the height data wrongly joins on (at a bridge or narrow strait) is cut away.</p>
+            <>
+              <p className="muted small">Only {area.name} itself is used. Other land in the area is left out, and any land the height data wrongly joins on (at a bridge or narrow strait) is cut away.</p>
+              {nearbyIslands.length > 0 && (
+                <fieldset className="mountain-choices island-nearby">
+                  <legend className="small">Include nearby small islands</legend>
+                  {nearbyIslands.map((n) => (
+                    <label key={n.id} className="mountain-check">
+                      <input
+                        type="checkbox"
+                        checked={nearby.has(n.id)}
+                        onChange={(e) =>
+                          setNearby((s) => {
+                            const next = new Set(s);
+                            if (e.target.checked) next.add(n.id);
+                            else next.delete(n.id);
+                            return next;
+                          })
+                        }
+                      />{" "}
+                      {n.name}
+                    </label>
+                  ))}
+                  <p className="muted small">{seaOn ? "With the border of sea, sea between them and the island is printed too, so they join the puzzle." : "Without the border of sea, each prints as loose pieces of its own."}</p>
+                </fieldset>
+              )}
+            </>
           ) : (
           <div className="mountain-row">
             <span>Land</span>
@@ -868,6 +905,20 @@ export function IslandPuzzleDialog() {
             </span>
           </div>
           <div className="mountain-row">
+            <span>Sea</span>
+            <span>
+              <label className="mountain-check">
+                <input type="checkbox" checked={seaOn} onChange={(e) => setSeaOn(e.target.checked)} /> A border of sea round the coast:
+              </label>{" "}
+              {numberBox(seaMm, (v) => setSeaMm(v), 1, 0, MOST_SEA_MARGIN, "mm", !seaOn)}
+            </span>
+          </div>
+          {seaOn && (
+            <p className="muted small">
+              The sea follows the coast's shape, flat and a little below the land, and is cut into pieces with it (so narrow bits of land get more to hold on to). Where two coasts are close, the sea between them is printed too; sea lochs and inlets come out as sea. In colour it prints in the water's colour.
+            </p>
+          )}
+          <div className="mountain-row">
             <span>Hills</span>
             <span>
               {numberBox(spec.relief, (v) => set("relief", v), 1, 0, 150, "mm")}
@@ -931,7 +982,7 @@ export function IslandPuzzleDialog() {
                   pick={puzzle && loaded ? { lines: pickableLines(featuresForIsland(mapFeatures, puzzle.k).features.lines, dropped, landIds.current), dropped, onChange: setDropped, pending: working } : null}
                   origin={puzzle ? (puzzle.origin ?? used?.sw ?? loaded?.area.sw ?? null) : null}
                 />
-                <Mountain3D puzzle={puzzle} explode={onePiece ? 0 : explode} paint={colourOn ? (coloured?.preview ?? null) : null} />
+                <Mountain3D puzzle={puzzle} explode={onePiece ? 0 : explode} paint={colourOn ? (coloured?.preview ?? null) : plainPaint} />
               </div>
               {!onePiece && (
                 <label className="mountain-explode small">
@@ -951,7 +1002,7 @@ export function IslandPuzzleDialog() {
                     <strong>{onePiece ? (puzzle.pieces.length === 1 ? "Printed as one piece" : `Printed as one piece, with ${puzzle.pieces.length - 1} other ${puzzle.pieces.length === 2 ? "island" : "islands"} beside it`) : `${puzzle.pieces.length} pieces`}</strong>
                     {puzzle.alongBoundaries ? ` cut along ${levelName(usedLevel).toLowerCase()}${named ? ` (${named} named)` : ""}` : ""} — finished{" "}
                     {placed ? `${Math.round(placed.size[0])} × ${Math.round(placed.size[1])}` : `${Math.round(puzzle.width)} × ${Math.round(puzzle.height)}`} mm, {spec.base} mm thick at the coast and {Math.round(spec.base + spec.relief)} mm
-                    on the highest ground ({Math.round(puzzle.high)} m). 1 mm is {formatDistance(1 / puzzle.k)} across.
+                    on the highest ground ({Math.round(puzzle.high)} m){puzzle.sea ? `, with ${fullSpec.seaMargin ?? seaMm} mm of sea round the coast` : ""}. 1 mm is {formatDistance(1 / puzzle.k)} across.
                   </p>
                   <p className="muted">
                     {onePiece ? "" : `${puzzle.joins} dovetails hold the pieces together`}
