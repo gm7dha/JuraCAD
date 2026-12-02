@@ -8,6 +8,12 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.134 — Small fixes: nearer colours, the touch toolbar and Move face's arrow
+- Material box: PETG Matte and ABS now get greener greens for the lowland (Avocado Green and Olive) instead of browns, as colours are matched by shade as well as closeness.
+- Touch screens up to 1400 px wide (an iPad Pro sideways) get the touch toolbar, so nothing is cut off.
+- Move face on a hole or boss: the arrow in the view no longer jumps back and forth while you drag it.
+- The aux-nozzle note in the puzzle windows has its missing space back.
+
 ## v0.133 — Breakaway layers with colour, a Material box and the X2D's aux nozzle
 - Mountain puzzle: "All in one go, with breakaway layers between" works with colour bands too (it was always greyed out, as the window starts in colour bands); the breakaway filament gets the next free slot. Full colour still can't, and the window says why.
 - Put together, the puzzle now fits the bed at 100% (it used to say it didn't fit).
