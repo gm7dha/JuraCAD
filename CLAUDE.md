@@ -2280,6 +2280,24 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   ~0.5 s (tests/coastBig). Failures are never cached and the note offers "Try again" (`coastTry`); the note says
   COAST_UNUSED when the puzzle didn't use it. Tests: tests/overpass. Lochs inland aren't coastline (land, at their heights). Tests: tests/coastline (pure + a Jura-like loch, a pool filled, a height gap), coastlineReal (wiggly coasts crossing
   the box's sides/corners exactly, ways shuffled, doubled points, islands touching the edge, every cell vs the true land).
+  Border of sea (the owner's wish): `IslandSpec.seaMargin` (mm on the puzzle; missing/0 = byte for byte as before; the window's
+  "A border of sea round the coast", on at `SEA_MARGIN` 10, ≤ `MOST_SEA_MARGIN` 30). Pure `src/terrain/islandSea.ts`: `seaBand` =
+  non-land cells within margin + ½ cell of the kept land (distanceTransform), closed-in sea kept (`holes.keptCells`) and any sea
+  the band closes in (flood from the area's edge, diagonals too) — land never changes; land left out (mainland, other islands)
+  inside it is sea. buildIsland labels/cuts/pieces `printed` = land ∪ band (Voronoi, boundaries, one piece alike), so dovetails sit
+  in the sea too; with a margin fillEnclosed fills only ground > 0 m, pinholes (`COAST_SPECK`) and map lochs (sea ≤ 0 stays sea).
+  The band goes to groundMarks as ONE water shape (`maskRings`: its cells' edges as even–odd rings, corners set `hair` = 1e-3 cell
+  off the grid — the marks' grid points fall on them), so it's flat at the lowest shore − WATER_DROP on a print layer (base − 0.5 →
+  2.4 at base 3) and always ≤ base − one layer (the snap steps it down; water isn't clamped to LEAST_BASE in `lowered`); a base
+  under `SEA_LEAST_BASE` 2 with a border is refused by islandChecks; no marks in it; marks' lines clipped to the land (`isLand`). `IslandPuzzle.sea` (rings, OS m) + `seaLevel`; the
+  dialog adds the sea to the colour map (`withSea`) so bands' splitWater makes it the water filament and full colour paints it;
+  `lochLayers(…, moreWater)`; plain 3D preview `seaPreview` (faces at seaLevel blue); the top view draws it as a water mark (not
+  counted). Put together, the box grows by margin/k (settled in a few rounds). Nearby small islands: `IslandOnly.nearby`
+  (`NearbyIsland`: `apart` indexes into `only.apart` and/or own `keep`, own `sea`), `withNearby(only, chosen)` (none = the same
+  object) → keep instead of apart; the window's ticks under the island (session only, reset with the island). Arran: Holy Isle
+  (+ a Lamlash Bay sea point), Pladda; Skye: Raasay, Rona, Scalpay, Soay, Pabay (apart points 4–8, Raasay also a keep point of its own; every nearby island has an
+  apart point, so unticked it's cut away even when the data joins it on); Mull: Ulva, Gometra,
+  Inch Kenneth, Erraid, Iona, Calve; Lewis and Harris: its apart islands but North Uist and Vaccasay. Tests: tests/islandSea.
   Plugs and pinholes (v0.75): a hole in a piece's outline is given to it whole — thin cells of others, a bit of another
   piece cut off from its body (`mainBody`), sea that isn't kept (`FilledHoles.keptCells`), a pinhole — unless it's kept
   sea, holds another piece's body (an islet piece) or a live tab's knob. A dovetail whose knob is no longer in its piece's

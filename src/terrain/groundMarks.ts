@@ -58,8 +58,8 @@ export interface PrintLayers {
  * the map and layers other than the usual 0.2 mm (so nothing else rebuilds when the layer height changes, and the usual
  * spec stays as it was).
  */
-export function lochLayers(colourOn: boolean, colour: { layer: number; firstLayer?: number }, features: MapFeatures): { printLayer?: PrintLayers } {
-  if (!colourOn || !features.shapes.some((s) => s.kind === "water")) return {};
+export function lochLayers(colourOn: boolean, colour: { layer: number; firstLayer?: number }, features: MapFeatures, moreWater = false): { printLayer?: PrintLayers } {
+  if (!colourOn || (!moreWater && !features.shapes.some((s) => s.kind === "water"))) return {};
   const first = colour.firstLayer ?? colour.layer;
   if (Math.abs(colour.layer - PRINT_LAYER) < 1e-9 && Math.abs(first - PRINT_LAYER) < 1e-9) return {};
   return { printLayer: first === colour.layer ? { layer: colour.layer } : { layer: colour.layer, first } };

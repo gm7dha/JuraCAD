@@ -21,7 +21,16 @@ export interface IslandPlace {
 
 type LatLon = [number, number];
 
-const around = (id: string, name: string, lat: number, lon: number, kmWide: number, kmTall: number, keep?: LatLon[], apart?: LatLon[], sea?: LatLon[]): IslandPlace => {
+/** A small island near a list island that may be taken in: its `apart` points (indexes), keep points of its own, sea points. */
+interface Nearby {
+  id: string;
+  name: string;
+  apart?: number[];
+  keep?: LatLon[];
+  sea?: LatLon[];
+}
+
+const around = (id: string, name: string, lat: number, lon: number, kmWide: number, kmTall: number, keep?: LatLon[], apart?: LatLon[], sea?: LatLon[], nearby?: Nearby[]): IslandPlace => {
   const c = latLonToGrid({ lat, lon });
   const width = kmWide * 1000;
   const height = kmTall * 1000;
@@ -30,7 +39,23 @@ const around = (id: string, name: string, lat: number, lon: number, kmWide: numb
     const g = latLonToGrid({ lat: la, lon: lo });
     return { e: Math.round(g.e), n: Math.round(g.n) };
   };
-  if (keep) place.only = { keep: keep.map(grid), ...(apart ? { apart: apart.map(grid) } : {}), ...(sea ? { sea: sea.map(grid) } : {}) };
+  if (keep)
+    place.only = {
+      keep: keep.map(grid),
+      ...(apart ? { apart: apart.map(grid) } : {}),
+      ...(sea ? { sea: sea.map(grid) } : {}),
+      ...(nearby
+        ? {
+            nearby: nearby.map((n) => ({
+              id: n.id,
+              name: n.name,
+              ...(n.apart ? { apart: n.apart } : {}),
+              ...(n.keep ? { keep: n.keep.map(grid) } : {}),
+              ...(n.sea ? { sea: n.sea.map(grid) } : {}),
+            })),
+          }
+        : {}),
+    };
   return place;
 };
 
@@ -40,7 +65,11 @@ export const ISLANDS: IslandPlace[] = [
   // Arran without Holy Isle or Pladda, which the height data can join to it across the narrow sounds at Lamlash and
   // Kildonan (and Lamlash Bay, closed in between, would then be filled as land): points on Goatfell, Beinn Bharrain and
   // the southern moors; others on Holy Isle's top and on Pladda.
-  around("arran", "Isle of Arran", 55.58, -5.22, 32, 40, [[55.626, -5.192], [55.635, -5.3], [55.5, -5.21]], [[55.525, -5.071], [55.427, -5.119]]),
+  // Either may be taken in (the window's ticks): Holy Isle with Lamlash Bay kept as sea between them.
+  around("arran", "Isle of Arran", 55.58, -5.22, 32, 40, [[55.626, -5.192], [55.635, -5.3], [55.5, -5.21]], [[55.525, -5.071], [55.427, -5.119]], undefined, [
+    { id: "holy-isle", name: "Holy Isle", apart: [0], sea: [[55.532, -5.1]] },
+    { id: "pladda", name: "Pladda", apart: [1] },
+  ]),
   // Tiny (about 1.2 × 0.9 km, 338 m high), so a small area: it's then printed about 10 cm long.
   around("ailsa-craig", "Ailsa Craig", 55.2525, -5.1158, 3, 3, [[55.2525, -5.1158]]),
   // The Isle of Wight without the mainland (the height data may join it across the Solent's narrows at Hurst): points at
@@ -78,6 +107,14 @@ export const ISLANDS: IslandPlace[] = [
     [[56.4241, -6.0152], [56.4603, -5.7803], [56.3744, -5.8819], [56.573, -6.1369], [56.321, -6.1419], [56.3248, -6.3447]],
     [[56.4771, -6.2077], [56.4905, -6.2888], [56.4417, -6.1632], [56.2943, -6.3687], [56.3342, -6.4105], [56.6175, -6.0423], [56.556, -5.8256]],
     [[56.388, -5.73], [56.431, -5.672], [56.4729, -6.0366], [56.366, -6.084]],
+    [
+      { id: "ulva", name: "Ulva", apart: [0] },
+      { id: "gometra", name: "Gometra", apart: [1] },
+      { id: "inch-kenneth", name: "Inch Kenneth", apart: [2] },
+      { id: "erraid", name: "Erraid", apart: [3] },
+      { id: "iona", name: "Iona", apart: [4] },
+      { id: "calve", name: "Calve Island", apart: [5] },
+    ],
   ),
   // Islay without Jura (across the Sound of Islay): points in its east, on the Rinns and on the Oa.
   around("islay", "Islay", 55.76, -6.27, 46, 44, [[55.82, -6.17], [55.76, -6.42], [55.62, -6.25]]),
@@ -94,7 +131,18 @@ export const ISLANDS: IslandPlace[] = [
     90,
     92,
     [[57.23, -6.2], [57.507, -6.183], [57.4, -6.65], [57.1, -5.94], [57.245, -5.75], [57.235, -5.975]],
-    [[57.31, -5.6], [57.2, -5.58], [57.45, -5.7], [57.07, -5.6]],
+    // Then Raasay (Dùn Caan), Rona, Scalpay, Soay and Pabay, so they're cut away if the height data joins them on.
+    [[57.31, -5.6], [57.2, -5.58], [57.45, -5.7], [57.07, -5.6], [57.393, -6.03], [57.555, -5.978], [57.3, -5.97], [57.152, -6.225], [57.268, -5.855]],
+    undefined,
+    // Small islands round it that may be taken in (not the mainland, nor the Small Isles further south); Raasay also by a
+    // point in its north, near Brochel.
+    [
+      { id: "raasay", name: "Raasay", apart: [4], keep: [[57.46, -6.04]] },
+      { id: "rona", name: "Rona", apart: [5] },
+      { id: "scalpay", name: "Scalpay", apart: [6] },
+      { id: "soay", name: "Soay", apart: [7] },
+      { id: "pabay", name: "Pabay", apart: [8] },
+    ],
   ),
   // Lewis and Harris, the one main island, alone (the owner's wish): without Scalpay (bridged across a 300 m narrows),
   // Great Bernera (bridged in Loch Roag), Little Bernera, Vacasay (Loch Roag), Scarp (the Kyle of Scarp off Huisinis),
@@ -164,6 +212,25 @@ export const ISLANDS: IslandPlace[] = [
       [58.1977, -6.8814],
       [58.2405, -6.9129],
       [58.1252, -6.8706],
+    ],
+    [
+      { id: "scalpay", name: "Scalpay", apart: [0] },
+      { id: "great-bernera", name: "Great Bernera", apart: [1] },
+      { id: "little-bernera", name: "Little Bernera", apart: [2] },
+      { id: "vacasay", name: "Vacasay", apart: [3] },
+      { id: "vuia-mor", name: "Vuia Mòr", apart: [18] },
+      { id: "scarp", name: "Scarp", apart: [4] },
+      { id: "taransay", name: "Taransay", apart: [5] },
+      { id: "soay-mor", name: "Soay Mòr", apart: [17] },
+      { id: "shiants", name: "The Shiant Isles", apart: [6] },
+      { id: "seaforth-island", name: "Seaforth Island", apart: [7] },
+      { id: "eilean-liubhaird", name: "Eilean Liubhaird", apart: [8] },
+      { id: "eilean-chalaibrigh", name: "Eilean Chalaibrigh", apart: [9] },
+      { id: "eilean-chaluim-chille", name: "Eilean Chaluim Chille", apart: [15] },
+      { id: "stockinish", name: "Stockinish Island", apart: [16] },
+      { id: "ensay", name: "Ensay", apart: [10] },
+      { id: "killegray", name: "Killegray", apart: [11] },
+      { id: "berneray", name: "Berneray", apart: [12] },
     ],
   ),
   around("orkney", "Orkney", 59.06, -2.9, 72, 82),

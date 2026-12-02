@@ -20,6 +20,7 @@ import { coastAgrees, coastMask, LEFT_OUT_BELOW } from "./coastline";
 import { BUILDING_LEAST, groundMarks, onPrintLayer, PRINT_LAYER, type GroundMarks, type PrintLayers } from "./groundMarks";
 import { cutGrooves, type GrooveIndex } from "./grooveCut";
 import { smoothedFeatures } from "./smoothLines";
+import { maskRings, MOST_SEA_MARGIN, seaBand } from "./islandSea";
 import type { Body, PuzzlePiece } from "./mountainPuzzle";
 import { NO_FEATURES, type MapFeatures, type OsmLineKind } from "./osm";
 import { bestRoom, centredRooms, platesInPlace, roomScale, towerCorner, towerSpot, type BedRect } from "./puzzle3mf";
@@ -63,6 +64,11 @@ export interface IslandSpec {
    * gap; `piece`, `fit` and `seed` are not used). Missing: the jigsaw.
    */
   onePiece?: boolean;
+  /**
+   * A border of sea round the coast (mm on the puzzle; missing or 0: none, the puzzle is the land alone): every cell that
+   * isn't land within this of the kept land is printed as flat sea a little below the base, cut into pieces with the land.
+   */
+  seaMargin?: number;
 }
 
 /**
@@ -78,6 +84,19 @@ export interface IslandOnly {
    * Points in sea lochs that stay sea even when the height data closes their mouths (Mull's Loch Spelve and Loch Don):
    * a closed-in patch holding one is never filled in. Used with no keep points too (a trimmed area, decided already).
    */
+  sea?: { e: number; n: number }[];
+  /**
+   * Small islands nearby that may be taken in (the window's ticks; none by default): each by its points in `apart`
+   * (indexes) and/or keep points of its own, and sea points of its own (a bay between it and the island). See `withNearby`.
+   */
+  nearby?: NearbyIsland[];
+}
+
+export interface NearbyIsland {
+  id: string;
+  name: string;
+  apart?: number[];
+  keep?: { e: number; n: number }[];
   sea?: { e: number; n: number }[];
 }
 
@@ -172,6 +191,9 @@ export interface IslandPuzzle {
   tabs: IslandTab[];
   /** Land and sea came from OpenStreetMap's coastline (missing: from the heights). */
   coastline?: true;
+  /** The border of sea round the coast (missing: none): its rings on the OS grid (m), and its flat top's height (mm). */
+  sea?: [number, number][][];
+  seaLevel?: number;
   /** Dovetails left out as too thin at the neck to hold (missing: none). */
   droppedTabs?: number;
   /** The ground's height (mm) at x, y — the one field every piece's top is drawn from, marks and all. */
@@ -186,6 +208,8 @@ export const smallestPiece = (piece: number) => Math.max(60, (0.4 * piece) ** 2)
 
 /** The thinnest base allowed (mm): map marks never take the ground below it either. */
 export const LEAST_BASE = 1.5;
+/** The thinnest base with a border of sea (mm): the sea's top then fits a print layer below the coast and still on LEAST_BASE or more. */
+export const SEA_LEAST_BASE = 2;
 /** Shortest line (mm on the puzzle) and smallest loch (mm²) worth pressing in; smaller ones would be dimples. */
 export const LEAST_MARK_LINE = 3;
 export const LEAST_MARK_WATER = 4;
@@ -202,6 +226,8 @@ export function islandChecks(spec: IslandSpec): string[] {
   if (!(spec.base >= LEAST_BASE && spec.base <= 30)) out.push("The base should be between 1.5 and 30 mm.");
   if (!(spec.relief >= 0 && spec.relief <= 150)) out.push("The highest ground should be between 0 and 150 mm above the base.");
   if (!spec.onePiece && !(spec.fit >= 0 && spec.fit <= 0.5)) out.push("The fit gap should be between 0 and 0.5 mm.");
+  if (spec.seaMargin !== undefined && !(spec.seaMargin >= 0 && spec.seaMargin <= MOST_SEA_MARGIN)) out.push(`The border of sea should be between 0 and ${MOST_SEA_MARGIN} mm.`);
+  if (spec.seaMargin && spec.base < SEA_LEAST_BASE) out.push(`With a border of sea, the base should be at least ${SEA_LEAST_BASE} mm thick, so the sea can sit a layer below the coast.`);
   if (spec.inPlace && !(spec.scale <= 1 + 1e-9)) out.push("Printed put together, the whole island has to fit on the bed — the scale can be at most 100%.");
   return out;
 }
@@ -806,16 +832,33 @@ export function makeIslandPuzzle(
   // so "every island" still sees which land ran off it — never past the area, which has no heights there), and that —
   // not the whole area — is what fills the bed (or the best free part of it) at 100%.
   const box = landBox(grid, sw, areaWidth, areaHeight, spec.sea, spec.land, spec.only, fits ? coast : undefined, true);
-  const pad = Math.max(box.w, box.h) * 0.01 + box.cell;
-  const x0 = box.x0 > 0 ? Math.max(0, box.x0 - pad) : 0;
-  const y0 = box.y0 > 0 ? Math.max(0, box.y0 - pad) : 0;
-  const x1 = box.x0 + box.w < areaWidth ? Math.min(areaWidth, box.x0 + box.w + pad) : areaWidth;
-  const y1 = box.y0 + box.h < areaHeight ? Math.min(areaHeight, box.y0 + box.h + pad) : areaHeight;
+  const bounds = (extra: number) => {
+    const pad = Math.max(box.w, box.h) * 0.01 + box.cell + extra;
+    const x0 = box.x0 > 0 ? Math.max(0, box.x0 - pad) : 0;
+    const y0 = box.y0 > 0 ? Math.max(0, box.y0 - pad) : 0;
+    const x1 = box.x0 + box.w < areaWidth ? Math.min(areaWidth, box.x0 + box.w + pad) : areaWidth;
+    const y1 = box.y0 + box.h < areaHeight ? Math.min(areaHeight, box.y0 + box.h + pad) : areaHeight;
+    return { x0, y0, x1, y1 };
+  };
+  const margin = spec.seaMargin ?? 0;
   // Sized for the biggest rectangle centred on the bed (Bambu Studio centres it) clear of what must be kept free.
   const keepOut = spec.keepOut ?? [];
   const build = (clear: BedRect[]) => {
     const rooms = centredRooms(spec.bed, clear);
-    const room = bestRoom(rooms.length ? rooms : [[0, 0, spec.bed[0], spec.bed[1]]], x1 - x0, y1 - y0);
+    const roomFor = (w: number, h: number) => bestRoom(rooms.length ? rooms : [[0, 0, spec.bed[0], spec.bed[1]]], w, h);
+    // With a border of sea the box takes in the border too (mm on the puzzle, so metres once the size is known: settled
+    // in a few rounds, a little over).
+    let b = bounds(0);
+    if (margin > 0)
+      for (let round = 0; round < 6; round++) {
+        const kk = roomScale(roomFor(b.x1 - b.x0, b.y1 - b.y0), b.x1 - b.x0, b.y1 - b.y0) * spec.scale;
+        const next = bounds((margin / kk) * 1.05);
+        const same = Math.abs(next.x1 - next.x0 - (b.x1 - b.x0)) + Math.abs(next.y1 - next.y0 - (b.y1 - b.y0)) < 1e-6;
+        b = next;
+        if (same) break;
+      }
+    const { x0, y0, x1, y1 } = b;
+    const room = roomFor(x1 - x0, y1 - y0);
     const k = roomScale(room, x1 - x0, y1 - y0) * spec.scale;
     const edges = { w: x0 === 0, e: x1 === areaWidth, s: y0 === 0, n: y1 === areaHeight };
     return { ...buildIsland(grid, { e: sw.e + x0, n: sw.n + y0 }, x1 - x0, y1 - y0, spec, cuts, features, k, edges, usable), room };
@@ -924,11 +967,20 @@ function buildIsland(
     const c = landNear(isLand, nx, ny, [((p.e - sw.e) * k) / cell, ((p.n - sw.n) * k) / cell], (SEA_REACH * k) / cell, 0);
     if (c >= 0) seaCells.add(c);
   }
+  const margin = spec.seaMargin ?? 0;
   const holes = fillEnclosed(isLand, nx, ny, cellHeight, (cells, lowest) => {
     if (seaCells.size && cells.some((c) => seaCells.has(c))) return false;
     // By the coastline, what's left closed in is sea (a loch mouth too narrow for the grid) or land left out: kept, but
     // for specks too small to print as holes (a pool, or a creek's bits between cells the coastline calls land).
     if (byCoast) return cells.length * cell * cell <= COAST_SPECK;
+    // With a border of sea, sea closed in by the land (the tiles code the sea at 0 m or below) prints as sea, so it's never
+    // filled as land; only ground above the sea (low land, a gap in the data), a pinhole or a loch on the map is.
+    if (margin > 0) {
+      if (lowest > 0 || cells.length * cell * cell <= COAST_SPECK) return true;
+      const step = Math.max(1, Math.floor(cells.length / 40));
+      for (let q = 0; q < cells.length; q += step) if (onMapWater(cells[q])) return true;
+      return false;
+    }
     if (lowest > 0 || cells.length * cell * cell <= SMALL_HOLE) return true;
     const step = Math.max(1, Math.floor(cells.length / 40));
     for (let q = 0; q < cells.length; q += step) if (onMapWater(cells[q])) return true;
@@ -946,8 +998,11 @@ function buildIsland(
     );
   let high = 0;
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (isLand[j * nx + i]) high = Math.max(high, ground((i + 0.5) * cell, (j + 0.5) * cell));
+  // A border of sea round the coast: printed too, cut into pieces with the land (the land itself stays as it is).
+  const band = margin > 0 ? seaBand(isLand, nx, ny, cell, margin, holes.keptCells) : null;
+  const printed = band ? isLand.map((v, c) => (v || band[c] ? 1 : 0)) : isLand;
   const label = new Int32Array(N).fill(-1);
-  for (let c = 0; c < N; c++) if (isLand[c]) label[c] = 0;
+  for (let c = 0; c < N; c++) if (printed[c]) label[c] = 0;
 
   // Who owns each land cell: the area between boundaries it's in, or the nearest of a seeded scatter of points.
   const names: (string | undefined)[] = [];
@@ -966,7 +1021,7 @@ function buildIsland(
         const steps = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / (cell * 0.5)) + 1;
         for (let s = 0; s <= steps; s++) mark(p[0] + ((q[0] - p[0]) * s) / steps, p[1] + ((q[1] - p[1]) * s) / steps);
       }
-    const areas = stretches(nx, ny, (c) => isLand[c] === 1 && !wall[c]);
+    const areas = stretches(nx, ny, (c) => printed[c] === 1 && !wall[c]);
     // Specks between boundary lines that run close together don't count.
     const size = new Int32Array(areas.count);
     for (let c = 0; c < N; c++) if (areas.id[c] >= 0) size[areas.id[c]]++;
@@ -975,13 +1030,13 @@ function buildIsland(
     const real = new Set<number>();
     for (let c = 0; c < N; c++) if (owner[c] >= 0) real.add(owner[c]);
     // They divide the land if there are more areas than separate bits of land.
-    const bits = stretches(nx, ny, (c) => isLand[c] === 1);
+    const bits = stretches(nx, ny, (c) => printed[c] === 1);
     const bigBits = new Set<number>();
     for (let c = 0; c < N; c++) if (owner[c] >= 0) bigBits.add(bits.id[c]);
     if (real.size > bigBits.size) {
       alongBoundaries = true;
-      spreadOwners(owner, nx, ny, (c) => isLand[c] === 1);
-      for (let c = 0; c < N; c++) if (isLand[c]) label[c] = owner[c];
+      spreadOwners(owner, nx, ny, (c) => printed[c] === 1);
+      for (let c = 0; c < N; c++) if (printed[c]) label[c] = owner[c];
       for (const { text, at } of cuts.names) {
         const [i, j] = [Math.floor(((at[0] - sw.e) * k) / cell), Math.floor(((at[1] - sw.n) * k) / cell)];
         if (i < 0 || j < 0 || i >= nx || j >= ny) continue;
@@ -1139,21 +1194,42 @@ function buildIsland(
   let channels: GrooveIndex | undefined;
   let marks = NO_MARKS;
   const used = featuresForIsland(features, k);
-  if (used.features.lines.length || used.features.shapes.length) {
-    const m = groundMarks(used.features, sw.e, sw.n, k, W, H, plainTop);
+  // The border of sea: one flat "loch" over all of it (its rings along the cells' edges, OS grid metres), so it sits a
+  // little below its lowest shore — the base at the coast — on a print layer, with no marks in it.
+  // The corners are set a hair off the grid's (the marks' grid points fall on them, and which side a point exactly on an
+  // edge lies would be down to rounding).
+  const hair = cell * 1e-3;
+  const seaRings = band ? maskRings(band, nx, ny, (i, j) => [sw.e + (i * cell + hair) / k, sw.n + (j * cell + hair) / k]) : [];
+  const pressed: MapFeatures = seaRings.length ? { ...used.features, shapes: [...used.features.shapes, { kind: "water", rings: seaRings }] } : used.features;
+  let seaLevel: number | undefined;
+  if (pressed.lines.length || pressed.shapes.length) {
+    const m = groundMarks(pressed, sw.e, sw.n, k, W, H, plainTop);
     // Each loch's flat top on a whole print layer (every piece stands on z = 0), never below the thinnest base.
     const pl = spec.printLayer;
-    m.water?.snap((level) => {
+    m.water?.snap((level, x, y) => {
       const z = onPrintLayer(Math.max(level, LEAST_BASE), 0, pl?.layer, pl?.first ?? pl?.layer);
-      return z < LEAST_BASE - 1e-9 ? z + (pl?.layer ?? PRINT_LAYER) : z;
+      const up = z < LEAST_BASE - 1e-9 ? z + (pl?.layer ?? PRINT_LAYER) : z;
+      // The border of sea stays at least a print layer below the land's base at the coast (rounding up to the base's
+      // least height must never lift it level with the coast).
+      const [i, j] = [Math.floor(x / cell), Math.floor(y / cell)];
+      if (!band || i < 0 || j < 0 || i >= nx || j >= ny || !band[j * nx + i]) return up;
+      const step = pl?.layer ?? PRINT_LAYER;
+      let sea = up;
+      while (sea > spec.base - step + 1e-9 && sea - step > 0) sea -= step;
+      return sea;
     });
+    if (band && m.water) {
+      const c = band.indexOf(1);
+      const w = m.water.at(((c % nx) + 0.5) * cell, (Math.floor(c / nx) + 0.5) * cell);
+      if (w >= 0) seaLevel = m.water.levels[w];
+    }
     if (!m.empty) {
       const fade = neckFade(joined.tabs, nx, ny, cell);
       const lowered = (g: GroundMarks) => (x: number, y: number) => {
         const p = plainTop(x, y);
         let z = g.apply(x, y, p);
         // Water stays flat (a dovetail's neck under it is still as thick as the water, at least the base less WATER_DROP).
-        if (z < p) z = Math.max(LEAST_BASE, m.water && m.water.at(x, y) >= 0 ? z : p + fade(x, y) * (z - p));
+        if (z < p) z = m.water && m.water.at(x, y) >= 0 ? z : Math.max(LEAST_BASE, p + fade(x, y) * (z - p));
         return z;
       };
       top = lowered(m);
@@ -1164,8 +1240,10 @@ function buildIsland(
     }
     marks = marksOnLand(used.features, used.tooSmall, sw, k, (x, y) => {
       const [i, j] = [Math.floor(x / cell), Math.floor(y / cell)];
-      return i >= 0 && j >= 0 && i < nx && j < ny && piece[j * nx + i] >= 0;
+      return i >= 0 && j >= 0 && i < nx && j < ny && piece[j * nx + i] >= 0 && (!band || isLand[j * nx + i] === 1);
     });
+    // The sea drawn blue on the top view too (not counted as a mark).
+    if (seaRings.length) marks = { ...marks, shapes: [...marks.shapes, { kind: "water", rings: seaRings.map((r) => r.map(([e, n]): XY => [(e - sw.e) * k, (n - sw.n) * k])) }] };
   }
   const pieces: IslandPiece[] = [];
   const indexOf = new Map<number, number>();
@@ -1229,7 +1307,7 @@ function buildIsland(
   const tabs: IslandTab[] = joined.tabs
     .filter((tb) => indexOf.has(tb.from) && indexOf.has(tb.into))
     .map((tb) => ({ from: indexOf.get(tb.from)!, into: indexOf.get(tb.into)!, at: tb.at, dir: tb.dir, neck: tb.neck, reach: tb.reach }));
-  return { width: W, height: H, origin: { e: sw.e, n: sw.n }, k, high, pieces, alongBoundaries, joins, unjoined, loose, warnings, marks, tabs, groundAt: top, ...(byCoast ? { coastline: true } : {}), ...(crumbs.dropped.length ? { droppedTabs: crumbs.dropped.length } : {}) };
+  return { width: W, height: H, origin: { e: sw.e, n: sw.n }, k, high, pieces, alongBoundaries, joins, unjoined, loose, warnings, marks, tabs, groundAt: top, ...(byCoast ? { coastline: true } : {}), ...(seaRings.length ? { sea: seaRings, ...(seaLevel !== undefined ? { seaLevel } : {}) } : {}), ...(crumbs.dropped.length ? { droppedTabs: crumbs.dropped.length } : {}) };
 }
 
 /**

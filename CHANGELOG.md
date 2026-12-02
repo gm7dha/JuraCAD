@@ -8,6 +8,12 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.135 — A border of sea round the island, and nearby small islands
+- Island puzzle: a new "A border of sea round the coast" (on, 10 mm) prints a flat band of sea following the coast's shape, a layer below the land. Where two coasts are within the border the gap fills with sea, but land is never turned into sea. Inlets and sea lochs come out as sea. Pieces and dovetails are cut across land and sea, so narrow bits of land get more to hold on to.
+- In colour, the sea is on the same blue filament as the lochs; it shows blue in the top view and 3D preview.
+- With a border of sea the base must be at least 2 mm thick, so the sea can sit below the coast.
+- "Include nearby small islands": tick Holy Isle or Pladda with Arran; Raasay, Rona, Scalpay, Soay or Pabay with Skye; Ulva, Iona and others with Mull; and Lewis and Harris's islands. With the sea border on, they join the puzzle through the sea. Unticked (the usual), islands come out as before.
+
 ## v0.134 — Small fixes: nearer colours, the touch toolbar and Move face's arrow
 - Material box: PETG Matte and ABS now get greener greens for the lowland (Avocado Green and Olive) instead of browns, as colours are matched by shade as well as closeness.
 - Touch screens up to 1400 px wide (an iPad Pro sideways) get the touch toolbar, so nothing is cut off.
