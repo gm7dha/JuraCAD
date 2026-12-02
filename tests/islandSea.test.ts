@@ -249,6 +249,27 @@ describe("a border of sea round the coast", () => {
       for (const piece of [15, 35]) for (const seed of [1, 2]) oneSolidEach(makeIslandPuzzle(g, sw, W, H, { ...SPEC, piece, seed, seaMargin: 10 }), `${name} ${piece} mm pattern ${seed}`);
   });
 
+  it("the sea stays a print layer below the coast, however thin the base", () => {
+    expect(() => makeIslandPuzzle(ragged, sw, W, H, { ...SPEC, piece: 35, base: 1.5, seaMargin: 10 })).toThrow(/at least 2 mm/);
+    for (const base of [2, 2.1, 3])
+      for (const pl of [undefined, { layer: 0.28 }, { layer: 0.12 }, { layer: 0.2, first: 0.24 }]) {
+        const p = makeIslandPuzzle(ragged, sw, W, H, { ...SPEC, piece: 35, base, seaMargin: 10, ...(pl ? { printLayer: pl } : {}) });
+        const layer = pl?.layer ?? 0.2;
+        expect(p.seaLevel!, `base ${base} layer ${layer}`).toBeLessThanOrEqual(base - layer + 1e-9);
+        expect(p.seaLevel!).toBeGreaterThan(0.9);
+        // Nothing of the land is at the sea's level: the plain preview paints only the sea blue.
+        for (const q of p.pieces) {
+          const v = q.bodies[0].vertices;
+          for (let i = 0; i < v.length; i += 3)
+            if (isLandAt(ragged, p, v[i], v[i + 1]) && isLandAt(ragged, p, v[i] + 1, v[i + 1]) && isLandAt(ragged, p, v[i] - 1, v[i + 1]) && isLandAt(ragged, p, v[i], v[i + 1] + 1) && isLandAt(ragged, p, v[i], v[i + 1] - 1) && v[i + 2] > 0)
+              expect(v[i + 2]).toBeGreaterThanOrEqual(base - 1e-9);
+          const pv = seaPreview(q.bodies, p.seaLevel!);
+          for (let t = 0; t < pv.pos.length; t += 9)
+            if (pv.col[t] < 0.4) for (let k = 0; k < 3; k++) expect(pv.pos[t + k * 3 + 2]).toBeLessThan(base - layer / 2);
+        }
+      }
+  });
+
   it("with no border, or 0, the puzzle is exactly as before", () => {
     const a = makeIslandPuzzle(ragged, sw, W, H, { ...SPEC, piece: 30 });
     const b = makeIslandPuzzle(ragged, sw, W, H, { ...SPEC, piece: 30, seaMargin: 0 });
@@ -270,8 +291,11 @@ describe("nearby small islands", () => {
     expect(a.apart!.length).toBe(arran.apart!.length - 1);
     expect(a.sea!.length).toBeGreaterThan(0);
     const s = withNearby(skye, new Set(["raasay"]))!;
-    expect(s.keep.length).toBeGreaterThan(skye.keep.length);
-    expect(s.apart).toEqual(skye.apart);
+    // Raasay's apart point kept, and a point of its own.
+    expect(s.keep.length).toBe(skye.keep.length + 2);
+    expect(s.apart!.length).toBe(skye.apart!.length - 1);
+    // Every nearby island of every list place can be cut away when it isn't ticked: it has an apart point.
+    for (const place of ISLANDS) for (const n of place.only?.nearby ?? []) expect(n.apart?.length, `${place.name}: ${n.name}`).toBeGreaterThan(0);
   });
   // A made-up Arran-like island: a big island, a small one 1 km off its east coast joined to it by low ground the data
   // reads just above the sea (a bay closed in between them), and a mainland running off the east edge joined to the small one.

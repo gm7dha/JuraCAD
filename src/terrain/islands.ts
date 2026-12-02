@@ -131,16 +131,17 @@ export const ISLANDS: IslandPlace[] = [
     90,
     92,
     [[57.23, -6.2], [57.507, -6.183], [57.4, -6.65], [57.1, -5.94], [57.245, -5.75], [57.235, -5.975]],
-    [[57.31, -5.6], [57.2, -5.58], [57.45, -5.7], [57.07, -5.6]],
+    // Then Raasay (Dùn Caan), Rona, Scalpay, Soay and Pabay, so they're cut away if the height data joins them on.
+    [[57.31, -5.6], [57.2, -5.58], [57.45, -5.7], [57.07, -5.6], [57.393, -6.03], [57.555, -5.978], [57.3, -5.97], [57.152, -6.225], [57.268, -5.855]],
     undefined,
-    // Small islands round it that may be taken in (not the mainland, nor the Small Isles further south): Raasay (Dùn Caan),
-    // Rona, Scalpay, Soay and Pabay.
+    // Small islands round it that may be taken in (not the mainland, nor the Small Isles further south); Raasay also by a
+    // point in its north, near Brochel.
     [
-      { id: "raasay", name: "Raasay", keep: [[57.393, -6.03], [57.46, -6.02]] },
-      { id: "rona", name: "Rona", keep: [[57.555, -5.978]] },
-      { id: "scalpay", name: "Scalpay", keep: [[57.3, -5.97]] },
-      { id: "soay", name: "Soay", keep: [[57.152, -6.225]] },
-      { id: "pabay", name: "Pabay", keep: [[57.268, -5.855]] },
+      { id: "raasay", name: "Raasay", apart: [4], keep: [[57.46, -6.04]] },
+      { id: "rona", name: "Rona", apart: [5] },
+      { id: "scalpay", name: "Scalpay", apart: [6] },
+      { id: "soay", name: "Soay", apart: [7] },
+      { id: "pabay", name: "Pabay", apart: [8] },
     ],
   ),
   // Lewis and Harris, the one main island, alone (the owner's wish): without Scalpay (bridged across a 300 m narrows),

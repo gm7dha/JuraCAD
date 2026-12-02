@@ -208,6 +208,8 @@ export const smallestPiece = (piece: number) => Math.max(60, (0.4 * piece) ** 2)
 
 /** The thinnest base allowed (mm): map marks never take the ground below it either. */
 export const LEAST_BASE = 1.5;
+/** The thinnest base with a border of sea (mm): the sea's top then fits a print layer below the coast and still on LEAST_BASE or more. */
+export const SEA_LEAST_BASE = 2;
 /** Shortest line (mm on the puzzle) and smallest loch (mm²) worth pressing in; smaller ones would be dimples. */
 export const LEAST_MARK_LINE = 3;
 export const LEAST_MARK_WATER = 4;
@@ -225,6 +227,7 @@ export function islandChecks(spec: IslandSpec): string[] {
   if (!(spec.relief >= 0 && spec.relief <= 150)) out.push("The highest ground should be between 0 and 150 mm above the base.");
   if (!spec.onePiece && !(spec.fit >= 0 && spec.fit <= 0.5)) out.push("The fit gap should be between 0 and 0.5 mm.");
   if (spec.seaMargin !== undefined && !(spec.seaMargin >= 0 && spec.seaMargin <= MOST_SEA_MARGIN)) out.push(`The border of sea should be between 0 and ${MOST_SEA_MARGIN} mm.`);
+  if (spec.seaMargin && spec.base < SEA_LEAST_BASE) out.push(`With a border of sea, the base should be at least ${SEA_LEAST_BASE} mm thick, so the sea can sit a layer below the coast.`);
   if (spec.inPlace && !(spec.scale <= 1 + 1e-9)) out.push("Printed put together, the whole island has to fit on the bed — the scale can be at most 100%.");
   return out;
 }
@@ -1203,9 +1206,17 @@ function buildIsland(
     const m = groundMarks(pressed, sw.e, sw.n, k, W, H, plainTop);
     // Each loch's flat top on a whole print layer (every piece stands on z = 0), never below the thinnest base.
     const pl = spec.printLayer;
-    m.water?.snap((level) => {
+    m.water?.snap((level, x, y) => {
       const z = onPrintLayer(Math.max(level, LEAST_BASE), 0, pl?.layer, pl?.first ?? pl?.layer);
-      return z < LEAST_BASE - 1e-9 ? z + (pl?.layer ?? PRINT_LAYER) : z;
+      const up = z < LEAST_BASE - 1e-9 ? z + (pl?.layer ?? PRINT_LAYER) : z;
+      // The border of sea stays at least a print layer below the land's base at the coast (rounding up to the base's
+      // least height must never lift it level with the coast).
+      const [i, j] = [Math.floor(x / cell), Math.floor(y / cell)];
+      if (!band || i < 0 || j < 0 || i >= nx || j >= ny || !band[j * nx + i]) return up;
+      const step = pl?.layer ?? PRINT_LAYER;
+      let sea = up;
+      while (sea > spec.base - step + 1e-9 && sea - step > 0) sea -= step;
+      return sea;
     });
     if (band && m.water) {
       const c = band.indexOf(1);
@@ -1218,7 +1229,7 @@ function buildIsland(
         const p = plainTop(x, y);
         let z = g.apply(x, y, p);
         // Water stays flat (a dovetail's neck under it is still as thick as the water, at least the base less WATER_DROP).
-        if (z < p) z = Math.max(LEAST_BASE, m.water && m.water.at(x, y) >= 0 ? z : p + fade(x, y) * (z - p));
+        if (z < p) z = m.water && m.water.at(x, y) >= 0 ? z : Math.max(LEAST_BASE, p + fade(x, y) * (z - p));
         return z;
       };
       top = lowered(m);
