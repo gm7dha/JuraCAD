@@ -35,6 +35,10 @@ export function missingPick(f: Feature): string | null {
       return none(f) ? "Click the faces to thicken first." : null;
     case "thread":
       return none(f) ? "Click the round face to thread first." : null;
+    case "wrap":
+      if (!f.wrap) return null;
+      if (!faces(f).length) return "Click the round face to wrap onto first.";
+      return f.wrap.faces?.length || f.sketchRef ? null : "Choose the sketch (or click the flat faces) to wrap first.";
     case "fullRound":
       return none(f) ? "Click the flat top face to round over first." : null;
     case "flange":

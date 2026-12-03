@@ -62,6 +62,7 @@ export const FEATURE_KINDS = {
   move_face: "moveFace",
   scale_part: "transform",
   measured_variable: "variable",
+  wrap: "wrap",
 } as const satisfies Record<string, FeatureType>;
 export type FeatureKind = keyof typeof FEATURE_KINDS;
 export const KIND_OF: Partial<Record<FeatureType, FeatureKind>> = Object.fromEntries(Object.entries(FEATURE_KINDS).map(([k, v]) => [v, k as FeatureKind]));
@@ -99,6 +100,7 @@ export const KIND_KEYS: Record<FeatureKind, string[]> = {
   move_face: ["part", "faces", "move", "distance", "angle", "direction", "axis", "flip"],
   scale_part: ["part", "scale", "about", "copy"],
   measured_variable: MEASURED_KEYS,
+  wrap: ["part", "face", "sketch", "areas", "faces", "faces_part", "makes", "depth", "round", "along", "turn", "flip"],
 };
 
 /** Most copies in one direction of a pattern, and in all (bigger takes minutes to build). */
@@ -883,6 +885,47 @@ export function applyFeature(f: Feature, kind: FeatureKind, a: Obj, ctx: SpecCon
       const tidied = { ...(mf.remove ? { remove: true } : {}), ...(mf.noPropagate ? { noPropagate: true } : {}) };
       if (Object.keys(tidied).length) f.modifyFillet = tidied;
       else delete f.modifyFillet;
+      break;
+    }
+
+    case "wrap": {
+      // Onshape's Wrap (exact): the round face to wrap onto, and a sketch's areas or flat faces to wrap.
+      if (has(a, "face") || !ctx.editing) {
+        const part = ctx.session.part(ctx.parts, has(a, "part") ? a.part : (f.picks?.[0]?.partId ?? undefined), "part");
+        if (!has(a, "face")) throw new InputError('"face" is missing: give the round (cylinder) face to wrap onto, e.g. "F2" from list_faces.');
+        const picks = pickFaces(part, [a.face], "face");
+        if (picks.length !== 1 || picks[0].ref.kind !== "face" || picks[0].ref.surface !== "CYLINDRE") throw new InputError("face: give one round (cylinder) face — the side of a rod, boss or hole (list_faces shows them as cylinders).");
+        f.picks = picks;
+      }
+      const def = { ...(f.wrap ?? {}) };
+      if (has(a, "faces")) {
+        if (has(a, "sketch") || has(a, "areas")) throw new InputError('Wrap either a sketch ("sketch", "areas") or flat faces ("faces"), not both.');
+        const part = ctx.session.part(ctx.parts, has(a, "faces_part") ? a.faces_part : (def.faces?.[0]?.partId ?? undefined), "faces_part");
+        def.faces = pickFaces(part, list(a.faces, "faces"), "faces");
+        if (def.faces.some((p) => p.ref.kind !== "face" || p.ref.surface !== "PLANE")) throw new InputError("faces: only flat faces can be wrapped.");
+        delete f.sketchRef;
+        delete f.areas;
+      } else if (has(a, "sketch") || has(a, "areas") || (!ctx.editing && !def.faces)) {
+        const old = f.sketchRef;
+        f.sketchRef = sketchRef(a, ctx, f.sketchRef);
+        if (old !== f.sketchRef) delete f.areas;
+        delete def.faces;
+        areas(f, a, ctx);
+      }
+      if (has(a, "makes")) {
+        const m = oneOf(a.makes, ["raised", "engraved", "marked", "surface"] as const, "makes");
+        f.operation = m === "engraved" ? "remove" : "add";
+        if (m === "marked") def.mode = "imprint";
+        else if (m === "surface") def.mode = "surface";
+        else delete def.mode;
+      }
+      param(f, a, "depth", "depth", ctx, { positive: true });
+      param(f, a, "round", "x", ctx);
+      param(f, a, "along", "y", ctx);
+      param(f, a, "turn", "angle", ctx, { unit: "°" });
+      if (has(a, "flip")) def.flip = bool(a.flip, "flip") || undefined;
+      if (!def.flip) delete def.flip;
+      f.wrap = def;
       break;
     }
 
