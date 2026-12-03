@@ -48,6 +48,8 @@ import { amsSlotsOf, loadPrinter, printerBed, savePrinter } from "./printerSetti
 import { fitDistance } from "../viewport/fitView";
 import { CUBE_STEP, mountainFloor, mountainLayoutVerdict, smallestThatPrints, type SearchResult, type SearchStep, type Verdict } from "../terrain/mostPieces";
 import { mostPiecesTicked, setMostPiecesTicked } from "./mostPiecesState";
+import { PuzzlePresets } from "./PuzzlePresets";
+import { colourToKeep, type MountainPresetValues } from "../terrain/puzzlePresets";
 import { MostPiecesNote } from "./MostPiecesNote";
 import { MountainBuilder } from "./mountainBuilder";
 
@@ -359,6 +361,39 @@ export function MountainPuzzleDialog() {
     }
   };
 
+  // A preset loaded: the trims, the snow line and the paths left off wait until its heights are in — fetched here as if
+  // "Get the heights" was pressed; a map file or picture has to be chosen again first.
+  const [presetArea, setPresetArea] = useState<MountainPresetValues | null>(null);
+  // The area the preset asked for (once it's known): changed by hand meanwhile, the preset's trims etc. are dropped.
+  const presetKey = useRef<string | null>(null);
+  // From a map file: the file open when the preset was loaded (it waits for one chosen afresh).
+  const presetFile = useRef<unknown>(null);
+  const askedFor = useRef<MountainPresetValues | null>(null);
+  const areaWords = typeof area === "string" ? area : `${area.sw.e},${area.sw.n},${area.width},${area.height}`;
+  useEffect(() => {
+    const p = presetArea;
+    if (!p || photoMode) return;
+    if (p.source !== source) return setPresetArea(null);
+    if (p.source === "osm" && osm === presetFile.current) return;
+    // Another area chosen by hand since (a map file's is known only once it's chosen again): not the preset's any more.
+    if (typeof area !== "string") {
+      if (presetKey.current === null) presetKey.current = areaWords;
+      else if (presetKey.current !== areaWords && p.source !== "osm") return setPresetArea(null);
+    }
+    // Heights still coming for an area asked for before: they would replace these, so wait.
+    if (fresh && mapLoaded && !loading) {
+      setTrim(p.trim);
+      if (p.snowline !== null) setSnowline(p.snowline);
+      setDropped(p.dropped.length ? new Set(p.dropped) : NONE_DROPPED);
+      setPresetArea(null);
+      return;
+    }
+    if (p.source === "osm" || typeof area === "string" || loading || askedFor.current === p) return;
+    askedFor.current = p;
+    void getHeights();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presetArea, source, areaWords, fresh, mapLoaded, loading, photoMode, osm]);
+
   const fullSpec: MountainSpec = photoMode
     ? { ...spec, ...inRoom, bed: layoutBed, exaggeration: 1, snowline: null }
     : { ...spec, ...inRoom, bed: layoutBed, snowline: snowOn && !colourOn ? snowline : null, ...lochLayers(colourOn, colour, features) };
@@ -554,6 +589,85 @@ export function MountainPuzzleDialog() {
   const usualBands = () => bandsIn(plaBands(), material);
   useBandsFollow(colour, setColour, autoBands, usualBands());
   useMaterialFollow(colour, setColour, material, { bands: plaBands(), base: GROUND_BROWN, water: WATER_BLUE });
+  // A preset's colours go in after the material has changed, and count as chosen by hand (the bands stop following).
+  const [presetColour, setPresetColour] = useState<ColourSpec | null>(null);
+  useEffect(() => {
+    if (!presetColour) return;
+    autoBands.current = [];
+    setColour(presetColour);
+    setPresetColour(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presetColour]);
+  const presetNow = (): MountainPresetValues => ({
+    source,
+    peakId,
+    ref,
+    km,
+    corners,
+    trim,
+    detail,
+    marks,
+    dropped: [...dropped],
+    scale: spec.scale,
+    cube: spec.cube,
+    exaggeration: spec.exaggeration,
+    base: spec.base,
+    fit: spec.fit,
+    seed: spec.seed,
+    onePiece: !!spec.onePiece,
+    most: mostTicked,
+    printWay,
+    layerHeight,
+    breakChoice,
+    secondOn,
+    towerOff,
+    snowOn,
+    snowline,
+    borderOn,
+    borderText,
+    relief,
+    invert,
+    smooth,
+    material,
+    colour: colourToKeep(colour),
+  });
+  const loadPreset = (v: MountainPresetValues): string | void => {
+    const capped = v.onePiece || v.printWay !== "apart";
+    setSpec((s) => ({ ...s, scale: capped ? Math.min(v.scale, 1) : v.scale, cube: v.cube, exaggeration: v.exaggeration, base: v.base, fit: v.fit, seed: v.seed, onePiece: v.onePiece || undefined }));
+    setMost(v.most);
+    setPrintWay(v.printWay);
+    setLayerHeight(v.layerHeight);
+    setBreakChoice(v.breakChoice);
+    setSecondOn(v.secondOn);
+    setTowerOff(v.towerOff);
+    setSnowOn(v.snowOn);
+    setBorderOn(v.borderOn);
+    setBorderText(v.borderText);
+    setMaterial(v.material);
+    setExplode(0);
+    if (v.colour) setPresetColour(v.colour);
+    if (photoMode) {
+      setRelief(v.relief);
+      setInvert(v.invert);
+      setSmooth(v.smooth);
+      setTrim(v.trim);
+      return photo ? undefined : "Choose the picture again to make it.";
+    }
+    setSource(v.source);
+    setPeakId(v.peakId);
+    setRef(v.ref);
+    setKm(v.km);
+    setCorners(v.corners);
+    setDetail(v.detail);
+    setMarks(v.marks);
+    if (v.snowline !== null) setSnowline(v.snowline);
+    askedFor.current = null;
+    presetKey.current = null;
+    presetFile.current = osm;
+    setPresetArea(v);
+    if (v.source === "osm") return "It was made from a map file: choose the file again and press Get the heights — the trims and the paths you left off come back then.";
+    if (v.source === "picture") return "Choose your map picture again if you want it shown; the heights are fetched for its corners.";
+  };
   const fileName = safeFileName(`${loaded?.area.name ?? "Mountain"} puzzle`, "Mountain puzzle");
   // The frame round the finished puzzle: its words are the mountain's name, height, grid reference and scale unless typed.
   const usualWords = useMemo(() => {
@@ -626,6 +740,7 @@ export function MountainPuzzleDialog() {
     <Modal title={photoMode ? "Photo relief puzzle" : "Mountain puzzle"} onClose={close} width={1280}>
       <div className="mountain-layout">
         <div className="mountain-side">
+          <PuzzlePresets key={kind} window={photoMode ? "photo" : "mountain"} current={presetNow} apply={loadPreset} />
           {photoMode ? (
             <>
           <h3 className="library-heading">1. The picture</h3>
