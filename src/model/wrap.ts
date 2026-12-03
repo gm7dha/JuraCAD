@@ -5,8 +5,10 @@
  *
  * The surface is "unrolled" into (s, t): s = distance round the surface (at its radius R), t = distance along
  * the axis. A point (s, t) lies at angle s / R round the axis from the anchor's radial direction. The shapes
- * are moved into (s, t) by one flat move (`WrapPlacement.affine`): by default the sketch's origin lands on the
- * surface where it is nearest to the sketch's origin, and the sketch is laid against the surface the way it
+ * are moved into (s, t) by one flat move (`WrapPlacement.affine`): a sketch on a plane parallel to the axis has
+ * s = 0 where the axis lies in it (shapes drawn over the rod land where they're drawn, on the side the plane is on;
+ * a plane through the axis lands on the face's middle, or the front); any other sketch's origin lands where the surface
+ * is nearest to it. The sketch is laid against the surface the way it
  * faces it (its across and up projected onto the surface there, as if the sketch were rolled round it), so
  * words read the right way seen from outside the material. The Move round / Move along / Turn boxes move and
  * turn the shapes from there; `flip` turns them over (mirrored round the surface).
@@ -81,7 +83,14 @@ export function wrapPlacement(frame: FlatFrame, cyl: WrapCylinder, convex: boole
   const base = add3(cyl.origin, scale3(k, along));
   const off = sub3(rel, scale3(k, along));
   const flat = (d: Vec3) => unit3(sub3(d, scale3(k, dot3(d, k))));
-  const radial = (Math.hypot(...off) > 1e-6 * Math.max(1, cyl.radius) ? unit3(off) : null) ?? flat(fallback) ?? flat([0, -1, 0]) ?? flat([1, 0, 0])!;
+  const tiny = 1e-6 * Math.max(1, cyl.radius);
+  // A frame lying along the axis (a sketch on a plane parallel to it): s = 0 where the axis lies in the sketch, so shapes
+  // drawn over the rod land where they're drawn; out from the axis towards the plane (through the axis: the fallback).
+  const parallel = Math.abs(dot3(frame.n, k)) < 1e-6;
+  const side = parallel ? dot3(off, frame.n) : 0;
+  const radial = (parallel ? (Math.abs(side) > tiny ? (scale3(frame.n, Math.sign(side)).map((x) => x + 0) as Vec3) : null) : Math.hypot(...off) > tiny ? unit3(off) : null) ?? flat(fallback) ?? flat([0, -1, 0]) ?? flat([1, 0, 0])!;
+  // Where the axis lies in the frame's own coordinates (the foot of its origin on the axis), for a parallel frame.
+  const foot: [number, number] = parallel ? [-dot3(off, frame.u), -dot3(off, frame.v)] : [0, 0];
   const out = convex ? radial : scale3(radial, -1);
   const round = cross3(k, out);
   // How the sketch's across (u) and up (v) lie against the surface there: the nearest turn (no mirroring).
@@ -98,8 +107,8 @@ export function wrapPlacement(frame: FlatFrame, cyl: WrapCylinder, convex: boole
   const cs = Math.cos(th);
   const sn = Math.sin(th);
   const m = o.flip ? -1 : 1;
-  // (x, y) → mirror (if flipped) → turn → move.
-  const affine: Affine = [m * cs, m * sn, -sn, cs, o.x, o.y];
+  // (x, y) → from the axis' foot → mirror (if flipped) → turn → move.
+  const affine: Affine = [m * cs, m * sn, -sn, cs, o.x - (m * cs * foot[0] - sn * foot[1]), o.y - (m * sn * foot[0] + cs * foot[1])];
   return { base, axis: k, radial, round, radius: cyl.radius, convex, affine };
 }
 

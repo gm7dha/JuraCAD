@@ -25,10 +25,30 @@ describe("wrap placement", () => {
     expect(q[1]).toBeCloseTo(0);
   });
 
-  it("starts where the rod is nearest the sketch's origin", () => {
-    const pl = wrapPlacement({ ...FRONT, origin: [50, 0, 7] }, CYL, true, [0, -1, 0], { x: 0, y: 0, angle: 0 });
+  it("puts shapes drawn over the rod where they're drawn (a sketch plane along the axis)", () => {
+    // Front through the axis, its origin 50 to the side: the axis lies at sketch x = −50, landing on the face's front.
+    const through = wrapPlacement({ ...FRONT, origin: [50, 0, 7] }, CYL, true, [0, -1, 0], { x: 0, y: 0, angle: 0 });
+    expect(through.radial).toEqual([0, -1, 0]);
+    expect(through.base).toEqual([0, 0, 7]);
+    const at = applyAffine(through.affine, [-50, 3]);
+    expect(at[0]).toBeCloseTo(0);
+    expect(at[1]).toBeCloseTo(3);
+    // A Front plane 50 in front of the axis: the side it's on.
+    const front = wrapPlacement({ ...FRONT, origin: [30, -50, 0] }, CYL, true, [1, 0, 0], { x: 0, y: 0, angle: 0 });
+    expect(front.radial).toEqual([0, -1, 0]);
+    expect(applyAffine(front.affine, [-30, 0])[0]).toBeCloseTo(0);
+    // Behind the axis (seen from behind): +Y, still where it's drawn.
+    const back = wrapPlacement({ ...FRONT, origin: [30, 50, 0] }, CYL, true, [1, 0, 0], { x: 0, y: 0, angle: 0 });
+    expect(back.radial).toEqual([0, 1, 0]);
+    expect(applyAffine(back.affine, [-30, 0])[0]).toBeCloseTo(0);
+  });
+
+  it("starts where the rod is nearest the origin of a sketch across the axis", () => {
+    const top = { origin: [50, 0, 7] as Vec3, u: [1, 0, 0] as Vec3, v: [0, 1, 0] as Vec3, n: [0, 0, 1] as Vec3 };
+    const pl = wrapPlacement(top, CYL, true, [0, -1, 0], { x: 0, y: 0, angle: 0 });
     expect(pl.radial).toEqual([1, 0, 0]);
     expect(pl.base).toEqual([0, 0, 7]);
+    expect(applyAffine(pl.affine, [0, 0])).toEqual([0, 0]);
   });
 
   it("reads correctly from outside when the sketch faces the other way, and the boxes move, turn and flip", () => {

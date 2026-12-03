@@ -1756,6 +1756,8 @@ function wrapSetUp(feature: Feature, v: Record<string, number>, sketches: Sketch
       try {
         const n = flatFaceNormal(f);
         if (!n) throw new Error("Only flat faces can be wrapped. Click flat faces (or use a sketch).");
+        if (first && n[0] * first.n[0] + n[1] * first.n[1] + n[2] * first.n[2] < 1 - 1e-6)
+          throw new Error("The flat faces to wrap must all face the same way (lie flat side by side, like the faces of one plate). Wrap faces that face other ways in a wrap of their own.");
         first ??= faceFrame(n, take(f.center));
         const loops = faceWires(f, first).filter((l) => l.length);
         if (!loops.length) continue;
@@ -3978,7 +3980,9 @@ export class GeometryEngine {
       }
 
       const { values, errors } = resolveParams(feature);
-      const badParam = def.params.find((p) => errors[p.key]);
+      // (A Wrap surface has no thickness: its hidden depth box isn't checked.)
+      const noDepth = feature.type === "wrap" && feature.wrap?.mode === "surface";
+      const badParam = def.params.find((p) => errors[p.key] && !(noDepth && p.key === "depth"));
       if (badParam) {
         featureErrors[feature.id] = `${badParam.label}: ${errors[badParam.key]}`;
         continue;

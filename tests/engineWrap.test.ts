@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { GeometryEngine } from "../src/kernel/engine";
+import { planeOnFace } from "../src/sketch/planes";
 import type { Feature } from "../src/model/types";
 import { wrapVolume } from "../src/model/wrap";
 import { addCircle, addRectangle } from "../src/sketch/ops";
@@ -149,6 +150,44 @@ describe("Wrap (exact)", () => {
     const off = { ...wrap, params: { ...wrap.params, x: "60" } };
     expect(build([rod, cut, plain, off]).featureErrors[wrap.id]).toMatch(/float/);
     expect(build([rod, cut, plain, { ...off, operation: "remove" as const }]).featureErrors[wrap.id]).toMatch(/don't reach/);
+  }, 120_000);
+
+  it("wraps shapes drawn over a rod away from the sketch's origin where they're drawn", () => {
+    // A Ø40 rod at x = 100; a 10 × 10 square drawn on Front right over it (x 95…105): it lands on the rod's front.
+    const off = feature("cylinder", { diameter: 40, height: 30, x: 100, y: 0, z: 0 });
+    const ref = build([off]).parts[0].faceRefs.find((f) => f.kind === "face" && f.surface === "CYLINDRE")!;
+    const sq = sketchFeature({ kind: "default", name: "Front" }, addRectangle(emptySketch(), { x: 95, y: 10 }, { x: 105, y: 20 }).sketch);
+    const wrap: Feature = { ...feature("wrap", { depth: 1 }, "add"), sketchRef: sq.id, picks: [{ partId: off.id, ref }], wrap: {} };
+    const r = build([off, sq, wrap]);
+    expect(r.featureErrors).toEqual({});
+    expect(volumeOf(off.id) - cylVolume).toBeCloseTo(wrapVolume(100, 20, 1, true), 4);
+    const box = engine.massProperties([off.id])[0].box;
+    // Raised on the front (−Y), centred on x = 100: nothing reaches past the rod's sides or its back.
+    expect(box[0][1]).toBeCloseTo(-21, 4);
+    expect(box[1][1]).toBeCloseTo(20, 4);
+    expect(box[0][0]).toBeCloseTo(80, 4);
+    expect(box[1][0]).toBeCloseTo(120, 4);
+    // On a Front plane 50 behind the rod: the back.
+    const behind = sketchFeature(planeOnFace([0, 1, 0], [0, 50, 0], "up"), addRectangle(emptySketch(), { x: -105, y: 10 }, { x: -95, y: 20 }).sketch);
+    const r2 = build([off, behind, { ...wrap, sketchRef: behind.id }]);
+    expect(r2.featureErrors).toEqual({});
+    expect(engine.massProperties([off.id])[0].box[1][1]).toBeCloseTo(21, 4);
+  }, 120_000);
+
+  it("refuses flat faces facing different ways", () => {
+    const ref = side();
+    const plate = feature("box", { width: 10, depth: 6, height: 2, x: 100, y: 0, z: 10 });
+    const refs = build([rod, plate]).parts.find((p) => p.id === plate.id)!.faceRefs.filter((f) => f.kind === "face" && f.surface === "PLANE");
+    const top = refs.find((f) => f.normal[2] > 0.99)!;
+    const end = refs.find((f) => f.normal[0] > 0.99)!;
+    const wrap: Feature = { ...feature("wrap", { depth: 1 }, "add"), picks: [{ partId: rod.id, ref }], wrap: { faces: [{ partId: plate.id, ref: top }, { partId: plate.id, ref: end }] } };
+    expect(build([rod, plate, wrap]).featureErrors[wrap.id]).toMatch(/same way/);
+  }, 120_000);
+
+  it("makes a surface with no thickness to check", () => {
+    const ref = side();
+    const wrap: Feature = { ...feature("wrap", { depth: "oops" }, "add"), sketchRef: sk.id, picks: [{ partId: rod.id, ref }], wrap: { mode: "surface" } };
+    expect(build([rod, sk, wrap]).featureErrors).toEqual({});
   }, 120_000);
 
   it("refuses shapes wider than the way round, and too deep", () => {

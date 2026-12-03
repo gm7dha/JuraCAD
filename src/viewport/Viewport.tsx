@@ -659,6 +659,9 @@ function handlePick(target: PickTarget | null, additive: boolean) {
     const pick = pickFor(s.parts, target.item);
     // Wrap (exact): a round face is the one to wrap onto; flat faces are what's wrapped (when wrapping faces).
     const wd = s.editing!.draft.wrap;
+    // (Faces the wrap itself made — raised letters' tops and sides, engraved floors — are its preview, not the part.)
+    if (faceFeature === "wrap" && wd && target.item.kind === "face" && s.parts.find((p) => p.id === target.item.partId)?.faceMakers?.[target.item.index] === s.editing!.draft.id)
+      return s.showToast("That's part of what this wrap makes. Click the round face itself (or the flat faces to wrap) where the shapes aren't.");
     if (pick && faceFeature === "wrap" && wd && pick.ref.kind === "face" && pick.ref.surface !== "CYLINDRE") {
       if (pick.ref.surface !== "PLANE") return s.showToast("Wrap goes onto a round (cylinder) face — the side of a rod, boss or hole.");
       if (!wd.faces) return s.showToast("Click a round face to wrap onto. (To wrap flat faces, choose Flat faces in the dialog.)");
