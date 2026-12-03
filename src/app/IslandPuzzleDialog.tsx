@@ -445,6 +445,10 @@ export function IslandPuzzleDialog() {
   // A preset loaded: what depends on the area (trims, nearby islands, paths left off) waits until its heights are in —
   // fetched here as if "Get the heights" was pressed; a map file has to be chosen again first.
   const [presetArea, setPresetArea] = useState<IslandPresetValues | null>(null);
+  // The area the preset asked for (once it's known): changed by hand meanwhile, the preset's trims etc. are dropped.
+  const presetKey = useRef<string | null>(null);
+  // From a map file: the file open when the preset was loaded (it waits for one chosen afresh).
+  const presetFile = useRef<unknown>(null);
   const askedFor = useRef<IslandPresetValues | null>(null);
   const areaWords = typeof area === "string" ? area : areaKey(area);
   useEffect(() => {
@@ -452,7 +456,14 @@ export function IslandPuzzleDialog() {
     if (!p) return;
     // The source was changed by hand since: the preset's area is no longer wanted.
     if (p.source !== source) return setPresetArea(null);
-    if (fresh && loaded) {
+    if (p.source === "osm" && osmFile === presetFile.current) return;
+    // Another area chosen by hand since (a map file's is known only once it's chosen again): not the preset's any more.
+    if (typeof area !== "string") {
+      if (presetKey.current === null) presetKey.current = areaWords;
+      else if (presetKey.current !== areaWords && p.source !== "osm") return setPresetArea(null);
+    }
+    // Heights still coming for an area asked for before: they would replace these (and reset the trims), so wait.
+    if (fresh && loaded && !loading) {
       setTrim(p.trim);
       setNearby(p.nearby.length ? new Set(p.nearby) : NO_NEARBY);
       setDropped(p.dropped.length ? new Set(p.dropped) : NONE_DROPPED);
@@ -463,7 +474,7 @@ export function IslandPuzzleDialog() {
     askedFor.current = p;
     void getHeights();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [presetArea, source, areaWords, fresh, loaded, loading]);
+  }, [presetArea, source, areaWords, fresh, loaded, loading, osmFile]);
   const presetNow = (): IslandPresetValues => ({
     source,
     islandId,
@@ -510,7 +521,10 @@ export function IslandPuzzleDialog() {
     setExplode(0);
     if (v.colour) setPresetColour(v.colour);
     askedFor.current = null;
+    presetKey.current = null;
+    presetFile.current = osmFile;
     setPresetArea(v);
+    if (v.source === "island" && v.gone) return "The island it was saved with isn't in the list any more, so another is chosen — pick the island you want.";
     if (v.source === "osm") return "It was made from a map file: choose the file again and press Get the heights — the trims and the paths you left off come back then.";
   };
   // Fetched for less than is asked for now ("Everything" needs the roads, rivers and every path need fetching too).

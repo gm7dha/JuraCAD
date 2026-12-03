@@ -364,13 +364,24 @@ export function MountainPuzzleDialog() {
   // A preset loaded: the trims, the snow line and the paths left off wait until its heights are in — fetched here as if
   // "Get the heights" was pressed; a map file or picture has to be chosen again first.
   const [presetArea, setPresetArea] = useState<MountainPresetValues | null>(null);
+  // The area the preset asked for (once it's known): changed by hand meanwhile, the preset's trims etc. are dropped.
+  const presetKey = useRef<string | null>(null);
+  // From a map file: the file open when the preset was loaded (it waits for one chosen afresh).
+  const presetFile = useRef<unknown>(null);
   const askedFor = useRef<MountainPresetValues | null>(null);
   const areaWords = typeof area === "string" ? area : `${area.sw.e},${area.sw.n},${area.width},${area.height}`;
   useEffect(() => {
     const p = presetArea;
     if (!p || photoMode) return;
     if (p.source !== source) return setPresetArea(null);
-    if (fresh && mapLoaded) {
+    if (p.source === "osm" && osm === presetFile.current) return;
+    // Another area chosen by hand since (a map file's is known only once it's chosen again): not the preset's any more.
+    if (typeof area !== "string") {
+      if (presetKey.current === null) presetKey.current = areaWords;
+      else if (presetKey.current !== areaWords && p.source !== "osm") return setPresetArea(null);
+    }
+    // Heights still coming for an area asked for before: they would replace these, so wait.
+    if (fresh && mapLoaded && !loading) {
       setTrim(p.trim);
       if (p.snowline !== null) setSnowline(p.snowline);
       setDropped(p.dropped.length ? new Set(p.dropped) : NONE_DROPPED);
@@ -381,7 +392,7 @@ export function MountainPuzzleDialog() {
     askedFor.current = p;
     void getHeights();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [presetArea, source, areaWords, fresh, mapLoaded, loading, photoMode]);
+  }, [presetArea, source, areaWords, fresh, mapLoaded, loading, photoMode, osm]);
 
   const fullSpec: MountainSpec = photoMode
     ? { ...spec, ...inRoom, bed: layoutBed, exaggeration: 1, snowline: null }
@@ -651,6 +662,8 @@ export function MountainPuzzleDialog() {
     setMarks(v.marks);
     if (v.snowline !== null) setSnowline(v.snowline);
     askedFor.current = null;
+    presetKey.current = null;
+    presetFile.current = osm;
     setPresetArea(v);
     if (v.source === "osm") return "It was made from a map file: choose the file again and press Get the heights — the trims and the paths you left off come back then.";
     if (v.source === "picture") return "Choose your map picture again if you want it shown; the heights are fetched for its corners.";

@@ -172,3 +172,41 @@ describe("kept in the browser and in files", () => {
     expect(readPresetsFile("island", JSON.stringify({ format: "juracad-puzzle-presets", version: 1, window: "island", presets: [] }))).toMatch(/no presets/);
   });
 });
+
+describe("review fixes", () => {
+  it("says which island a preset had when the list no longer has it, until saved again", () => {
+    const v = readIslandValues({ source: "island", islandId: "atlantis" });
+    expect(v.islandId).toBe(ISLAND_PRESET_USUAL.islandId);
+    expect(v.gone).toBe("atlantis");
+    // Through the browser's copy (the usual island id, plus the note) it stays said.
+    expect(readIslandValues(JSON.parse(JSON.stringify(v))).gone).toBe("atlantis");
+    expect("gone" in readIslandValues({ islandId: ISLAND_PRESET_USUAL.islandId })).toBe(false);
+  });
+
+  it("keeps the Mountain and Photo windows' numbers within their own boxes and drop-downs", () => {
+    const m = readMountainValues({ km: [100, 3], cube: 5, exaggeration: 20, fit: 0.9, base: 99, scale: 0.1, layerHeight: 0.17, smooth: 3, relief: 0, snowline: 5000 });
+    expect(m.km).toEqual([MOUNTAIN_PRESET_USUAL.km[0], 3]);
+    expect(m.cube).toBe(MOUNTAIN_PRESET_USUAL.cube);
+    expect(m.exaggeration).toBe(MOUNTAIN_PRESET_USUAL.exaggeration);
+    expect(m.fit).toBe(MOUNTAIN_PRESET_USUAL.fit);
+    expect(m.base).toBe(MOUNTAIN_PRESET_USUAL.base);
+    expect(m.scale).toBe(MOUNTAIN_PRESET_USUAL.scale);
+    expect(m.layerHeight).toBe(0.2);
+    expect(m.smooth).toBe(1);
+    expect(m.relief).toBe(MOUNTAIN_PRESET_USUAL.relief);
+    expect(m.snowline).toBeNull();
+    const ok = readMountainValues({ layerHeight: 0.16, smooth: 4, relief: 150 });
+    expect([ok.layerHeight, ok.smooth, ok.relief]).toEqual([0.16, 4, 150]);
+  });
+
+  it("plain colours with a lone band keep no bands", () => {
+    expect(readColour({ mode: "plain", bands: [{ colour: "#000000", from: 0 }] })?.bands).toEqual([]);
+  });
+
+  it("a file for an odd window name is refused in plain words", () => {
+    for (const w of ["constructor", "toString", "__proto__"]) {
+      const msg = readPresetsFile("island", JSON.stringify({ format: "juracad-puzzle-presets", version: 1, window: w, presets: [] }));
+      expect(msg).toBe("Those presets are for another window, not the Island puzzle.");
+    }
+  });
+});

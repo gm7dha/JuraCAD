@@ -2582,8 +2582,10 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   (top of each window: pick + Load/Delete, Save as preset… — same name asks Replace it —, Save to file…/Open file…, "Use … when
   the window opens"). Dialogs: `presetNow`/`loadPreset`; trims, nearby islands, dropped paths (and the mountain's snow line)
   wait in `presetArea` until the area's heights are in (fetched as if pressed; effect declared after the dropped/nearby
-  resets), colours in `presetColour` applied after `useMaterialFollow` with `autoBands.current = []` so they count as by hand.
-  Tests: tests/puzzlePresets (pure).
+  resets; not while heights for an earlier area are still coming — they'd replace them; dropped when the area is changed by
+  hand meanwhile, `presetKey`; a map-file preset waits for a file chosen afresh, `presetFile`), colours in `presetColour`
+  applied after `useMaterialFollow` with `autoBands.current = []` so they count as by hand. Numbers are held to the windows'
+  own boxes/drop-downs; a list island no longer in ISLANDS → `gone` (said on load). Tests: tests/puzzlePresets (pure).
 - Puzzle colours (Island and Mountain puzzle windows' "Colour" choice; `src/app/PuzzleColour.tsx`: `ColourPanel`, `useColoured`,
   `ColourDownloads`; the photo puzzle stays plain): pure `src/terrain/colour.ts` + `colourFiles.ts`. Colouring runs in
   `src/app/puzzleColour.worker.ts` (`ColourRunner`: a new job while one runs restarts the worker; pieces sent only when new) over

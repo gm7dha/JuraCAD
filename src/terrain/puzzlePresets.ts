@@ -11,7 +11,7 @@ import { MOST_SEA_MARGIN, SEA_MARGIN } from "./islandSea";
 import { TIDY_MARKS, type MarkChoice } from "./mapMarks";
 import { MOST_TRIM, NO_TRIM, type Trim } from "./mountainCrop";
 import { MOUNTAIN_DEFAULTS } from "./mountainPuzzle";
-import type { PrintWay } from "./mountainInPlace";
+import { LAYER_HEIGHTS, type PrintWay } from "./mountainInPlace";
 import type { OsmDetail } from "./osm";
 import { PEAKS } from "./peaks";
 import type { ColourBand, ColourMode, ColourSpec } from "./colour";
@@ -44,6 +44,9 @@ const strings = (v: unknown, most: number): string[] => (Array.isArray(v) ? [...
 const HEX = /^#[0-9a-f]{6}$/i;
 const hex = (v: unknown): string | null => (typeof v === "string" && HEX.test(v) ? v.toLowerCase() : null);
 const hexOrNull = (v: unknown, usual: string | null): string | null => (v === null ? null : hex(v) ?? usual);
+/** One of a drop-down's numbers (as the window offers them), else the usual one. */
+const numOneOf = (v: unknown, choices: readonly number[], usual: number): number => (typeof v === "number" && choices.includes(v) ? v : usual);
+const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 
 function readTrim(v: unknown): Trim {
   const r = rec(v);
@@ -52,8 +55,8 @@ function readTrim(v: unknown): Trim {
   return !t.n && !t.e && !t.s && !t.w ? NO_TRIM : t;
 }
 
-function readKm(v: unknown, usual: [number, number]): [number, number] {
-  return Array.isArray(v) && v.length === 2 ? [num(v[0], usual[0], 0.2, 1300), num(v[1], usual[1], 0.2, 1300)] : usual;
+function readKm(v: unknown, usual: [number, number], most: number): [number, number] {
+  return Array.isArray(v) && v.length === 2 ? [num(v[0], usual[0], 0.2, most), num(v[1], usual[1], 0.2, most)] : usual;
 }
 
 function readMarks(v: unknown): MarkChoice {
@@ -88,6 +91,8 @@ export function readColour(v: unknown): ColourSpec | null {
       bands.push({ name: str(o.name, `Band ${bands.length + 1}`, 60), colour, from: num(o.from, 0, -1000, 10000), ...(o.snow === true ? { snow: true } : {}) });
     }
   if (bands.length < 2 && mode !== "plain") return null;
+  // Plain with a lone band: none (the colour panel fills in its usual bands when colours are switched on).
+  if (bands.length < 2) bands.length = 0;
   const spools: Record<string, string> = {};
   const sp = rec(r.spools);
   if (sp) for (const [k, code] of Object.entries(sp)) if (hex(k) && typeof code === "string" && code.length <= 40) spools[k.toLowerCase()] = code;
@@ -152,6 +157,8 @@ export interface IslandPresetValues {
   material: string;
   /** The colours; null = the window's usual ones. */
   colour: ColourSpec | null;
+  /** The list island the preset was saved with, when this JuraCAD's list no longer has it (`islandId` is then the usual one). */
+  gone?: string;
 }
 
 /** The Island puzzle window's own starting choices. */
@@ -188,12 +195,14 @@ export function readIslandValues(v: unknown): IslandPresetValues {
   const r = rec(v) ?? {};
   const u = ISLAND_PRESET_USUAL;
   const islandId = typeof r.islandId === "string" && ISLANDS.some((i) => i.id === r.islandId) ? r.islandId : u.islandId;
+  // An island the list no longer has: said when the preset is loaded (kept through the browser's copy until saved again).
+  const gone = typeof r.islandId === "string" && r.islandId !== islandId && r.islandId.length <= 100 ? r.islandId : typeof r.gone === "string" && r.gone.length <= 100 ? r.gone : undefined;
   const nearbyKnown = new Set((ISLANDS.find((i) => i.id === islandId)?.only?.nearby ?? []).map((n) => n.id));
   return {
     source: oneOf(r.source, ["island", "ref", "osm"] as const, u.source),
     islandId,
     ref: str(r.ref, u.ref, 40),
-    km: readKm(r.km, u.km),
+    km: readKm(r.km, u.km, 1300),
     trim: readTrim(r.trim),
     cutBy: oneOf(r.cutBy, ["pieces", "boundaries", "one"] as const, u.cutBy),
     level: typeof r.level === "number" && BOUNDARY_LEVELS.some(([l]) => l === r.level) ? r.level : u.level,
@@ -216,6 +225,7 @@ export function readIslandValues(v: unknown): IslandPresetValues {
     towerOff: bool(r.towerOff, u.towerOff),
     material: readMaterial(r.material),
     colour: readColour(r.colour),
+    ...(gone ? { gone } : {}),
   };
 }
 
@@ -261,6 +271,9 @@ export interface MountainPresetValues {
   colour: ColourSpec | null;
 }
 
+/** The Photo relief window's Smoothing choices. */
+const SMOOTHING = [0, 1, 2, 4] as const;
+
 export const MOUNTAIN_PRESET_USUAL: MountainPresetValues = {
   source: "peak",
   peakId: PEAKS[0].id,
@@ -302,35 +315,35 @@ export function readMountainValues(v: unknown): MountainPresetValues {
     source: oneOf(r.source, ["peak", "ref", "picture", "osm"] as const, u.source),
     peakId: typeof r.peakId === "string" && PEAKS.some((p) => p.id === r.peakId) ? r.peakId : u.peakId,
     ref: str(r.ref, u.ref, 40),
-    km: readKm(r.km, u.km),
+    km: readKm(r.km, u.km, 40),
     corners: Array.isArray(r.corners) && r.corners.length === 2 ? [str(r.corners[0], "", 40), str(r.corners[1], "", 40)] : u.corners,
     trim: readTrim(r.trim),
     detail: oneOf(r.detail, DETAILS, u.detail),
     marks: readMarks(r.marks),
     dropped: strings(r.dropped, MOST_DROPPED),
-    scale: num(r.scale, u.scale, 0.1, 10),
-    cube: num(r.cube, u.cube, 5, 200),
-    exaggeration: num(r.exaggeration, u.exaggeration, 0.1, 20),
-    base: num(r.base, u.base, 1, 100),
-    fit: num(r.fit, u.fit, 0, 1),
+    scale: num(r.scale, u.scale, 0.2, 10),
+    cube: num(r.cube, u.cube, 10, 100),
+    exaggeration: num(r.exaggeration, u.exaggeration, 0.25, 5),
+    base: num(r.base, u.base, 1, 60),
+    fit: num(r.fit, u.fit, 0, 0.5),
     seed: num(r.seed, u.seed, 1, 999999, true),
     onePiece: bool(r.onePiece, u.onePiece),
     most: bool(r.most, u.most),
     printWay: oneOf<PrintWay>(r.printWay, ["apart", "layers", "together"], u.printWay),
-    layerHeight: num(r.layerHeight, u.layerHeight, 0.04, 1),
+    layerHeight: numOneOf(r.layerHeight, LAYER_HEIGHTS, u.layerHeight),
     breakChoice: r.breakChoice === null ? null : num(r.breakChoice, NaN, 1, 16, true) || null,
     secondOn: r.secondOn === null || typeof r.secondOn !== "boolean" ? null : r.secondOn,
     towerOff: bool(r.towerOff, u.towerOff),
     snowOn: bool(r.snowOn, u.snowOn),
     snowline: r.snowline === null ? null : (() => {
-      const s = num(r.snowline, NaN, -500, 9000);
+      const s = num(r.snowline, NaN, 0, 1400);
       return Number.isFinite(s) ? s : null;
     })(),
     borderOn: bool(r.borderOn, u.borderOn),
     borderText: typeof r.borderText === "string" && r.borderText.length <= 300 ? r.borderText : null,
-    relief: num(r.relief, u.relief, 0, 200),
+    relief: num(r.relief, u.relief, 2, 150),
     invert: bool(r.invert, u.invert),
-    smooth: num(r.smooth, u.smooth, 0, 20),
+    smooth: numOneOf(r.smooth, SMOOTHING, u.smooth),
     material: readMaterial(r.material),
     colour: readColour(r.colour),
   };
@@ -491,8 +504,8 @@ export function readPresetsFile<W extends PresetWindow>(w: W, text: string): Pre
   if (!r || r.format !== PRESET_FORMAT) return "That file isn't a JuraCAD puzzle presets file.";
   if (typeof r.version === "number" && r.version > PRESET_VERSION) return "Those presets were saved by a newer JuraCAD — reload the page to update it, then try again.";
   if (r.window !== w) {
-    const other = typeof r.window === "string" && r.window in WINDOW_NAMES ? WINDOW_NAMES[r.window as PresetWindow] : "another window";
-    return `Those presets are for the ${other}, not the ${WINDOW_NAMES[w]}.`;
+    const other = typeof r.window === "string" && own(WINDOW_NAMES, r.window) ? `the ${WINDOW_NAMES[r.window as PresetWindow]}` : "another window";
+    return `Those presets are for ${other}, not the ${WINDOW_NAMES[w]}.`;
   }
   const list = readPresetList(w, { presets: r.presets });
   return list.presets.length ? list.presets : "There are no presets in that file.";
