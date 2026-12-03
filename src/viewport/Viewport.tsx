@@ -58,6 +58,7 @@ import { connectorFrameFor, frameLookup, solveWithParts } from "../assembly/mate
 import { sectionPlane } from "./section";
 import { builtEdgeKey, laterPathMessage, togglePathEdge, togglePathLine } from "../model/frame";
 import { moveFaceAxisProblem, withMoveFaceAxis } from "../model/moveFace";
+import { toggleWrapFace } from "../model/wrap";
 import { linePlane, pickableSketchLines, referenceShape, setMirrorReference, setPatternDirection, sketchLine3D, type DirectionChoice, type PickableLine } from "../model/patternRefs";
 import { guardViewportZoom } from "./zoomGuard";
 import { NO_FILTER } from "./selectionFilter";
@@ -656,6 +657,13 @@ function handlePick(target: PickTarget | null, additive: boolean) {
     // (Its own result — an offset copy, a thickened solid — isn't what it starts from: picking it would point the feature at itself.)
     if (madeByDraft(target.item.partId, s.editing!.draft.id)) return s.showToast("That's what this feature makes. Click a face of the part or surface it starts from.");
     const pick = pickFor(s.parts, target.item);
+    // Wrap (exact): a round face is the one to wrap onto; flat faces are what's wrapped (when wrapping faces).
+    const wd = s.editing!.draft.wrap;
+    if (pick && faceFeature === "wrap" && wd && pick.ref.kind === "face" && pick.ref.surface !== "CYLINDRE") {
+      if (pick.ref.surface !== "PLANE") return s.showToast("Wrap goes onto a round (cylinder) face — the side of a rod, boss or hole.");
+      if (!wd.faces) return s.showToast("Click a round face to wrap onto. (To wrap flat faces, choose Flat faces in the dialog.)");
+      return s.setDraftField({ wrap: toggleWrapFace(wd, pick, (a, b) => a.partId === b.partId && sameRef(a.ref, b.ref)) });
+    }
     // Wrap goes round one face, Offset surface works on one surface: a new click replaces the last.
     if (pick && (faceFeature === "wrap" || faceFeature === "offsetSurface")) s.setDraftField({ picks: [pick] });
     else if (pick) s.toggleDraftPick(pick);

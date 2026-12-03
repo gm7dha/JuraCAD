@@ -172,6 +172,12 @@ export function summarize(f: Feature, doc: JuraCADDocument, built?: Record<strin
       if (mv.mode === "translate") return `move face (translate) ${mm(p.distance)} along ${along}${mv.flip ? " (flipped)" : ""} on ${n} face(s)`;
       return `move face (rotate) ${p.angle ?? "5"}° about ${along}${mv.flip ? " (flipped)" : ""} on ${n} face(s)`;
     }
+    case "wrap": {
+      if (!f.wrap) return `wrap (made in the app) of ${nameOf(f.sketchRef)}, ${f.operation === "remove" ? "engraved" : "raised"} ${mm(p.depth)}`;
+      const what = f.wrap.faces ? `${f.wrap.faces.length} flat face(s)` : `${f.areas?.length ? `${f.areas.length} area(s) of ` : ""}${nameOf(f.sketchRef)}`;
+      const makes = f.wrap.mode === "imprint" ? "marked on the face" : f.wrap.mode === "surface" ? "as a new surface" : `${f.operation === "remove" ? "engraved" : "raised"} ${mm(p.depth)}`;
+      return `wrap of ${what} round a round face, ${makes}${f.wrap.flip ? ", turned over" : ""}`;
+    }
     case "modifyFillet":
       return `modify fillet: ${f.modifyFillet?.remove ? "take off" : `new radius ${mm(p.radius)} on`} ${f.picks?.length ?? 0} rounded face(s)${f.modifyFillet?.noPropagate ? " (only those)" : ""}`;
     case "split":
@@ -444,6 +450,7 @@ const KIND_HELP: Record<FeatureKind, string> = {
   mate_connector: 'mate_connector (a point with its own X/Y/Z that belongs to a part: mate to it in assemblies with add_mate\'s "connector", sketch on it with add_sketch "plane", move parts by it): at (a point — see plane; or {"edge": "E3", "part": name}: an edge\'s middle with Z along it, a round edge\'s centre with Z along its axis; or {"face": "F2", "part": name}: a flat face\'s centre, Z out of it), or on_plane ("Top"|"Front"|"Right" or a Plane name: at its origin), spot ("start"|"end"|"middle" on an edge), owner (the part it belongs to; default the part it\'s on), flip_z, move ([x, y, z] mm along its own axes), turn ([x, y, z]° about its own axes)',
   curve: CURVE_HELP,
   measured_variable: MEASURED_HELP,
+  wrap: 'wrap (Onshape\'s Wrap: flat shapes rolled exactly onto a round face, lengths kept round it — words or a logo round a rod, boss or inside a hole): face (the round face to wrap onto, e.g. "F2") on part; sketch (its closed shapes — words too; default the latest) with areas ([[x,y],…] points inside the areas to use; default all), or faces (flat face choices of faces_part) instead; makes ("raised" default, by depth | "engraved", by depth | "marked" — the face split along the outlines | "surface" — a new surface part); depth (mm, default 1); the sketch\'s origin lands on the face where it\'s nearest it (for a sketch through the axis: the face\'s middle, or its front), across running round the face and up along it — round / along (mm) move the shapes from there, turn (°) turns them, flip: true turns them over (mirrored). Refused when the shapes are wider than the way round, or deeper than the radius',
   frame: FRAME_HELP,
   trim_frame: TRIM_HELP,
   gusset: GUSSET_HELP,

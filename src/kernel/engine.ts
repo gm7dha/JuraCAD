@@ -48,7 +48,7 @@ import { grooveVolume, maxGrooveDepth, threadPieces } from "./thread";
 import { fastenerSolid } from "./fastener";
 import { coilSolid } from "./thread";
 import { pathStations, walkPath } from "../sketch/pathSample";
-import { findChains, findRegions } from "../sketch/regions";
+import { findChains, findRegions, type Segment } from "../sketch/regions";
 import type { SketchData } from "../sketch/types";
 import { crossingOutlineNote } from "../sketch/offsetCheck";
 import { followLinks, linkProblem, shapeIsClosed, projectEdge, type RefEdge, type SketchLinkInfo } from "../sketch/links";
@@ -100,6 +100,9 @@ import { matchVertex, type VertexPick } from "../geometry/vertexRef";
 import { radiusPointPick, VariableFilletError } from "../model/variableFillet";
 import { variableFillet, type EdgeRadiusPoint } from "./variableFillet";
 import { resolveScope, scopeMessage } from "../model/mergeScope";
+import { signedArea, loopPoints, segmentPieces, wrapMakes, wrapPlacement, wrapProblem, wrapRegions, type WrapPlacement, type WrapRegion } from "../model/wrap";
+import { exactCylinder, wrappedSkin, wrappedSolid } from "./wrap";
+import { chosenRegions } from "../sketch/areas";
 import { angleBetween, centreGap, circleThrough3D, describePick, type MeasuredItem, type Measurement } from "../geometry/measureMath";
 
 /** Id of the first Part Studio (matches MAIN_STUDIO in model/studios.ts). */
@@ -1715,6 +1718,71 @@ function isValidSolid(shape: Shape3D, surface = false): boolean {
 /** Sketches seen so far in the rebuild, by feature id. */
 type SketchMap = Map<string, Feature>;
 
+/**
+ * Wrap (Onshape's, a wrap with `wrap` set): the round face it goes onto and the shapes laid out round it — the
+ * sketch's areas (all its closed shapes when none are picked) or the picked flat faces. Throws plain errors.
+ */
+function wrapSetUp(feature: Feature, v: Record<string, number>, sketches: SketchMap, parts: BuiltPart[]): { placement: WrapPlacement; regions: WrapRegion[]; partId: string } {
+  const pick = feature.picks?.find((p) => p.ref.kind === "face");
+  if (!pick) throw new Error("Click the round face to wrap the shapes onto.");
+  const part = parts.find((p) => p.id === pick.partId);
+  if (!part) throw new Error("The part it was wrapped round no longer exists. Click a round face.");
+  const face = findPickedFace(part.shape, pick);
+  let round: ReturnType<typeof exactCylinder>;
+  let middle: Vec3;
+  try {
+    round = exactCylinder(face);
+    middle = take(face.center);
+  } finally {
+    face.delete();
+  }
+  if (!round) throw new Error("Wrap goes onto a round (cylinder) face. Click the side of a rod, boss or hole — cones and other curved faces can't be wrapped onto yet.");
+  const { cyl, convex } = round;
+  // Where to start when the shapes' origin lies on the axis: the face's middle, or (a whole cylinder) the front.
+  const rel = sub3(middle, cyl.origin);
+  const off = sub3(rel, scale3(cyl.axis, rel[0] * cyl.axis[0] + rel[1] * cyl.axis[1] + rel[2] * cyl.axis[2]));
+  const fallback: Vec3 = Math.hypot(...off) > 0.05 * cyl.radius ? off : [0, -1, 0];
+  const offsets = { x: v.x ?? 0, y: v.y ?? 0, angle: v.angle ?? 0, flip: !!feature.wrap?.flip };
+  let frame: { origin: Vec3; u: Vec3; v: Vec3; n: Vec3 };
+  let flat: { outer: Segment[]; holes: Segment[][] }[];
+  if (feature.wrap?.faces?.length) {
+    // Flat faces: each laid out in its own frame; the first face's frame places them all.
+    flat = [];
+    let first: FlatFrame | null = null;
+    for (const fp of feature.wrap.faces) {
+      const src = parts.find((p) => p.id === fp.partId);
+      if (!src) throw new Error("A face it wraps was on a part that no longer exists. Edit the wrap and click the faces again.");
+      const f = findPickedFace(src.shape, fp);
+      try {
+        const n = flatFaceNormal(f);
+        if (!n) throw new Error("Only flat faces can be wrapped. Click flat faces (or use a sketch).");
+        first ??= faceFrame(n, take(f.center));
+        const loops = faceWires(f, first).filter((l) => l.length);
+        if (!loops.length) continue;
+        const areas = loops.map((l) => Math.abs(signedArea(l.flatMap(segmentPieces).flatMap((p) => loopPoints([p])))));
+        const k = areas.indexOf(Math.max(...areas));
+        flat.push({ outer: loops[k], holes: loops.filter((_, i) => i !== k) });
+      } finally {
+        f.delete();
+      }
+    }
+    if (!first) throw new Error("Click the flat faces to wrap.");
+    frame = first;
+  } else {
+    if (!feature.sketchRef) throw new Error("Choose a sketch (or flat faces) with the shapes to wrap.");
+    const sketch = sketches.get(feature.sketchRef);
+    if (!sketch?.sketch?.plane) throw new Error("Its sketch has been deleted, or comes after this in the list. Pick another sketch.");
+    const { regions } = chosenRegions(sketch.sketch.data, feature.areas, "wrap");
+    flat = regions.map((r) => ({ outer: r.outer.segments, holes: r.holes.map((h) => h.segments) }));
+    frame = planeFrame(sketch.sketch.plane);
+  }
+  const placement = wrapPlacement(frame, cyl, convex, fallback, offsets);
+  const regions = wrapRegions(flat, placement.affine);
+  const problem = wrapProblem(regions, cyl.radius, { depth: v.depth, makes: wrapMakes(feature), convex });
+  if (problem) throw new Error(problem);
+  return { placement, regions, partId: part.id };
+}
+
 /** The furthest any part reaches from a sketch plane's origin. */
 function reach(plane: Parameters<typeof planeFrame>[0], parts: BuiltPart[]): number {
   const o = planeFrame(plane).origin;
@@ -2063,6 +2131,12 @@ function buildSolid(feature: Feature, v: Record<string, number>, sketches: Sketc
       }
     }
     case "wrap": {
+      // Onshape's Wrap: the shapes rolled exactly onto the face (a skin for Surface; raised or engraved solids).
+      if (feature.wrap) {
+        const { placement, regions } = wrapSetUp(feature, v, sketches, parts);
+        if (wrapMakes(feature) === "surface" || wrapMakes(feature) === "imprint") return wrappedSkin(placement, regions);
+        return wrappedSolid(placement, regions, v.depth, feature.operation !== "remove");
+      }
       // A sketch's closed shapes wrapped round a round face, raised (Add) or engraved (Remove).
       if (!feature.sketchRef) throw new Error("Choose a sketch with the shapes to wrap.");
       const sketch = sketches.get(feature.sketchRef);
@@ -3762,6 +3836,11 @@ export class GeometryEngine {
         if (err) featureErrors[feature.id] = err;
         continue;
       }
+      if (feature.type === "wrap" && feature.wrap?.mode === "imprint") {
+        const err = this.applyWrapImprint(feature, sketches);
+        if (err) featureErrors[feature.id] = err;
+        continue;
+      }
       if (feature.type === "split" && feature.splitDef?.mode === "face") {
         const err = this.applySplitFace(feature, sketches);
         if (err) featureErrors[feature.id] = err;
@@ -3913,7 +3992,7 @@ export class GeometryEngine {
         continue;
       }
       // Surfaces are always new parts; Enclose closes surfaces up into a solid.
-      if (feature.surface || feature.type === "fill" || feature.type === "offsetSurface" || feature.type === "enclose" || feature.type === "ruled" || feature.type === "boundary") {
+      if (feature.surface || feature.type === "fill" || feature.type === "offsetSurface" || feature.type === "enclose" || feature.type === "ruled" || feature.type === "boundary" || (feature.type === "wrap" && feature.wrap?.mode === "surface")) {
         if (feature.type === "enclose") {
           const r = this.applyEnclose(feature, partCounter + 1);
           if (r.error) featureErrors[feature.id] = r.error;
@@ -4480,6 +4559,31 @@ export class GeometryEngine {
   }
 
   /** Split a part in two along a plane: both halves as parts, or just one side kept. */
+  /** Wrap's Imprint: the round face split along the wrapped outlines (the part keeps its shape, with more faces). */
+  private applyWrapImprint(feature: Feature, sketches: SketchMap): string | null {
+    const { values, errors } = resolveParams(feature);
+    const bad = FEATURE_DEFS.wrap.params.find((p) => errors[p.key] && p.key !== "depth");
+    if (bad) return `${bad.label}: ${errors[bad.key]}`;
+    let skin: Shape3D | null = null;
+    let faces: Face[] = [];
+    try {
+      const { placement, regions, partId } = wrapSetUp(feature, values, sketches, this.parts);
+      const part = this.parts.find((p) => p.id === partId)!;
+      skin = wrappedSkin(placement, regions);
+      faces = [findPickedFace(part.shape, feature.picks!.find((p) => p.ref.kind === "face")!)];
+      const r = splitFaces(part.shape, faces, skin, { onFace: true, surface: !!part.surface });
+      part.shape.delete();
+      part.shape = r.shape;
+      part.featureIds.push(feature.id);
+      return null;
+    } catch (e) {
+      return describeError(e, "Couldn't mark the wrapped outlines on the face.");
+    } finally {
+      skin?.delete();
+      faces.forEach((f) => f.delete());
+    }
+  }
+
   /**
    * Split face (Onshape's Split, "Face"): the picked faces of one part divided along a plane, a sketch's curves
    * (pushed along the sketch's normal) or picked edges lying on them. The part keeps its shape, with more faces.

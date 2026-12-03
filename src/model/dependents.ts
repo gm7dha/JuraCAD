@@ -163,6 +163,8 @@ function usesOf(f: Feature): Uses {
   }
   // A Face blend's side 2 (side 1 is its picks).
   if (f.blend?.side2.length) lists.push({ what: "face of its side 2", many: "faces of its side 2", parts: f.blend.side2.map((p) => p.partId) });
+  // Wrap's flat faces (the round face it wraps onto is its picks).
+  if (f.wrap?.faces?.length) lists.push({ what: "face it wraps", many: "faces it wraps", parts: f.wrap.faces.map((p) => p.partId) });
   if (f.connector?.plane?.kind === "face") need(f.connector.plane.planeRef);
   needPart(f.connector?.owner);
   need(f.transform?.fromConnector);
@@ -364,6 +366,7 @@ export function withoutGone(f: Feature, gone: Set<string>): Feature {
   };
   if (f.picks?.some((p) => partGone(p.partId))) set({ picks: f.picks.filter((p) => !partGone(p.partId)) });
   if (out.variableFillet) out = tidyRadiusPoints(out);
+  if (f.wrap?.faces?.some((p) => partGone(p.partId))) set({ wrap: { ...f.wrap, faces: f.wrap.faces.filter((p) => !partGone(p.partId)) } });
   if (f.blend?.side2.some((p) => partGone(p.partId))) set({ blend: { ...f.blend, side2: f.blend.side2.filter((p) => !partGone(p.partId)) } });
   if (f.pattern?.sources.some(featureGone)) set({ pattern: { ...f.pattern, sources: f.pattern.sources.filter((id) => !featureGone(id)) } });
   if (f.mirror?.sources.some(featureGone)) set({ mirror: { ...f.mirror, sources: f.mirror.sources.filter((id) => !featureGone(id)) } });

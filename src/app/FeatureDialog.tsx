@@ -36,6 +36,7 @@ import { studiosOf } from "../model/studios";
 import type { Operation } from "../model/types";
 import { DeleteFaceHelp } from "./DeleteFaceHelp";
 import { MoveFaceOptions } from "./MoveFaceOptions";
+import { WrapOptions } from "./WrapOptions";
 import { MeasuredVariableOptions } from "./MeasuredVariableOptions";
 import { Icons } from "./icons";
 import { FASTENER_KINDS, FASTENER_LABELS, FASTENER_SIZES, type FastenerKind } from "../model/fasteners";
@@ -398,7 +399,8 @@ function RibThickenOptions() {
   const sketches = (at >= 0 ? features.slice(0, at) : features).filter((f) => f.type === "sketch" && !f.suppressed);
   return (
     <>
-      {draft.type === "wrap" && (
+      {draft.type === "wrap" && draft.wrap && <WrapOptions />}
+      {draft.type === "wrap" && !draft.wrap && (
         <div className="segmented two" role="radiogroup" aria-label="Raised or engraved">
           {(["add", "remove"] as const).map((op) => (
             <button type="button" key={op} role="radio" aria-checked={draft.operation === op} className={draft.operation === op ? "selected" : ""} onClick={() => setDraftField({ operation: op })}>
@@ -422,7 +424,7 @@ function RibThickenOptions() {
         </div>
       )}
       {convert && <ConvertPicks />}
-      {(draft.type === "rib" || (draft.type === "sheetMetal" && !convert) || draft.type === "tab" || draft.type === "wrap" || lineBend) && (
+      {(draft.type === "rib" || (draft.type === "sheetMetal" && !convert) || draft.type === "tab" || (draft.type === "wrap" && !draft.wrap) || lineBend) && (
         <fieldset className="param-group">
           <legend>{draft.type === "rib" ? "Rib lines" : draft.type === "tab" ? "Shape of the tab" : draft.type === "wrap" ? "Shapes to wrap" : lineBend ? "Line to bend along" : "Shape of the sheet"}</legend>
           <select className="full-select" aria-label={draft.type === "rib" ? "Sketch with the rib lines" : draft.type === "tab" ? "Sketch with the tab's shape" : draft.type === "wrap" ? "Sketch with the shapes to wrap" : lineBend ? "Sketch with the bend line" : "Sketch with the sheet's shape"} value={draft.sketchRef ?? ""} onChange={(e) => setDraftField({ sketchRef: e.target.value || undefined })}>
@@ -514,7 +516,7 @@ function RibThickenOptions() {
           Both sides (half each way)
         </label>
       )}
-      {draft.type !== "tab" && !(draft.type === "thicken" && draft.bothSides) && (
+      {draft.type !== "tab" && draft.type !== "wrap" && !(draft.type === "thicken" && draft.bothSides) && (
       <label className="check-row">
         <input type="checkbox" checked={!!draft.flipSide} onChange={(e) => setDraftField({ flipSide: e.target.checked })} />
         {draft.type === "rib"
@@ -2412,7 +2414,9 @@ function PicksField() {
             : draft.type === "fullRound"
             ? "Click the flat top face of a rib or wall (a long strip with straight, parallel sides)."
             : draft.type === "wrap"
-            ? "Click the side of a rod or boss (or the inside of a hole). The sketch's shapes are wrapped round it, centred where you click."
+            ? draft.wrap
+              ? "Click the side of a rod or boss (or the inside of a hole) to wrap onto."
+              : "Click the side of a rod or boss (or the inside of a hole). The sketch's shapes are wrapped round it, centred where you click."
             : draft.type === "thicken"
             ? "Click the flat faces to grow into a solid."
             : draft.type === "modifyFillet"

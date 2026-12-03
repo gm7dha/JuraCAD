@@ -1323,6 +1323,26 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   (pure), engineMoveFace (exact volumes: box ±2, Ø10 hole → Ø10.4 and Ø9.6, boss +1, pocket floor, slanted face up Z, along an
   edge, 5° about an edge, refusals, an old Move face as before; a Ø10 hole slid 12 (old place filled), off the edge, blind hole sideways/deeper/
   shallower, boss slid/lifted/off its face/into another, countersunk hole, hole turned 90° about Z), mcpMoveFace.
+- Wrap (Onshape's, exact): a wrap with `Feature.wrap` (`WrapDef`: `mode` imprint | surface (missing = raised/engraved by
+  `operation` add/remove), `faces` = flat faces wrapped instead of `sketchRef` + `areas`, `flip` = turned over); missing = the first
+  Wrap (flat patches, `wrapShapes` in textSolid.ts), built byte for byte as before; new ones get `wrap: {}` (createFeature). Pure
+  `src/model/wrap.ts`: unrolled (s, t) = (round the surface at R, along the axis); `wrapPlacement` — the frame's origin lands on the
+  cylinder where it's nearest it (on the axis: the face's centre of mass direction, else the front −Y), base = its foot on the axis,
+  the frame's u/v fitted to (round, axis) by the nearest turn (a sketch facing into the material read from the other side, so words
+  read right from outside; out of material = away from the axis on a rod, towards it in a hole), then flip/turn/move (params
+  angle/x/y); `segmentPieces` = exact (rational) Bézier pieces (arcs/circles/ellipses as rational quadratics), `wrapLoop` orders
+  and orients them, `wrapProblem` (wider than 2πR, depth ≥ R towards the axis), `wrapVolume` = area·|(R±h)² − R²|/2R. Kernel
+  `src/kernel/wrap.ts`: `exactCylinder` (BRepAdaptor_Surface; convex from the face normal), each piece a Geom2d_BezierCurve in the
+  surface's (u = s/R, v = t) on a Geom_CylindricalSurface whose gp_Ax3 X = the radial at s = 0 (YReverse in a hole, so faces
+  point out of the material), BuildCurves3d, MakeFace + ShapeFix_Face; raised/engraved = MakeThickSolidBySimple ±depth (exact
+  radial walls). Engine `wrapSetUp` (target = `picks`' face via findPickedFace; faces source: `faceFrame` of the first face, outer
+  loop = biggest), buildSolid's "wrap" case (joins/cuts the target's part as before), Surface through the surfaces branch,
+  Imprint `applyWrapImprint` (splitFaces onFace). Not done: cones (refused plainly), an anchor point picked in the view. UI
+  `src/app/WrapOptions.tsx` (Raised/Engraved/Marked/Surface, Sketch/Flat faces, AreaPicker); view clicks: round face = target, flat
+  face = toggled into `wrap.faces` (`toggleWrapFace`); areas clicked with `areaClickMode` "afterParts"; `startingWrapPicks`;
+  draftReady; dependents (`wrap.faces` a list). Claude: add_feature "wrap" (face, sketch/areas or faces/faces_part, makes, depth,
+  round, along, turn, flip). Tests: wrap (pure), engineWrap (exact volumes raised/engraved/in a hole, imprint, surface area, a rod
+  grown, "HOB", a box's face, refusals), mcpWrap.
 - Everyday picking and views (Onshape's): selection filter `src/viewport/selectionFilter.ts` (pure; `store.selectFilter`, session
   only; empty = everything; kinds face/edge/vertex ("Corners")/part/plane/sketch; `partHitAs`: a face/edge
   whose kind is off becomes its whole part when Parts is on (`PickTarget.whole`, handlePick → `selectedParts`; only with nothing

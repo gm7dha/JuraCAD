@@ -3,6 +3,7 @@ import { isImportUnit } from "./importScale";
 import { parseVariableFillet } from "./variableFillet";
 import { parseNamedViews } from "./namedViews";
 import { parsePick } from "../geometry/topoRef";
+import { parseWrapDef } from "./wrap";
 import { newMeasuredDef, parseMeasuredDef } from "./measuredVariable";
 import { parseVertexPick } from "../geometry/vertexRef";
 import { parseMoveFace } from "./moveFace";
@@ -166,6 +167,8 @@ export function createFeature(doc: JuraCADDocument, type: FeatureType, operation
     const sketches = doc.features.filter((f) => f.type === "sketch" && !f.suppressed);
     feature.sketchRef = sketches[sketches.length - 1]?.id;
     feature.operation = "add";
+    // New wraps are Onshape's exact Wrap (older ones, with no `wrap`, build as before).
+    feature.wrap = {};
   }
   // New Move faces are Onshape's Offset type (curved faces too); older ones have no moveFace and build as before.
   if (type === "moveFace") feature.moveFace = { mode: "offset" };
@@ -997,6 +1000,13 @@ export function parseFeatures(list: unknown[], seen: Set<string>): Feature[] | n
     if ((feature.type === "shell" || feature.type === "chamfer") && f.flipSide === true) feature.flipSide = true;
     if (feature.type === "chamfer" && (f.chamferType === "twoDistances" || f.chamferType === "distanceAngle")) feature.chamferType = f.chamferType;
     if ((feature.type === "extrude" || feature.type === "revolve" || feature.type === "sweep" || feature.type === "loft") && f.surface === true) feature.surface = true;
+    // Onshape's Wrap (exact): its options, and the sketch areas it wraps. Older wraps have neither.
+    if (feature.type === "wrap" && f.wrap && typeof f.wrap === "object") {
+      const wd = parseWrapDef(f.wrap, parsePick);
+      if (wd) feature.wrap = wd;
+      const areas = parseAreaPicks(f.areas);
+      if (areas.length) feature.areas = areas;
+    }
     if (feature.type === "extrude" || feature.type === "revolve" || feature.type === "sweep") {
       // Picked sketch areas: a point inside each, and (newer files) its size. Anything else is dropped, leaving every closed shape.
       const areas = parseAreaPicks(f.areas);
