@@ -18,7 +18,7 @@ import { boundariesOnGrid, boundaryLevels, featuresOnGrid, featureSummary, level
 import { allPlatesZip, IN_PLACE_SETTINGS, plate3mf, platesByLevel, platesFor, platesInPlace, TOWER_ROOM, towerWhere, type BedRect } from "../terrain/puzzle3mf";
 import { GROUND_BROWN, islandBands, mapOnPuzzle, mapRaster, NO_MAP, SEA_BLUE, type HeightScale } from "../terrain/colour";
 import { undersideLoops } from "../terrain/topOutline";
-import { MOST_SEA_MARGIN, SEA_MARGIN, seaPreview, withNearby, withSea } from "../terrain/islandSea";
+import { MOST_SEA_MARGIN, nearbyAtFirst, SEA_MARGIN, seaPreview, withNearby, withSea } from "../terrain/islandSea";
 import { ColourDownloads, ColourPanel, useBandsFollow, useColoured, useUsualColour } from "./PuzzleColour";
 import { bandsIn, MaterialSelect, useMaterialFollow, usePuzzleMaterial } from "./PuzzleMaterial";
 import { lochLayers } from "../terrain/groundMarks";
@@ -155,9 +155,14 @@ export function IslandPuzzleDialog() {
   // A border of sea round the coast (on at first): its width (mm on the puzzle) and whether it's on.
   const [seaOn, setSeaOn] = useState(true);
   const [seaMm, setSeaMm] = useState(SEA_MARGIN);
-  // A list island's nearby small islands taken in (none at first; forgotten when another island is chosen).
-  const [nearby, setNearby] = useState<ReadonlySet<string>>(NO_NEARBY);
-  useEffect(() => setNearby(NO_NEARBY), [islandId]);
+  // A list island's nearby small islands taken in (at first those ticked in its list entry — the Calf of Man —, else
+  // none; put back so when another island is chosen).
+  const firstNearby = (id: string): ReadonlySet<string> => {
+    const at = nearbyAtFirst(ISLANDS.find((i) => i.id === id)?.only);
+    return at.size ? at : NO_NEARBY;
+  };
+  const [nearby, setNearby] = useState<ReadonlySet<string>>(() => firstNearby(islandId));
+  useEffect(() => setNearby(firstNearby(islandId)), [islandId]);
   // How the island is cut: into pieces, along boundaries, or not at all — one solid model ("one").
   const [cutBy, setCutBy] = useState<"pieces" | "boundaries" | "one">("pieces");
   const onePiece = cutBy === "one";
@@ -496,6 +501,7 @@ export function IslandPuzzleDialog() {
     seaOn,
     seaMm,
     nearby: [...nearby],
+    nearbyOff: [...nearbyAtFirst(ISLANDS.find((i) => i.id === islandId)?.only)].filter((id) => !nearby.has(id)),
     detail,
     marks,
     dropped: [...dropped],

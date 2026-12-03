@@ -11,6 +11,11 @@ type XY = [number, number];
 
 /** The usual border of sea round the coast in the window (mm on the puzzle). */
 export const SEA_MARGIN = 10;
+/**
+ * How far (mm) the border's sea sits at least below the land's base at the coast: a clear step, so the coastline reads in
+ * one colour too (half a millimetre, as a loch's, was hardly there on low coasts — the owner's Isle of Man).
+ */
+export const SEA_BELOW = 1;
 /** The widest border allowed (mm). */
 export const MOST_SEA_MARGIN = 30;
 
@@ -146,6 +151,11 @@ export function withNearby(only: IslandOnly | undefined, chosen: ReadonlySet<str
   const keep = [...only.keep, ...picked.flatMap((n) => [...(n.apart ?? []).map((i) => only.apart![i]).filter(Boolean), ...(n.keep ?? [])])];
   const sea = [...(only.sea ?? []), ...picked.flatMap((n) => n.sea ?? [])];
   return { ...only, keep, apart, ...(sea.length ? { sea } : {}) };
+}
+
+/** The nearby small islands ticked when a list island is first chosen (`NearbyIsland.ticked`). */
+export function nearbyAtFirst(only: IslandOnly | undefined): Set<string> {
+  return new Set((only?.nearby ?? []).filter((n) => n.ticked).map((n) => n.id));
 }
 
 /** Map features with the border of sea added as water (rings on the OS grid), for colouring; none: the same object. */

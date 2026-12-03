@@ -8,8 +8,8 @@
 import { describe, expect, it } from "vitest";
 import { bandParts, filaments, GROUND_BROWN, islandBands, mapOnPuzzle, mapRaster, meshCheck, SEA_BLUE, type ColourSpec } from "../src/terrain/colour";
 import { gridFrom, heightAt, type HeightGrid } from "../src/terrain/elevation";
-import { distanceTransform, featuresForIsland, ISLAND_DEFAULTS, makeIslandPuzzle, type IslandPuzzle, type IslandSpec } from "../src/terrain/islandPuzzle";
-import { maskRings, seaBand, seaPreview, withNearby, withSea } from "../src/terrain/islandSea";
+import { borderShrinkNote, distanceTransform, featuresForIsland, ISLAND_DEFAULTS, LEAST_BASE, makeIslandPuzzle, type IslandPuzzle, type IslandSpec } from "../src/terrain/islandPuzzle";
+import { maskRings, SEA_BELOW, seaBand, seaPreview, withNearby, withSea } from "../src/terrain/islandSea";
 import { ISLANDS } from "../src/terrain/islands";
 import { closedMesh } from "../src/terrain/waterPart";
 import { collides, outlineSegs, SegGrid, type Seg } from "./support/outlineGeom";
@@ -130,7 +130,9 @@ describe("a border of sea round the coast", () => {
     expect(p.seaLevel).toBeDefined();
     // The sea's top: below the base at the coast, on a print layer.
     expect(p.seaLevel!).toBeLessThan(SPEC.base);
-    expect(p.seaLevel!).toBeGreaterThanOrEqual(SPEC.base - 0.7);
+    // A clear step: at least SEA_BELOW under the coast (a 0.6 mm step was hardly there on a low coast).
+    expect(p.seaLevel!).toBeLessThanOrEqual(SPEC.base - SEA_BELOW + 1e-9);
+    expect(p.seaLevel!).toBeGreaterThanOrEqual(SPEC.base - SEA_BELOW - 0.3);
     const segs = segsOf(p);
     // The land on a 0.25 mm raster, and how far each spot is from land and from the sea.
     const r = 0.25;
@@ -211,6 +213,21 @@ describe("a border of sea round the coast", () => {
     }
     expect(printedAt(segs, west - 9, p.height / 2)).toBe(true);
     oneSolidEach(p, "put together with sea");
+    // The window says so, with how much smaller (the land is the same land, only scaled down); laid out, nothing changes.
+    const said = p.warnings.find((w) => w.includes("border of sea"));
+    expect(said).toContain(`${Math.round((1 - p.k / plain.k) * 100)}% smaller`);
+    expect(plain.warnings.join(" ")).not.toMatch(/smaller than without/);
+    const laid = makeIslandPuzzle(ragged, sw, W, H, { ...SPEC, piece: 25, seaMargin: 10 });
+    expect(laid.warnings.join(" ")).not.toMatch(/smaller than without/);
+  });
+
+  it("says how much smaller only when it's worth saying, at the right scales", () => {
+    expect(borderShrinkNote(1, 1, 10)).toBeNull();
+    expect(borderShrinkNote(0.995, 1, 10)).toBeNull();
+    // 5.407 and 5.911 mm per km (the Isle of Man put together on a 256 bed): 1:185,000 instead of 1:169,000.
+    expect(borderShrinkNote(0.005407, 0.005911, 10)).toBe(
+      "The 10 mm border of sea round the coast takes room on the bed, so the island is printed 9% smaller than without it (1:185,000 instead of 1:169,000). For a bigger island, make the border narrower or untick it.",
+    );
   });
 
   it("colour bands: the sea is its own part on the water filament, every part closed and adding up", () => {
@@ -257,6 +274,8 @@ describe("a border of sea round the coast", () => {
         const layer = pl?.layer ?? 0.2;
         expect(p.seaLevel!, `base ${base} layer ${layer}`).toBeLessThanOrEqual(base - layer + 1e-9);
         expect(p.seaLevel!).toBeGreaterThan(0.9);
+        // SEA_BELOW under the coast where the base leaves room, never under the thinnest base for it.
+        expect(p.seaLevel!).toBeLessThanOrEqual(Math.max(base - SEA_BELOW, LEAST_BASE + layer) + 1e-9);
         // Nothing of the land is at the sea's level: the plain preview paints only the sea blue.
         for (const q of p.pieces) {
           const v = q.bodies[0].vertices;

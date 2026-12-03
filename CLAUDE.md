@@ -2171,6 +2171,8 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   anyway); keepLand skips keepOnly when `keep` is empty, so a trimmed (`decided`) build passes `{keep: [], sea}` to keep them.
   Wight (Carisbrooke, St Boniface Down, Afton Down, Tennyson Down) and Anglesey (Llangefni, Llannerch-y-medd, Holyhead Mountain; apart at
   Llanrug and Bangor — the Menai Strait) got keep points too, so a join to the mainland is parted, not the island dropped.
+  Isle of Man: Snaefell, South Barrule, Andreas, Langness (its narrow Derbyhaven neck) and St Michael's Isle (causeway); apart
+  on the Calf of Man (a nearby island ticked at first).
   Lewis and Harris (the owner's wish: the main island alone): 14 keep points from Cross (Ness) to Roineabhal/Chaipaval (Point,
   Stornoway, Achmore, Callanish, Uig, Pairc, the Clisham, Huisinis, Tarbert's isthmus), so its own necks never give part of it
   away; apart points on Scalpay, Great/Little Bernera, Vacasay, Scarp, Taransay, the Shiants, Seaforth Island, Eilean Liubhaird,
@@ -2287,17 +2289,23 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   inside it is sea. buildIsland labels/cuts/pieces `printed` = land ∪ band (Voronoi, boundaries, one piece alike), so dovetails sit
   in the sea too; with a margin fillEnclosed fills only ground > 0 m, pinholes (`COAST_SPECK`) and map lochs (sea ≤ 0 stays sea).
   The band goes to groundMarks as ONE water shape (`maskRings`: its cells' edges as even–odd rings, corners set `hair` = 1e-3 cell
-  off the grid — the marks' grid points fall on them), so it's flat at the lowest shore − WATER_DROP on a print layer (base − 0.5 →
-  2.4 at base 3) and always ≤ base − one layer (the snap steps it down; water isn't clamped to LEAST_BASE in `lowered`); a base
+  off the grid — the marks' grid points fall on them), so it's flat at the lowest shore − WATER_DROP on a print layer, then stepped
+  down to ≤ base − one layer and on to ≤ base − `SEA_BELOW` 1 mm while it stays ≥ LEAST_BASE (2.0 at base 3; a 0.6 mm step made
+  low coasts hard to see — the owner's Isle of Man) (water isn't clamped to LEAST_BASE in `lowered`); a base
   under `SEA_LEAST_BASE` 2 with a border is refused by islandChecks; no marks in it; marks' lines clipped to the land (`isLand`). `IslandPuzzle.sea` (rings, OS m) + `seaLevel`; the
   dialog adds the sea to the colour map (`withSea`) so bands' splitWater makes it the water filament and full colour paints it;
   `lochLayers(…, moreWater)`; plain 3D preview `seaPreview` (faces at seaLevel blue); the top view draws it as a water mark (not
-  counted). Put together, the box grows by margin/k (settled in a few rounds). Nearby small islands: `IslandOnly.nearby`
+  counted). Put together, the box grows by margin/k (settled in a few rounds), so the island is printed smaller; a warning says
+  how much (`borderShrinkNote`: % and both scales, ≥ 1%; the land itself is the same, only scaled). Laid out the scale is the
+  whole area's, so the border costs nothing. Lone islets are dropped only under `LEAST_ISLET` 4 mm² (was 20; warned).
+  Nearby small islands: `IslandOnly.nearby`
   (`NearbyIsland`: `apart` indexes into `only.apart` and/or own `keep`, own `sea`), `withNearby(only, chosen)` (none = the same
   object) → keep instead of apart; the window's ticks under the island (session only, reset with the island). Arran: Holy Isle
   (+ a Lamlash Bay sea point), Pladda; Skye: Raasay, Rona, Scalpay, Soay, Pabay (apart points 4–8, Raasay also a keep point of its own; every nearby island has an
   apart point, so unticked it's cut away even when the data joins it on); Mull: Ulva, Gometra,
-  Inch Kenneth, Erraid, Iona, Calve; Lewis and Harris: its apart islands but North Uist and Vaccasay. Tests: tests/islandSea.
+  Inch Kenneth, Erraid, Iona, Calve; Lewis and Harris: its apart islands but North Uist and Vaccasay; Isle of Man: the Calf of
+  Man (+ a keep point on Kitterland), `ticked` = on at first (`nearbyAtFirst`; the Calf was always in before Man had points;
+  presets keep `nearbyOff`, an older preset takes it in). Tests: tests/islandSea, islandPlaces, puzzlePresets.
   Plugs and pinholes (v0.75): a hole in a piece's outline is given to it whole — thin cells of others, a bit of another
   piece cut off from its body (`mainBody`), sea that isn't kept (`FilledHoles.keptCells`), a pinhole — unless it's kept
   sea, holds another piece's body (an islet piece) or a live tab's knob. A dovetail whose knob is no longer in its piece's

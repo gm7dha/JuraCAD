@@ -148,6 +148,11 @@ export interface IslandPresetValues {
   seaMm: number;
   /** A list island's nearby small islands taken in. */
   nearby: string[];
+  /**
+   * Its nearby islands ticked at first (the Calf of Man) that were unticked. Missing (a preset saved before the island had
+   * them): those are taken in, as they always were.
+   */
+  nearbyOff?: string[];
   detail: OsmDetail;
   marks: MarkChoice;
   /** Paths and roads clicked off on the top view (the map's way ids). */
@@ -191,6 +196,16 @@ export const ISLAND_PRESET_USUAL: IslandPresetValues = {
   colour: null,
 };
 
+/**
+ * The nearby islands taken in: those saved, plus the island's ones ticked at first that weren't unticked (`off`; null = a
+ * preset from before they were offered, which always had them).
+ */
+function withFirstNearby(saved: string[], islandId: string, off: string[] | null): string[] {
+  const first = (ISLANDS.find((i) => i.id === islandId)?.only?.nearby ?? []).filter((n) => n.ticked).map((n) => n.id);
+  const add = first.filter((id) => !saved.includes(id) && !(off ?? []).includes(id));
+  return add.length ? [...saved, ...add] : saved;
+}
+
 export function readIslandValues(v: unknown): IslandPresetValues {
   const r = rec(v) ?? {};
   const u = ISLAND_PRESET_USUAL;
@@ -218,7 +233,8 @@ export function readIslandValues(v: unknown): IslandPresetValues {
     inPlace: bool(r.inPlace, u.inPlace),
     seaOn: bool(r.seaOn, u.seaOn),
     seaMm: num(r.seaMm, u.seaMm, 0, MOST_SEA_MARGIN),
-    nearby: strings(r.nearby, 50).filter((id) => nearbyKnown.has(id)),
+    nearby: withFirstNearby(strings(r.nearby, 50).filter((id) => nearbyKnown.has(id)), islandId, Array.isArray(r.nearbyOff) ? strings(r.nearbyOff, 50) : null),
+    ...(Array.isArray(r.nearbyOff) ? { nearbyOff: strings(r.nearbyOff, 50).filter((id) => nearbyKnown.has(id)) } : {}),
     detail: oneOf(r.detail, DETAILS, u.detail),
     marks: readMarks(r.marks),
     dropped: strings(r.dropped, MOST_DROPPED),
