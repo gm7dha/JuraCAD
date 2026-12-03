@@ -119,6 +119,38 @@ describe("Wrap (exact)", () => {
     expect(wrapAt([0, -30, 15])).toBeCloseTo(wrapVolume(AREA, 30, 1, true), 4);
   }, 120_000);
 
+  it("goes across the round face's seam, raised, engraved and marked", () => {
+    const ref = side();
+    // The rod's seam is at +X: a quarter of the way round from the front.
+    const x = (Math.PI * 20) / 2;
+    for (const op of ["add", "remove"] as const) {
+      const wrap: Feature = { ...feature("wrap", { depth: 1, x }, op), sketchRef: sk.id, picks: [{ partId: rod.id, ref }], wrap: {} };
+      const r = build([rod, sk, wrap]);
+      expect(r.featureErrors).toEqual({});
+      expect(Math.abs(volumeOf(rod.id) - cylVolume)).toBeCloseTo(wrapVolume(AREA, 20, 1, op === "add"), 4);
+      expect(engine.check("normal").parts[0].geometryValid).toBe(true);
+    }
+    const mark: Feature = { ...feature("wrap", { x }, "add"), sketchRef: sk.id, picks: [{ partId: rod.id, ref }], wrap: { mode: "imprint" } };
+    const r = build([rod, sk, mark]);
+    expect(r.featureErrors).toEqual({});
+    expect(volumeOf(rod.id)).toBeCloseTo(cylVolume, 4);
+  }, 120_000);
+
+  it("on half a rod: lands on the face's middle, and refuses shapes that miss the face", () => {
+    const cut = feature("box", { width: 100, depth: 50, height: 40, x: -50, y: -50, z: -5 }, "remove");
+    const ref = build([rod, cut]).parts[0].faceRefs.find((f) => f.kind === "face" && f.surface === "CYLINDRE")!;
+    const half = cylVolume / 2;
+    const plain = sketchFeature({ kind: "default", name: "Front" }, addRectangle(emptySketch(), { x: -10, y: 10 }, { x: 10, y: 20 }).sketch);
+    const wrap: Feature = { ...feature("wrap", { depth: 1 }, "add"), sketchRef: plain.id, picks: [{ partId: rod.id, ref }], wrap: {} };
+    // The sketch's origin is on the axis: the shapes go on the face's middle (+Y), the half that's left.
+    expect(build([rod, cut, plain, wrap]).featureErrors).toEqual({});
+    expect(volumeOf(rod.id) - half).toBeCloseTo(wrapVolume(200, 20, 1, true), 4);
+    // Moved round onto where the other half was: raised, they'd float off the part; engraved, they'd cut nothing.
+    const off = { ...wrap, params: { ...wrap.params, x: "60" } };
+    expect(build([rod, cut, plain, off]).featureErrors[wrap.id]).toMatch(/float/);
+    expect(build([rod, cut, plain, { ...off, operation: "remove" as const }]).featureErrors[wrap.id]).toMatch(/don't reach/);
+  }, 120_000);
+
   it("refuses shapes wider than the way round, and too deep", () => {
     const ref = side();
     const wide = sketchFeature({ kind: "default", name: "Front" }, addRectangle(emptySketch(), { x: -65, y: 10 }, { x: 65, y: 14 }).sketch);

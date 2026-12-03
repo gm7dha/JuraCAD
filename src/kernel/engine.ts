@@ -4201,6 +4201,14 @@ export class GeometryEngine {
             featureErrors[feature.id] = "The hole is drilled, but its thread couldn't be cut cleanly here (too little room past it, perhaps). Untick \"Model the thread\", or change the thread depth.";
           }
         }
+        // An exact Wrap's raised shapes must sit on the round face: any off it (past a partial face's edge, beyond
+        // the rod's end) would float beside the part as separate lumps. Engraved ones off it cut nothing: say so.
+        const exactWrap = feature.type === "wrap" && !!feature.wrap;
+        if (exactWrap && feature.operation === "add" && solidCount(result) > solidCount(target.shape)) {
+          result.delete();
+          throw new Error("Some of the wrapped shapes don't sit on the round face, so they'd float off the part. Move them onto the face (Move round / Move along), or make them smaller.");
+        }
+        const wrapMissed = exactWrap && feature.operation === "remove" && Math.abs(measureVolume(target.shape) - measureVolume(result)) < 1e-9;
         // An extrude cut that's nowhere near any part is almost always a mistake: say so (it still counts, so
         // patterns and mirrors of it — a seed cut off the part — keep working).
         const missed =
@@ -4214,6 +4222,7 @@ export class GeometryEngine {
         target.featureIds.push(feature.id);
         this.tools.set(feature.id, { shape: tool.clone(), operation: feature.operation, partId: target.id });
         if (target.sheet && feature.operation === "remove") this.traceSheetCut(target, feature.id, tool);
+        if (wrapMissed) featureErrors[feature.id] = "The wrapped shapes don't reach the round face here, so nothing is engraved. Move them onto the face (Move round / Move along).";
         if (missed)
           featureErrors[feature.id] = feature.apart
             ? "This doesn't reach any part, so it cuts nothing. Check the direction (Flip), the depth and where the sketch is."
@@ -9747,6 +9756,13 @@ export class GeometryEngine {
     this.parts = [];
     this.tools = new Map();
   }
+}
+
+/** How many solids a shape holds. */
+function solidCount(shape: Shape3D): number {
+  const solids = solidsOf(shape);
+  solids.forEach((x) => x.delete());
+  return solids.length;
 }
 
 /** A feature being watched to see whether it changes any part (see noChangeNote). */
