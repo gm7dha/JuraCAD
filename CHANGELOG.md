@@ -8,6 +8,12 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.137 — Isle of Man: the Calf of Man, and a clearer coast with a border of sea
+- Isle of Man: the Calf of Man is a nearby island you can tick (ticked at first, as it was always in); Langness, St Michael's Isle and the rest of the island are always kept.
+- With a border of sea, printed put together, the window says how much smaller the border makes the island (and at what scale). The island's detail is the same, only smaller.
+- The border's sea now sits 1 mm below the coast (was 0.6 mm), so low coasts like Langness and the Point of Ayre stand out.
+- Small islands down to about 2 × 2 mm on the puzzle are kept (only smaller specks are left out, and the window says so).
+
 ## v0.136 — Puzzle presets
 - Island, Mountain and Photo relief puzzles: save your choices as a named preset and load them next time (the heights load straight away).
 - A preset can be the one the window opens with.
