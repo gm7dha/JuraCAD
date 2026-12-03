@@ -47,7 +47,7 @@ export const livingHinge: LibraryDesign = {
     "A flat panel with rows of short cuts across its middle, so plywood or MDF bends there — for curved box corners, book covers and lamp shades. The cuts are blue (cut through). Export for laser: pick \"Panel sketch\". Thinner sheet and closer rows bend further.",
   category: "laser",
   prefix: "lhinge",
-  // Cut through (blue), whatever another sketch was last exported with.
+  // Cut through (red), whatever another sketch was last exported with.
   laser: { sketch: { open: "cut" } },
   icon: '<rect x="4" y="12" width="40" height="24" rx="1"/><path d="M18 15v8M18 27v6M22 12v0M22 19v10M26 15v8M26 27v6M30 19v10" />',
   inputs: [

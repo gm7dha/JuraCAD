@@ -27,12 +27,15 @@ export interface LaserLayerInfo {
 
 /** The layers, in the order a laser should do them: engrave and score first, holes next, the outside last. */
 export const LASER_LAYERS: Record<LaserLayer, LaserLayerInfo> = {
-  engrave: { label: "Engrave", colour: "#000000", dxf: "ENGRAVE", aci: 7, hint: "black filled areas: set them to engrave (fill)" },
-  score: { label: "Score", colour: "#00FF00", dxf: "SCORE", aci: 3, hint: "green lines: a light pass that marks without cutting through (bend lines, fold lines)" },
-  inner: { label: "Inner cuts", colour: "#0000FF", dxf: "CUT_INNER", aci: 5, hint: "blue lines: holes and cut-outs, cut right through, before the outside" },
-  outer: { label: "Outer cuts", colour: "#FF0000", dxf: "CUT_OUTER", aci: 1, hint: "red lines: the outside of each piece, cut right through, last" },
+  engrave: { label: "Laser fill engraving", colour: "#000000", dxf: "ENGRAVE", aci: 7, hint: "black filled areas: set them to Laser fill engraving" },
+  score: { label: "Laser line engraving", colour: "#0000FF", dxf: "SCORE", aci: 5, hint: "blue lines: score (bend lines, fold lines) — set them to Laser line engraving, a light pass that marks without cutting through" },
+  // Holes and outsides are one colour, as Bambu Suite has one cutting process: the file lists the holes first.
+  inner: { label: "Laser cutting", colour: "#FF0000", dxf: "CUT", aci: 1, hint: "red lines: set them to Laser cutting — holes are listed before the outlines round them" },
+  outer: { label: "Laser cutting", colour: "#FF0000", dxf: "CUT", aci: 1, hint: "red lines: set them to Laser cutting — holes are listed before the outlines round them" },
 };
 export const LAYER_ORDER: LaserLayer[] = ["engrave", "score", "inner", "outer"];
+/** The layers as the files have them — one per colour, in order: engraving, scoring, then cutting (holes, then outsides). */
+export const FILE_LAYERS: LaserLayer[][] = [["engrave"], ["score"], ["inner", "outer"]];
 
 /** One outline: a closed loop or an open run of curves, all on one layer. */
 export interface LaserPath {

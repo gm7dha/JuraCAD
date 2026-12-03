@@ -1,7 +1,7 @@
 /**
  * A hanging ornament or keyring: a star, heart, circle or snowflake with a name engraved on it and a hole to hang it
  * by. One sketch (outline, hole, words), made like the engraved plates (engraved.ts): Export for laser of "Ornament
- * sketch" gives the red outline, blue hole and engraved words.
+ * sketch" gives the red cut outline and hole and engraved words.
  *
  * The shapes, sized by `size` across (S, R = S/2):
  *  - star: five points, the inner corners at 0.45 R;
@@ -267,7 +267,7 @@ export const ornament: LibraryDesign = {
   name: "Ornament or keyring",
   group: "Toys and gifts",
   description:
-    "A star, heart, circle or snowflake with a name engraved on it and a hole to hang it from — a Christmas tree decoration, a gift tag or a keyring. Export for laser: pick \"Ornament sketch\" (red outline, blue hole, engraved name).",
+    "A star, heart, circle or snowflake with a name engraved on it and a hole to hang it from — a Christmas tree decoration, a gift tag or a keyring. Export for laser: pick \"Ornament sketch\" (red cut outline and hole, engraved name).",
   category: "laser",
   prefix: "ornament",
   laser: { sketch: { text: "engrave" } },

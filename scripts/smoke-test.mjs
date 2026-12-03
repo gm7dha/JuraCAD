@@ -678,13 +678,13 @@ try {
     const svgDownload = await svgPromise;
     const laserSvgText = readFileSync(await svgDownload.path(), "utf8");
     if (!laserSvgText.includes('width="40mm" height="30mm" viewBox="0 0 40 30"')) throw new Error(`the laser SVG isn't 40 × 30 mm: ${laserSvgText.slice(0, 400)}`);
-    if (!/<circle [^>]*r="5" [^>]*stroke="#0000FF"/.test(laserSvgText)) throw new Error("the laser SVG has no blue 10 mm hole");
+    if (!/<circle [^>]*r="5" [^>]*stroke="#FF0000"/.test(laserSvgText)) throw new Error("the laser SVG has no red 10 mm hole");
     if (!/stroke="#FF0000"/.test(laserSvgText)) throw new Error("the laser SVG has no red outline");
     if (svgDownload.suggestedFilename() !== "Part 1.svg") throw new Error(`the laser SVG was named ${svgDownload.suggestedFilename()}`);
     const dxfPromise = page.waitForEvent("download", { timeout: 30_000 });
     await page.getByRole("button", { name: "Save DXF" }).click();
     const laserDxfText = readFileSync(await (await dxfPromise).path(), "utf8");
-    if (!/\nCUT_OUTER\n/.test(laserDxfText) || !/\nCIRCLE\n8\nCUT_INNER\n/.test(laserDxfText)) throw new Error("the laser DXF is missing its CUT_OUTER / CUT_INNER layers");
+    if (!/\nPOLYLINE\n8\nCUT\n/.test(laserDxfText) || !/\nCIRCLE\n8\nCUT\n/.test(laserDxfText)) throw new Error("the laser DXF is missing its CUT layer");
     // The link with JuraCUT: a pretend JuraCUT tab on the site's channel takes what "Send to JuraCUT" sends, then sends
     // a design back, which becomes a new sketch (undone again, so the steps after see the design as it was).
     await page.evaluate(() => {
@@ -4307,7 +4307,7 @@ try {
     const reds = (stencilSvg.match(/stroke="#FF0000"/g) ?? []).length;
     const blues = (stencilSvg.match(/stroke="#0000FF"/g) ?? []).length;
     // One sheet outline; H, E, L, L and the O (its middle joined on by the bridge, so one hole round it).
-    if (reds !== 1 || blues !== 5) throw new Error(`the stencil's SVG has ${reds} red and ${blues} blue outlines (expected 1 and 5)`);
+    if (reds !== 6 || blues !== 0) throw new Error(`the stencil's SVG has ${reds} red and ${blues} blue outlines (expected 6 red: the sheet and 5 letter holes)`);
     await page.getByRole("button", { name: "Close export for laser" }).click();
     await page.waitForSelector(".laser-panel", { state: "detached" });
     step = "Design library: a jigsaw puzzle, exported for laser";
@@ -4338,7 +4338,7 @@ try {
     const puzzleReds = (puzzleSvg.match(/stroke="#FF0000"/g) ?? []).length;
     const puzzleBlues = (puzzleSvg.match(/stroke="#0000FF"/g) ?? []).length;
     // The border; and 17 edges between the 12 pieces (2 × 4 across, 3 × 3 down), each one smooth cut.
-    if (puzzleReds !== 1 || puzzleBlues !== 17) throw new Error(`the puzzle's SVG has ${puzzleReds} red and ${puzzleBlues} blue cuts (expected 1 and 17)`);
+    if (puzzleReds !== 18 || puzzleBlues !== 0) throw new Error(`the puzzle's SVG has ${puzzleReds} red and ${puzzleBlues} blue cuts (expected 18 red: the border and 17 cuts)`);
     if (!/width="200mm" height="150mm"/.test(puzzleSvg)) throw new Error("the puzzle's SVG isn't 200 × 150 mm");
     await page.getByRole("button", { name: "Close export for laser" }).click();
     await page.waitForSelector(".laser-panel", { state: "detached" });
@@ -4366,7 +4366,7 @@ try {
     const towerReds = (towerSvg.match(/stroke="#FF0000"/g) ?? []).length;
     const towerBlues = (towerSvg.match(/stroke="#0000FF"/g) ?? []).length;
     // Each piece's outline; and the 10 slots in each side (4 for the back, 3 for the front, 1 each for the ramp and baffles).
-    if (towerReds !== 7 || towerBlues !== 20) throw new Error(`the dice tower's SVG has ${towerReds} red and ${towerBlues} blue outlines (expected 7 and 20)`);
+    if (towerReds !== 27 || towerBlues !== 0) throw new Error(`the dice tower's SVG has ${towerReds} red and ${towerBlues} blue outlines (expected 27 red: 7 outlines and 20 slots)`);
     await page.getByRole("button", { name: "Close export for laser" }).click();
     await page.waitForSelector(".laser-panel", { state: "detached" });
     step = "Design library: a bird box (finger joints, entrance and drainage holes), exported for laser";
@@ -4393,14 +4393,14 @@ try {
     const birdReds = (birdSvg.match(/stroke="#FF0000"/g) ?? []).length;
     const birdBlues = (birdSvg.match(/stroke="#0000FF"/g) ?? []).length;
     // Each piece's outline; the entrance hole, 2 screw holes in the back and 4 drainage holes in the floor.
-    if (birdReds !== 7 || birdBlues !== 7) throw new Error(`the bird box's SVG has ${birdReds} red and ${birdBlues} blue outlines (expected 7 and 7)`);
+    if (birdReds !== 14 || birdBlues !== 0) throw new Error(`the bird box's SVG has ${birdReds} red and ${birdBlues} blue outlines (expected 14 red: 7 outlines and 7 holes)`);
     await page.getByRole("button", { name: "Close export for laser" }).click();
     await page.waitForSelector(".laser-panel", { state: "detached" });
     libraryReport =
-      "inserted a finger-joint box from the Design library (6 panels, 140 mm) and widened it to 170 mm with its box_width variable; then a box with lid from the 3D printing tab (2 parts); then a bolt, nut and washer set found by searching (3 parts); then a stencil of HELLO, saved for laser (1 red outline, 5 blue letter holes, the O's middle bridged); then a 12-piece jigsaw, its puzzle sketch saved for laser (1 red border, 17 blue cuts)";
+      "inserted a finger-joint box from the Design library (6 panels, 140 mm) and widened it to 170 mm with its box_width variable; then a box with lid from the 3D printing tab (2 parts); then a bolt, nut and washer set found by searching (3 parts); then a stencil of HELLO, saved for laser (6 red cuts: the sheet and 5 letter holes, the O's middle bridged); then a 12-piece jigsaw, its puzzle sketch saved for laser (18 red cuts: the border and 17 between pieces)";
     libraryReport += "; and a Gridfinity bin found by searching (1 part, 83.5 mm across)";
-    libraryReport += "; and a dice tower found by searching (7 tabbed pieces), saved for laser (7 red outlines, 20 blue slots)";
-    libraryReport += "; and a bird box found by searching (7 pieces), saved for laser (7 red outlines, 7 blue holes)";
+    libraryReport += "; and a dice tower found by searching (7 tabbed pieces), saved for laser (27 red cuts: 7 outlines and 20 slots)";
+    libraryReport += "; and a bird box found by searching (7 pieces), saved for laser (14 red cuts: 7 outlines and 7 holes)";
     await page.getByRole("button", { name: "Part Studio 1" }).click();
   }
 
