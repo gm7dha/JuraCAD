@@ -5186,3 +5186,43 @@ kbd {
   gap: 2px;
   margin: 6px 0;
 }
+
+/* The map puzzle windows' saved presets (PuzzlePresets.tsx). */
+.puzzle-presets {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px 6px;
+  margin-bottom: 10px;
+  background: var(--panel);
+}
+.puzzle-presets-pick {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.puzzle-presets-pick select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.puzzle-presets-buttons,
+.puzzle-presets-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 4px 0;
+}
+.puzzle-presets-name input {
+  flex: 1 1 160px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 0 8px;
+  background: var(--panel);
+  color: var(--ink);
+  min-width: 0;
+}
+.puzzle-presets p {
+  margin: 4px 0 0;
+}

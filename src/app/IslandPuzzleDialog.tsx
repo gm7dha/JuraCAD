@@ -38,6 +38,9 @@ import { amsSlotsOf, loadPrinter, printerBed, savePrinter } from "./printerSetti
 import { ISLAND_COARSE, ISLAND_FLOOR, ISLAND_START, ISLAND_STEP, beatsKept, islandPrintsWell, mostPiecesSize, type CountedVerdict, type SearchResult, type SearchStep } from "../terrain/mostPieces";
 import { MostPiecesNote } from "./MostPiecesNote";
 import { mostPiecesTicked, setMostPiecesTicked } from "./mostPiecesState";
+import { PuzzlePresets } from "./PuzzlePresets";
+import { colourToKeep, type IslandPresetValues } from "../terrain/puzzlePresets";
+import type { ColourSpec } from "../terrain/colour";
 
 /** The widest area (m): all of Great Britain. */
 const MOST = ISLAND_MOST;
@@ -228,6 +231,16 @@ export function IslandPuzzleDialog() {
   const [colour, setColour, autoBands] = useUsualColour(usualBands, SEA_BLUE);
   useBandsFollow(colour, setColour, autoBands, usualBands);
   useMaterialFollow(colour, setColour, material, { bands: islandBands(lastHigh.current), base: GROUND_BROWN, water: SEA_BLUE });
+  // A preset's colours go in after the material has changed (so they aren't swapped for the new material's usual ones),
+  // and count as chosen by hand: the bands no longer follow the ground.
+  const [presetColour, setPresetColour] = useState<ColourSpec | null>(null);
+  useEffect(() => {
+    if (!presetColour) return;
+    autoBands.current = [];
+    setColour(presetColour);
+    setPresetColour(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presetColour]);
   // Put together in colour: the prime tower will be turned off in Bambu Studio, so no room is kept for it.
   const [towerOff, setTowerOff] = useState(false);
   const colourOn = colour.mode !== "plain";
@@ -428,6 +441,78 @@ export function IslandPuzzleDialog() {
     landIds.current = new Set<string>();
   }, [droppedArea]);
   const features: MapFeatures = useMemo(() => withoutDropped(mapFeatures, dropped), [mapFeatures, dropped]);
+
+  // A preset loaded: what depends on the area (trims, nearby islands, paths left off) waits until its heights are in —
+  // fetched here as if "Get the heights" was pressed; a map file has to be chosen again first.
+  const [presetArea, setPresetArea] = useState<IslandPresetValues | null>(null);
+  const askedFor = useRef<IslandPresetValues | null>(null);
+  const areaWords = typeof area === "string" ? area : areaKey(area);
+  useEffect(() => {
+    const p = presetArea;
+    if (!p) return;
+    // The source was changed by hand since: the preset's area is no longer wanted.
+    if (p.source !== source) return setPresetArea(null);
+    if (fresh && loaded) {
+      setTrim(p.trim);
+      setNearby(p.nearby.length ? new Set(p.nearby) : NO_NEARBY);
+      setDropped(p.dropped.length ? new Set(p.dropped) : NONE_DROPPED);
+      setPresetArea(null);
+      return;
+    }
+    if (p.source === "osm" || typeof area === "string" || loading || askedFor.current === p) return;
+    askedFor.current = p;
+    void getHeights();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presetArea, source, areaWords, fresh, loaded, loading]);
+  const presetNow = (): IslandPresetValues => ({
+    source,
+    islandId,
+    ref,
+    km,
+    trim,
+    cutBy,
+    level,
+    most,
+    scale: spec.scale,
+    piece: spec.piece,
+    base: spec.base,
+    relief: spec.relief,
+    fit: spec.fit,
+    seed: spec.seed,
+    sea: spec.sea,
+    land: spec.land,
+    inPlace: !!spec.inPlace,
+    seaOn,
+    seaMm,
+    nearby: [...nearby],
+    detail,
+    marks,
+    dropped: [...dropped],
+    towerOff,
+    material,
+    colour: colourToKeep(colour),
+  });
+  const loadPreset = (v: IslandPresetValues): string | void => {
+    setSource(v.source);
+    setIslandId(v.islandId);
+    setRef(v.ref);
+    setKm(v.km);
+    setCutBy(v.cutBy);
+    setLevel(v.level);
+    setMost(v.most);
+    setSpec((s) => ({ ...s, scale: v.cutBy === "one" || v.inPlace ? Math.min(v.scale, 1) : v.scale, piece: v.piece, base: v.base, relief: v.relief, fit: v.fit, seed: v.seed, sea: v.sea, land: v.land, inPlace: v.inPlace }));
+    setSeaOn(v.seaOn);
+    setSeaMm(v.seaMm);
+    setDetail(v.detail);
+    setMarks(v.marks);
+    setTowerOff(v.towerOff);
+    setMaterial(v.material);
+    setExplode(0);
+    if (v.colour) setPresetColour(v.colour);
+    askedFor.current = null;
+    setPresetArea(v);
+    if (v.source === "osm") return "It was made from a map file: choose the file again and press Get the heights — the trims and the paths you left off come back then.";
+  };
   // Fetched for less than is asked for now ("Everything" needs the roads, rivers and every path need fetching too).
   const fetchedTooLittle = !fileMap && detail !== "area" && !!marksMap?.fetched && (!fetchCovers(marksMap.fetched, detail, marks) || shortOf(marksMap));
   const needsFetch = detail !== "area" && (!marksMap || fetchedTooLittle);
@@ -628,6 +713,7 @@ export function IslandPuzzleDialog() {
     <Modal title="Island puzzle" onClose={close} width={1280}>
       <div className="mountain-layout">
         <div className="mountain-side">
+          <PuzzlePresets window="island" current={presetNow} apply={loadPreset} />
           <h3 className="library-heading">1. The island</h3>
           <div className="mountain-choices" role="radiogroup" aria-label="Which island">
             <label>

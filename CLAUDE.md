@@ -2570,6 +2570,20 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   for lines left off when it was made, so one put back stays offered), the mountain's only those within the puzzle's layout, plus
   any left off. The island's canvas skips marks left off since it was made, so it never shows a dropped line while rebuilding.
   No two lines of one rule share a way, so a click flips only what was clicked. Tests: tests/pickMarks.
+- Puzzle presets (the owner's wish; Island, Mountain and Photo relief windows): pure `src/terrain/puzzlePresets.ts` — a window's
+  choices under a name (`IslandPresetValues`/`MountainPresetValues`: area source + list island/peak/grid ref/km/corners, trims,
+  cut by/level/as-many-pieces, spec sizes, sea border, nearby islands, map detail/marks, paths left off as way ids, print way,
+  tower off, snow, border words, photo relief/invert/smooth, material, colours via `colourToKeep`); every value checked on
+  read (`readIslandValues`/`readMountainValues`/`readColour`: bad → the window's usual, unknown keys ignored), names tidied and
+  unique ignoring capitals (`withPreset` replaces in place, `freePresetName` for files), `startWith` = the one the window
+  opens with; localStorage `juracad.islandPresets`/`mountainPresets`/`photoPresets` (`readPresets`/`writePresets`, try/catch);
+  files `format: "juracad-puzzle-presets"` v1 per window (`presetsFile`/`readPresetsFile`, plain refusals). Map files and
+  pictures aren't kept (re-chosen; the load message says so); nothing about the Map puzzles lock. UI `src/app/PuzzlePresets.tsx`
+  (top of each window: pick + Load/Delete, Save as preset… — same name asks Replace it —, Save to file…/Open file…, "Use … when
+  the window opens"). Dialogs: `presetNow`/`loadPreset`; trims, nearby islands, dropped paths (and the mountain's snow line)
+  wait in `presetArea` until the area's heights are in (fetched as if pressed; effect declared after the dropped/nearby
+  resets), colours in `presetColour` applied after `useMaterialFollow` with `autoBands.current = []` so they count as by hand.
+  Tests: tests/puzzlePresets (pure).
 - Puzzle colours (Island and Mountain puzzle windows' "Colour" choice; `src/app/PuzzleColour.tsx`: `ColourPanel`, `useColoured`,
   `ColourDownloads`; the photo puzzle stays plain): pure `src/terrain/colour.ts` + `colourFiles.ts`. Colouring runs in
   `src/app/puzzleColour.worker.ts` (`ColourRunner`: a new job while one runs restarts the worker; pieces sent only when new) over
