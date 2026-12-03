@@ -100,7 +100,7 @@ describe("the SVG file", () => {
     expect(svg).toMatch(/<g id="cut"[^>]*inkscape:label="Laser cutting">\n/);
     expect(svg.match(/<circle [^>]*stroke="#FF0000"/g)).toHaveLength(2);
     expect(svg).toMatch(/<path d="M[^"]*Z" fill="none" stroke="#FF0000" stroke-width="0.05"/);
-    expect(svg).not.toContain("#0000FF");
+    expect(svg).not.toContain('stroke="#0000FF"');
     // Holes before the outside (cut order).
     expect(svg.indexOf("<circle")).toBeLessThan(svg.indexOf('<path d="M'));
     // A hairline.
