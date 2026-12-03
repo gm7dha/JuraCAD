@@ -485,7 +485,7 @@ describe("the Isle of Man", () => {
     for (const [lat, lon] of [[54.2636, -4.4617], [54.15, -4.668], [54.36, -4.44], [54.058, -4.624]])
       expect(only.keep.some((p) => near(p, at(lat, lon)) < 300), `${lat}, ${lon}`).toBe(true);
     expect(only.apart!.length).toBe(1);
-    expect(near(only.apart![0], at(54.053, -4.803))).toBeLessThan(300);
+    expect(near(only.apart![0], at(54.0528, -4.8203))).toBeLessThan(300);
     for (const k of only.keep) expect(near(only.apart![0], k)).toBeGreaterThan(5000);
     expect(only.nearby!.map((n) => n.id)).toEqual(["calf-of-man"]);
     expect([...nearbyAtFirst(only)]).toEqual(["calf-of-man"]);
@@ -511,8 +511,8 @@ describe("the Isle of Man", () => {
       const body = Math.max(0, 300 * (1 - seg(x, y, 9500, 16500, 31000, 48000) / 6000));
       const neck = seg(x, y, 15200, 14500, 15466, 11045) < 125 ? 3 : 0;
       const langness = Math.hypot(x - 15466, y - 10600) < 700 ? 8 : 0;
-      const calf = Math.max(0, 100 * (1 - Math.hypot(x - 3731, y - 10939) / 900));
-      const sound = joinCalf && seg(x, y, 3731, 10939, 9500, 16500) < 40 ? 2 : 0;
+      const calf = Math.max(0, 100 * (1 - Math.hypot(x - 2598, y - 10962) / 900));
+      const sound = joinCalf && seg(x, y, 2598, 10962, 9500, 16500) < 40 ? 2 : 0;
       return Math.max(body, neck, langness, calf, sound) || -3;
     });
   /** Is there land printed under (x, y) m in the box (a piece's underside covers it)? */
@@ -531,7 +531,7 @@ describe("the Isle of Man", () => {
       }
     return false;
   };
-  const CALF: [number, number] = [3731, 10939];
+  const CALF: [number, number] = [2598, 10962];
   const LANGNESS: [number, number] = [15466, 10400];
   const BODY: [number, number] = [20000, 30000];
 
