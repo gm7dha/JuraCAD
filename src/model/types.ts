@@ -534,6 +534,11 @@ export interface Feature {
    * rounded faces of the same radius running on from them (Onshape's "Propagate", on unless this is set).
    */
   modifyFillet?: { remove?: boolean; noPropagate?: boolean };
+  /**
+   * Wrap (Onshape's): the shapes rolled exactly onto the round face (src/model/wrap.ts, src/kernel/wrap.ts). Missing = the
+   * first Wrap (shapes laid on flat patches, centred on the face's middle), built exactly as before.
+   */
+  wrap?: WrapDef;
   /** Move face (Onshape's Offset / Translate / Rotate types). Missing = the original Move face (flat faces pushed out along their normals). */
   moveFace?: MoveFaceDef;
   /** Fillet and Chamfer: round (bevel) every edge of the parts the picks are on, whatever was picked on them (Onshape's picking a whole part). */
@@ -1554,4 +1559,16 @@ export interface FaceBlendDef {
   noTrim?: boolean;
   /** While editing: which side a click adds to. Not saved. */
   picking?: "side1" | "side2";
+}
+
+/**
+ * Wrap (Onshape's): a sketch's areas (`sketchRef` + `areas`) — or flat faces (`faces`) — rolled onto the round face in
+ * `picks`, lengths kept round the surface. Raised / engraved by the feature's `operation` (add / remove) and `depth`;
+ * `mode` "imprint" splits the face along the outlines instead, "surface" makes them a new surface. `flip` turns the
+ * shapes over (mirrored round the surface).
+ */
+export interface WrapDef {
+  mode?: "imprint" | "surface";
+  faces?: TopoPick[];
+  flip?: boolean;
 }

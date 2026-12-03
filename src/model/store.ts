@@ -91,6 +91,7 @@ import { picksEdges, showingResult, withPickingOf } from "./edgePicking";
 import { holeSketchFor, withAutoValues, type AutoContext, type AutoValues } from "./newFeatureDefaults";
 import { holePositionCount } from "../sketch/holePositions";
 import { acceptBlocker } from "./draftReady";
+import { startingWrapPicks } from "./wrap";
 import { editRollback } from "./finalPreview";
 import { mainPart } from "../drawing/defaultPart";
 
@@ -447,7 +448,7 @@ export interface AppState {
   /** Start importing a STEP or STL file (opens the Import dialog with a preview). */
   startImport: (file: ImportedFile) => void;
   setDraftParam: (key: string, value: string) => void;
-  setDraftField: (patch: Partial<Pick<Feature, "name" | "operation" | "sketchRef" | "areas" | "extrude" | "revolve" | "picks" | "pattern" | "mirror" | "hole" | "transform" | "import" | "pathRef" | "sections" | "loftRuled" | "text" | "planeDef" | "booleanDef" | "splitDef" | "replaceDef" | "flipSide" | "closeCorners" | "neutral" | "deleteParts" | "simplifyParts" | "compositeParts" | "mergeScope" | "mergeScopePicking" | "edgesPicking" | "simplify" | "fastener" | "derived" | "reliefShape" | "cornerRelief" | "surface" | "hollow" | "flangePosition" | "mitreCorners" | "keepOtherSide" | "extendTo" | "bothSides" | "continuity" | "breakStyle" | "leaveOpen" | "chamferType" | "sweepControl" | "moreAreas" | "sheetConvert" | "connector" | "thin" | "loft" | "modifyFillet" | "allEdges" | "curve" | "pathEdges" | "frame" | "trimFrame" | "gusset" | "boundary" | "blend" | "moveFace" | "variableFillet" | "importUnits" | "measured">>) => void;
+  setDraftField: (patch: Partial<Pick<Feature, "name" | "operation" | "sketchRef" | "areas" | "wrap" | "extrude" | "revolve" | "picks" | "pattern" | "mirror" | "hole" | "transform" | "import" | "pathRef" | "sections" | "loftRuled" | "text" | "planeDef" | "booleanDef" | "splitDef" | "replaceDef" | "flipSide" | "closeCorners" | "neutral" | "deleteParts" | "simplifyParts" | "compositeParts" | "mergeScope" | "mergeScopePicking" | "edgesPicking" | "simplify" | "fastener" | "derived" | "reliefShape" | "cornerRelief" | "surface" | "hollow" | "flangePosition" | "mitreCorners" | "keepOtherSide" | "extendTo" | "bothSides" | "continuity" | "breakStyle" | "leaveOpen" | "chamferType" | "sweepControl" | "moreAreas" | "sheetConvert" | "connector" | "thin" | "loft" | "modifyFillet" | "allEdges" | "curve" | "pathEdges" | "frame" | "trimFrame" | "gusset" | "boundary" | "blend" | "moveFace" | "variableFillet" | "importUnits" | "measured">>) => void;
   /** Fillet/chamfer: add a picked edge or face, or remove it if it's already picked. */
   toggleDraftPick: (pick: TopoPick) => void;
   /** Part pattern / Composite part: add a part to the open feature's parts, or take it out. */
@@ -1168,6 +1169,11 @@ export const useStore = create<AppState>((set, get) => {
           .filter((item) => item.kind === "face")
           .map((item) => pickFor(s.parts, item))
           .filter((p): p is TopoPick => p !== null);
+      }
+      // A new Wrap: a round face selected is the face to wrap onto, flat ones what's wrapped.
+      if (type === "wrap" && draft.wrap) {
+        Object.assign(draft, startingWrapPicks(draft.picks ?? []));
+        if (draft.wrap?.faces) delete draft.sketchRef;
       }
       // A Face blend starts with the faces selected as side 1; a Boundary surface with the edges selected as U curves.
       if (type === "faceBlend") {

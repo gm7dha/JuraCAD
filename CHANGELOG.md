@@ -8,6 +8,13 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.138 — Wrap words and logos round a rod, exactly
+- Wrap now rolls a sketch's shapes (words too) — or flat faces — exactly onto a round face, keeping their size round it, like Onshape's Wrap.
+- Choose Raised, Engraved, Marked (just splits the face along the outlines) or Surface.
+- Shapes land where you draw them over the rod; pick just some areas of the sketch, and move, turn or mirror them with the boxes.
+- Works inside holes too, and follows the face when the part changes size. Shapes that would hang off the face, or engrave nothing, are refused with a plain message.
+- Claude can add wraps.
+
 ## v0.137 — Isle of Man: the Calf of Man, and a clearer coast with a border of sea
 - Isle of Man: the Calf of Man is a nearby island you can tick (ticked at first, as it was always in); Langness, St Michael's Isle and the rest of the island are always kept.
 - With a border of sea, printed put together, the window says how much smaller the border makes the island (and at what scale). The island's detail is the same, only smaller.

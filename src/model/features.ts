@@ -271,7 +271,7 @@ export const FEATURE_DEFS: Record<FeatureType, FeatureDef> = {
     type: "wrap",
     label: "Wrap",
     namePrefix: "Wrap",
-    description: "Wraps a sketch's closed shapes round a round face — a logo or pattern on a rod, boss or the inside of a hole — raised or engraved.",
+    description: "Wraps a sketch's closed shapes (words too) or flat faces round a round face — a logo or pattern on a rod, boss or the inside of a hole — raised, engraved, marked on the face or as a surface. Lengths are kept round the face.",
     params: [
       { key: "depth", label: "Depth", defaultValue: "1", positive: true, group: "size" },
       { key: "angle", label: "Turn", defaultValue: "0", group: "size", unit: "°" },
@@ -655,7 +655,7 @@ export function isSolidFeature(type: FeatureType): boolean {
 }
 
 /** The size boxes worth showing for a feature as it's set up now (e.g. no depth for "through all"). */
-export function visibleParamKeys(f: Pick<Feature, "type" | "extrude" | "hole" | "planeDef" | "fastener" | "surface"> & Partial<Pick<Feature, "pattern" | "chamferType" | "mitreCorners" | "extendTo" | "sweepControl" | "sheetConvert" | "transform" | "thin" | "revolve" | "modifyFillet" | "curve" | "frame" | "gusset" | "moveFace" | "variableFillet">>): Set<string> {
+export function visibleParamKeys(f: Pick<Feature, "type" | "extrude" | "hole" | "planeDef" | "fastener" | "surface"> & Partial<Pick<Feature, "pattern" | "chamferType" | "mitreCorners" | "extendTo" | "sweepControl" | "sheetConvert" | "transform" | "thin" | "revolve" | "modifyFillet" | "curve" | "frame" | "gusset" | "moveFace" | "variableFillet" | "wrap">>): Set<string> {
   const keys = new Set(FEATURE_DEFS[f.type].params.map((p) => p.key));
   // Curves: only the boxes their kind uses.
   if (f.type === "curve") return new Set(curveParamKeys(f.curve));
@@ -674,6 +674,8 @@ export function visibleParamKeys(f: Pick<Feature, "type" | "extrude" | "hole" | 
   if ((f.type === "flange" || f.type === "hem") && !f.mitreCorners) keys.delete("cornerGap");
   if (f.type === "extendSurface" && f.extendTo) keys.delete("distance");
   if (f.type === "modifyFillet" && f.modifyFillet?.remove) keys.delete("radius");
+  // Wrap's Imprint and Surface have no thickness.
+  if (f.type === "wrap" && (f.wrap?.mode === "imprint" || f.wrap?.mode === "surface")) keys.delete("depth");
   // Move face: a distance to move, or (Rotate) an angle to turn.
   if (f.type === "moveFace") keys.delete(f.moveFace?.mode === "rotate" ? "distance" : "angle");
   // A variable fillet's radii are its points (the main radius is for edges and ends without one).
