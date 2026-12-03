@@ -20,7 +20,7 @@ import { coastAgrees, coastMask, LEFT_OUT_BELOW } from "./coastline";
 import { BUILDING_LEAST, groundMarks, onPrintLayer, PRINT_LAYER, type GroundMarks, type PrintLayers } from "./groundMarks";
 import { cutGrooves, type GrooveIndex } from "./grooveCut";
 import { smoothedFeatures } from "./smoothLines";
-import { maskRings, MOST_SEA_MARGIN, seaBand } from "./islandSea";
+import { maskRings, MOST_SEA_MARGIN, SEA_BELOW, seaBand } from "./islandSea";
 import type { Body, PuzzlePiece } from "./mountainPuzzle";
 import { NO_FEATURES, type MapFeatures, type OsmLineKind } from "./osm";
 import { bestRoom, centredRooms, platesInPlace, roomScale, towerCorner, towerSpot, type BedRect } from "./puzzle3mf";
@@ -86,7 +86,7 @@ export interface IslandOnly {
    */
   sea?: { e: number; n: number }[];
   /**
-   * Small islands nearby that may be taken in (the window's ticks; none by default): each by its points in `apart`
+   * Small islands nearby that may be taken in (the window's ticks; none by default but those `ticked`): each by its points in `apart`
    * (indexes) and/or keep points of its own, and sea points of its own (a bay between it and the island). See `withNearby`.
    */
   nearby?: NearbyIsland[];
@@ -98,6 +98,8 @@ export interface NearbyIsland {
   apart?: number[];
   keep?: { e: number; n: number }[];
   sea?: { e: number; n: number }[];
+  /** Ticked at first in the window (`nearbyAtFirst`). */
+  ticked?: true;
 }
 
 /** Land (m², or share of what's kept) the cut may give to the other side, beyond its own shaved coast, before saying so. */
@@ -613,6 +615,12 @@ export function coastFits(grid: HeightGrid, sw: { e: number; n: number }, areaWi
   return landByCoast(coast, sw, cell, nx, ny, heightOf) !== null;
 }
 
+/**
+ * A lone islet smaller than this (mm² on the puzzle, about 2 × 2 mm) is left out, said in a warning: it couldn't print.
+ * Anything bigger is kept, however small, as a loose piece (it was 20 mm² — a real island like the Calf of Man could go).
+ */
+export const LEAST_ISLET = 4;
+
 /** Sea closed in by the coastline's land is filled in when no bigger than this (mm² on the puzzle): a pinhole won't print. */
 export const COAST_SPECK = 4;
 
@@ -861,7 +869,15 @@ export function makeIslandPuzzle(
     const room = roomFor(x1 - x0, y1 - y0);
     const k = roomScale(room, x1 - x0, y1 - y0) * spec.scale;
     const edges = { w: x0 === 0, e: x1 === areaWidth, s: y0 === 0, n: y1 === areaHeight };
-    return { ...buildIsland(grid, { e: sw.e + x0, n: sw.n + y0 }, x1 - x0, y1 - y0, spec, cuts, features, k, edges, usable), room };
+    const built = buildIsland(grid, { e: sw.e + x0, n: sw.n + y0 }, x1 - x0, y1 - y0, spec, cuts, features, k, edges, usable);
+    // The border takes room on the bed, so the island is printed smaller than it would be without it: said, with how much.
+    if (margin > 0) {
+      const plain = bounds(0);
+      const k0 = roomScale(roomFor(plain.x1 - plain.x0, plain.y1 - plain.y0), plain.x1 - plain.x0, plain.y1 - plain.y0) * spec.scale;
+      const note = borderShrinkNote(k, k0, margin);
+      if (note) built.warnings.push(note);
+    }
+    return { ...built, room };
   };
   const p = build(keepOut);
   if (!spec.tower) return p;
@@ -875,6 +891,18 @@ export function makeIslandPuzzle(
   if (at) return { ...p, tower: { at, shrunk: false } };
   const smaller = build([...keepOut, towerCorner(spec.bed)]);
   return { ...smaller, tower: { at: spot(smaller), shrunk: smaller.k < p.k * 0.999 } };
+}
+
+/**
+ * What a border of sea costs the island's size put together (`k` with the border, `k0` without, mm per m): null when it
+ * costs nothing worth saying (under 1%). The land is the same, only smaller: every detail of the coast is still there.
+ */
+export function borderShrinkNote(k: number, k0: number, margin: number): string | null {
+  if (!(k0 > 0) || k >= k0 * 0.99) return null;
+  const pct = Math.round((1 - k / k0) * 100);
+  // 1:N with N rounded to a thousand (k mm per m: 1 m on the ground is k mm on the puzzle).
+  const scale = (q: number) => `1:${String(Math.round(1 / q) * 1000).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
+  return `The ${margin} mm border of sea round the coast takes room on the bed, so the island is printed ${pct}% smaller than without it (${scale(k)} instead of ${scale(k0)}). For a bigger island, make the border narrower or untick it.`;
 }
 
 /** Where the land asked for lies in the area (m from its south-west corner), found on a grid of about 1500 a side. */
@@ -1128,7 +1156,7 @@ function buildIsland(
         if (root(b) === a) continue;
         into[a] = b;
         changed = true;
-      } else if (size[a] * cell * cell < 20) {
+      } else if (size[a] * cell * cell < LEAST_ISLET) {
         into[a] = -1;
         changed = true;
       }
@@ -1143,7 +1171,7 @@ function buildIsland(
         } else piece[c] = r;
       }
   }
-  if (dropped) warnings.push("Some specks of land too small to print were left out.");
+  if (dropped) warnings.push(`Some specks of land smaller than ${LEAST_ISLET} mm² at this size (too small to print) were left out.`);
 
   // Dovetails: every piece held by at least two (one, if it has just one neighbour), else it joins a neighbour and
   // the joins are made again. Pieces with no neighbour at all (an islet) are loose.
@@ -1206,16 +1234,24 @@ function buildIsland(
     const m = groundMarks(pressed, sw.e, sw.n, k, W, H, plainTop);
     // Each loch's flat top on a whole print layer (every piece stands on z = 0), never below the thinnest base.
     const pl = spec.printLayer;
+    // Which of the water shapes is the border (snap goes through them in order): the one over its first cell.
+    const first = band ? band.indexOf(1) : -1;
+    const bandWater = first >= 0 && m.water ? m.water.at(((first % nx) + 0.5) * cell, (Math.floor(first / nx) + 0.5) * cell) : -1;
+    let w = 0;
     m.water?.snap((level, x, y) => {
       const z = onPrintLayer(Math.max(level, LEAST_BASE), 0, pl?.layer, pl?.first ?? pl?.layer);
       const up = z < LEAST_BASE - 1e-9 ? z + (pl?.layer ?? PRINT_LAYER) : z;
-      // The border of sea stays at least a print layer below the land's base at the coast (rounding up to the base's
-      // least height must never lift it level with the coast).
+      // The border of sea stays at least a print layer — and `SEA_BELOW` — below the land's base at the coast (rounding up
+      // to the base's least height must never lift it level with the coast).
       const [i, j] = [Math.floor(x / cell), Math.floor(y / cell)];
-      if (!band || i < 0 || j < 0 || i >= nx || j >= ny || !band[j * nx + i]) return up;
+      const isBand = w++ === bandWater || (!!band && i >= 0 && j >= 0 && i < nx && j < ny && band[j * nx + i] === 1);
+      if (!isBand) return up;
       const step = pl?.layer ?? PRINT_LAYER;
       let sea = up;
+      // At least `SEA_BELOW` under it, so the coast stands clear of the sea as a real step in one colour too.
+      // (Only the print layer is a must; the rest only down to the thinnest base.)
       while (sea > spec.base - step + 1e-9 && sea - step > 0) sea -= step;
+      while (sea > spec.base - SEA_BELOW + 1e-9 && sea - step >= LEAST_BASE - 1e-9) sea -= step;
       return sea;
     });
     if (band && m.water) {

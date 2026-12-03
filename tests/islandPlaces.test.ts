@@ -8,6 +8,7 @@ import { gridFrom } from "../src/terrain/elevation";
 import { ISLANDS } from "../src/terrain/islands";
 import { APART_REACH, ISLAND_DEFAULTS, keepOnly, makeIslandPuzzle, onlyCells, type IslandPuzzle, type IslandSpec } from "../src/terrain/islandPuzzle";
 import { latLonToGrid } from "../src/terrain/osGrid";
+import { nearbyAtFirst, withNearby } from "../src/terrain/islandSea";
 
 const SPEC: IslandSpec = { ...ISLAND_DEFAULTS, bed: [256, 256, 256] };
 const sw = { e: 300000, n: 700000 };
@@ -284,7 +285,7 @@ describe("the list of islands", () => {
     for (const [id, e, n, width, height] of before) {
       const i = ISLANDS.find((x) => x.id === id)!;
       expect({ e: i.sw.e, n: i.sw.n, width: i.width, height: i.height }, id).toEqual({ e, n, width, height });
-      if (!["islay", "skye", "arran", "wight", "anglesey", "mull", "lewis-harris"].includes(id)) expect(i.only, id).toBeUndefined();
+      if (!["islay", "skye", "arran", "wight", "man", "anglesey", "mull", "lewis-harris"].includes(id)) expect(i.only, id).toBeUndefined();
     }
   });
 
@@ -468,5 +469,96 @@ describe("Lewis and Harris", () => {
     for (const [i, j] of [[55, 37], [50, 36], [59, 38], [102, 37], [110, 38]]) expect(isl[j * gx + i], `${i}, ${j}`).toBe(1);
     expect(w.join(" ")).toMatch(/cut free/);
     expect(w.join(" ")).not.toMatch(/sizeable piece|too broadly/);
+  });
+});
+
+// The Isle of Man: the main island by points across it, the Calf of Man off its south-west tip a nearby island ticked at
+// first (it was always in before the island had points), Langness kept whatever its narrow neck.
+describe("the Isle of Man", () => {
+  const man = ISLANDS.find((i) => i.id === "man")!;
+  const only = man.only!;
+  const at = (lat: number, lon: number) => latLonToGrid({ lat, lon });
+  const near = (a: { e: number; n: number }, b: { e: number; n: number }) => Math.hypot(a.e - b.e, a.n - b.n);
+
+  it("keeps the island by points across it, and the Calf of Man is a nearby island ticked at first", () => {
+    // Snaefell, South Barrule, the north near Andreas, Langness.
+    for (const [lat, lon] of [[54.2636, -4.4617], [54.15, -4.668], [54.36, -4.44], [54.058, -4.624]])
+      expect(only.keep.some((p) => near(p, at(lat, lon)) < 300), `${lat}, ${lon}`).toBe(true);
+    expect(only.apart!.length).toBe(1);
+    expect(near(only.apart![0], at(54.053, -4.803))).toBeLessThan(300);
+    for (const k of only.keep) expect(near(only.apart![0], k)).toBeGreaterThan(5000);
+    expect(only.nearby!.map((n) => n.id)).toEqual(["calf-of-man"]);
+    expect([...nearbyAtFirst(only)]).toEqual(["calf-of-man"]);
+    // No other list island has one ticked at first.
+    for (const i of ISLANDS) if (i.id !== "man") expect(nearbyAtFirst(i.only).size, i.id).toBe(0);
+    const ticked = withNearby(only, nearbyAtFirst(only))!;
+    expect(ticked.apart).toEqual([]);
+    expect(ticked.keep.length).toBe(only.keep.length + 2);
+  });
+
+  // A made-up Isle of Man in the list's own box: a long body from the south-west tip to the north, Langness hanging off its
+  // south coast by a 250 m neck, and the Calf of Man (a disc) 2 km off the south-west tip — or joined on by low ground.
+  const x0 = man.sw.e;
+  const y0 = man.sw.n;
+  const seg = (x: number, y: number, ax: number, ay: number, bx: number, by: number) => {
+    const [dx, dy] = [bx - ax, by - ay];
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+    return Math.hypot(x - ax - t * dx, y - ay - t * dy);
+  };
+  const isle = (joinCalf: boolean) =>
+    gridFrom(man.sw, man.width, man.height, 60, (e, n) => {
+      const [x, y] = [e - x0, n - y0];
+      const body = Math.max(0, 300 * (1 - seg(x, y, 9500, 16500, 31000, 48000) / 6000));
+      const neck = seg(x, y, 15200, 14500, 15466, 11045) < 125 ? 3 : 0;
+      const langness = Math.hypot(x - 15466, y - 10600) < 700 ? 8 : 0;
+      const calf = Math.max(0, 100 * (1 - Math.hypot(x - 3731, y - 10939) / 900));
+      const sound = joinCalf && seg(x, y, 3731, 10939, 9500, 16500) < 40 ? 2 : 0;
+      return Math.max(body, neck, langness, calf, sound) || -3;
+    });
+  /** Is there land printed under (x, y) m in the box (a piece's underside covers it)? */
+  const landAt = (p: IslandPuzzle, x: number, y: number) => {
+    const [px, py] = [(x0 + x - p.origin.e) * p.k, (y0 + y - p.origin.n) * p.k];
+    for (const q of p.pieces)
+      for (const b of q.bodies) {
+        const v = b.vertices;
+        for (let t = 0; t < b.triangles.length; t += 3) {
+          const [a, c, d] = [b.triangles[t] * 3, b.triangles[t + 1] * 3, b.triangles[t + 2] * 3];
+          if (v[a + 2] > 0.01 || v[c + 2] > 0.01 || v[d + 2] > 0.01) continue;
+          const s = (i: number, j: number) => (v[j] - v[i]) * (py - v[i + 1]) - (v[j + 1] - v[i + 1]) * (px - v[i]);
+          const [s1, s2, s3] = [s(a, c), s(c, d), s(d, a)];
+          if ((s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0)) return true;
+        }
+      }
+    return false;
+  };
+  const CALF: [number, number] = [3731, 10939];
+  const LANGNESS: [number, number] = [15466, 10400];
+  const BODY: [number, number] = [20000, 30000];
+
+  it("keeps the Calf of Man ticked (as before), leaves it out unticked, and always keeps Langness", () => {
+    const g = isle(false);
+    const plain = makeIslandPuzzle(g, man.sw, man.width, man.height, SPEC);
+    const ticked = makeIslandPuzzle(g, man.sw, man.width, man.height, { ...SPEC, only: withNearby(only, nearbyAtFirst(only)) });
+    const unticked = makeIslandPuzzle(g, man.sw, man.width, man.height, { ...SPEC, only });
+    for (const [name, p] of [["plain", plain], ["ticked", ticked], ["unticked", unticked]] as const) {
+      expect(landAt(p, ...BODY), name).toBe(true);
+      expect(landAt(p, ...LANGNESS), name).toBe(true);
+    }
+    expect(landAt(plain, ...CALF)).toBe(true);
+    expect(landAt(ticked, ...CALF)).toBe(true);
+    expect(landAt(unticked, ...CALF)).toBe(false);
+    // Ticked, the island is just as before its points: same size, same pieces.
+    expect(ticked.k).toBe(plain.k);
+    expect(ticked.pieces.length).toBe(plain.pieces.length);
+  });
+
+  it("parts the Calf off when the data joins it across Calf Sound, keeping Langness", () => {
+    const g = isle(true);
+    const unticked = makeIslandPuzzle(g, man.sw, man.width, man.height, { ...SPEC, only });
+    expect(landAt(unticked, ...BODY)).toBe(true);
+    expect(landAt(unticked, ...LANGNESS)).toBe(true);
+    expect(landAt(unticked, ...CALF)).toBe(false);
+    const ticked = makeIslandPuzzle(g, man.sw, man.width, man.height, { ...SPEC, only: withNearby(only, nearbyAtFirst(only)) });
+    expect(landAt(ticked, ...CALF)).toBe(true);
   });
 });

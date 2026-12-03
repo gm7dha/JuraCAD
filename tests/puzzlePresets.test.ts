@@ -97,6 +97,18 @@ describe("preset values", () => {
     expect(readIslandValues({ islandId: other.id, nearby: [id] }).nearby).toEqual([]);
   });
 
+  it("take in the Calf of Man in an Isle of Man preset from before it was offered, unless it was unticked", () => {
+    // Saved before: the Calf was always in.
+    expect(readIslandValues({ islandId: "man", nearby: [] }).nearby).toEqual(["calf-of-man"]);
+    // Saved since: ticked or unticked as it was.
+    expect(readIslandValues({ islandId: "man", nearby: [], nearbyOff: ["calf-of-man"] }).nearby).toEqual([]);
+    const on = readIslandValues({ islandId: "man", nearby: ["calf-of-man"], nearbyOff: [] });
+    expect(on.nearby).toEqual(["calf-of-man"]);
+    expect(readIslandValues(on)).toEqual(on);
+    // Other islands as before.
+    expect(readIslandValues({ islandId: "arran", nearby: [] }).nearby).toEqual([]);
+  });
+
   it("check colours band by band", () => {
     const c = readColour({ mode: "full", bands: [{ name: "Low", colour: "#11AA22", from: 0 }, { colour: "red" }, { name: "Top", colour: "#ffffff", from: 600, snow: true }], base: null, water: "#0000ff", paths: "nope", layer: 9, spools: { "#11aa22": "10500", bad: "x" }, stacked: true });
     expect(c).toEqual({ mode: "full", bands: [{ name: "Low", colour: "#11aa22", from: 0 }, { name: "Top", colour: "#ffffff", from: 600, snow: true }], base: null, water: "#0000ff", paths: null, roads: null, layer: 0.2, spools: { "#11aa22": "10500" } });
