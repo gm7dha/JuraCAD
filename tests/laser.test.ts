@@ -95,12 +95,14 @@ describe("the SVG file", () => {
     expect(svg).not.toContain("<text");
   });
 
-  it("colours each layer and names its group: red outside, blue holes", () => {
+  it("colours each layer and names its group: one red cutting layer, holes first", () => {
     const svg = laserSvg(layoutPieces([plate()]));
-    expect(svg).toMatch(/<g id="cut-outer"[^>]*inkscape:label="Outer cuts">\n<path d="M[^"]*Z" fill="none" stroke="#FF0000" stroke-width="0.05"/);
-    expect(svg.match(/<circle [^>]*stroke="#0000FF"/g)).toHaveLength(2);
+    expect(svg).toMatch(/<g id="cut"[^>]*inkscape:label="Laser cutting">\n/);
+    expect(svg.match(/<circle [^>]*stroke="#FF0000"/g)).toHaveLength(2);
+    expect(svg).toMatch(/<path d="M[^"]*Z" fill="none" stroke="#FF0000" stroke-width="0.05"/);
+    expect(svg).not.toContain('stroke="#0000FF"');
     // Holes before the outside (cut order).
-    expect(svg.indexOf('id="cut-inner"')).toBeLessThan(svg.indexOf('id="cut-outer"'));
+    expect(svg.indexOf("<circle")).toBeLessThan(svg.indexOf('<path d="M'));
     // A hairline.
     for (const w of svg.match(/stroke-width="([\d.]+)"/g)!) expect(Number(w.match(/[\d.]+/)![0])).toBeLessThanOrEqual(0.1);
   });
@@ -139,10 +141,10 @@ describe("the SVG file", () => {
 });
 
 describe("the DXF file", () => {
-  it("is in millimetres, with the four laser layers, and reads back at the same size", () => {
+  it("is in millimetres, with the three laser layers, and reads back at the same size", () => {
     const dxf = laserDxf(layoutPieces([plate()]));
     expect(dxf).toContain("$INSUNITS\n70\n4\n");
-    for (const name of ["CUT_OUTER", "CUT_INNER", "SCORE", "ENGRAVE"]) expect(dxf).toContain(`\n2\n${name}\n`);
+    for (const name of ["CUT", "SCORE", "ENGRAVE"]) expect(dxf).toContain(`\n2\n${name}\n`);
     const back = parseDxf(dxf);
     expect(back.unitMm).toBe(1);
     const circles = back.entities.filter((e) => e.kind === "circle");
@@ -150,9 +152,11 @@ describe("the DXF file", () => {
     const poly = back.entities.find((e) => e.kind === "polyline") as Extract<(typeof back.entities)[number], { kind: "polyline" }>;
     expect(poly.closed).toBe(true);
     expect(poly.points).toHaveLength(4);
-    // Each loop on its layer: the outline's polyline on CUT_OUTER, the holes' circles on CUT_INNER.
-    expect(dxf).toMatch(/POLYLINE\n8\nCUT_OUTER/);
-    expect(dxf.match(/CIRCLE\n8\nCUT_INNER/g)).toHaveLength(2);
+    // Every cut on one layer, holes listed before the outline round them.
+    expect(dxf).toMatch(/POLYLINE\n8\nCUT\n/);
+    expect(dxf.match(/CIRCLE\n8\nCUT\n/g)).toHaveLength(2);
+    expect(dxf.indexOf("CIRCLE\n8\nCUT")).toBeLessThan(dxf.indexOf("POLYLINE\n8\nCUT"));
+    expect(dxf).not.toContain("CUT_INNER");
   });
 
   it("keeps arcs exact as bulges", () => {
@@ -184,7 +188,7 @@ describe("sketches", () => {
     const scored = sketchPiece("S", s, { open: "score" });
     expect(scored.paths.some((p) => !p.closed && p.layer === "score")).toBe(true);
     const svg = laserSvg(layoutPieces([scored]));
-    expect(svg).toContain('stroke="#00FF00"');
+    expect(svg).toContain('stroke="#0000FF"');
   });
 
   it("engraves shapes as black filled areas when asked", () => {

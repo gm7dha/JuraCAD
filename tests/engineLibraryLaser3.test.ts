@@ -263,7 +263,7 @@ describe("jigsaw puzzle", () => {
     const sheet = layoutPieces([piece]);
     const svg = laserSvg(sheet);
     expect(svg).toContain('width="200mm" height="150mm"');
-    expect(svg).toContain("#0000FF");
+    expect(svg).toContain('inkscape:label="Laser cutting"');
     expect(svg).toContain("#FF0000");
     expect(laserDxf(sheet)).toContain("POLYLINE");
     const face = outlinePiece(okOf(engine.laserOutlines([{ kind: "part", partId: r.parts[0].id }])[0]));

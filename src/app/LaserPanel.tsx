@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { getKernel } from "../kernel/connect";
-import { LASER_LAYERS, LAYER_ORDER, layerCounts, layoutPieces, type LaserPiece } from "../laser/laser";
+import { FILE_LAYERS, LASER_LAYERS, layerCounts, layoutPieces, type LaserPiece } from "../laser/laser";
 import { laserDxf, laserSvg } from "../laser/laserFiles";
 import { outlinePiece, partFacing, sketchPiece, sketchSettingsFor, uniqueSources, type LaserOutline, type LaserSource } from "../laser/sources";
 import { followedSketch } from "../sketch/areaClicks";
@@ -201,7 +201,7 @@ function LaserPanelBody() {
       )}
       {sources.some((q) => q.kind === "flat") && (
         <label className="laser-check">
-          <input type="checkbox" checked={st.bends} onChange={(e) => set({ bends: e.target.checked })} /> Bend lines as scores (green)
+          <input type="checkbox" checked={st.bends} onChange={(e) => set({ bends: e.target.checked })} /> Bend lines as scores (blue)
         </label>
       )}
       <label className="laser-check">
@@ -255,14 +255,18 @@ function LaserPanelBody() {
         </p>
       ))}
       <ul className="laser-key small">
-        {LAYER_ORDER.filter((l) => counts[l] > 0 || l === "outer" || l === "inner").map((l) => (
-          <li key={l}>
-            <span className="laser-swatch" style={{ background: LASER_LAYERS[l].colour }} /> <strong>{LASER_LAYERS[l].label}</strong>
-            {counts[l] ? ` (${counts[l]})` : ""}: {LASER_LAYERS[l].hint}
-          </li>
-        ))}
+        {FILE_LAYERS.filter((g) => g.some((l) => counts[l] > 0) || g.includes("outer")).map((g) => {
+          const l = g[0];
+          const count = g.reduce((a, k) => a + counts[k], 0);
+          return (
+            <li key={l}>
+              <span className="laser-swatch" style={{ background: LASER_LAYERS[l].colour }} /> <strong>{LASER_LAYERS[l].label}</strong>
+              {count ? ` (${count})` : ""}: {LASER_LAYERS[l].hint}
+            </li>
+          );
+        })}
       </ul>
-      <p className="muted small">In Bambu Studio's laser mode, import the SVG and give each colour its own setting. Lines are hairlines, so the laser follows them exactly.</p>
+      <p className="muted small">One colour per Bambu Suite process. In Bambu Suite, pick all the red lines with the Color selection tool and set them to Laser cutting, the blue lines to Laser line engraving, the black areas to Laser fill engraving; set the processing order to follow the colour layers (engraving, scoring, then cutting, holes first). Lines are hairlines, so the laser follows them exactly.</p>
       {counts.engrave > 0 && <p className="muted small">In the DXF, engraved areas are only their outlines (layer ENGRAVE): tell your laser program to fill them.</p>}
       <div className="laser-buttons">
         <button
@@ -273,7 +277,7 @@ function LaserPanelBody() {
         >
           Send to JuraCUT
         </button>
-        <button className="text-button" onClick={() => save("dxf")} disabled={empty} title="DXF with layers CUT_OUTER, CUT_INNER, SCORE and ENGRAVE, in millimetres">
+        <button className="text-button" onClick={() => save("dxf")} disabled={empty} title="DXF with layers CUT, SCORE and ENGRAVE, in millimetres">
           Save DXF
         </button>
         <button className="primary-button" onClick={() => save("svg")} disabled={empty} title="SVG at true size in millimetres, coloured by layer — for Bambu Studio">

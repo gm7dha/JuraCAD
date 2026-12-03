@@ -53,7 +53,7 @@ describe("laser library designs for Claude", () => {
     expect(out.error).toBe(false);
     const svg = readFileSync(join(folder, "hello.svg"), "utf8");
     expect(svg).toContain("#FF0000");
-    expect(svg).toContain("#0000FF");
+    expect(svg).toContain('inkscape:label="Laser cutting"');
     expect(out.text).toMatch(/1 outer cut/);
     expect(out.text).toMatch(/5 inner cuts/);
   });
@@ -91,7 +91,7 @@ describe("laser library designs for Claude", () => {
     expect(out.text).toMatch(/1 outer cut/);
     const svg = readFileSync(join(folder, "puzzle.svg"), "utf8");
     expect(svg).toContain('width="120mm" height="90mm"');
-    expect(svg).toContain("#0000FF");
+    expect(svg).toContain('inkscape:label="Laser cutting"');
     expect(svg).toContain("#FF0000");
     // The same number again gives the very same cuts.
     const again = newSession();
@@ -130,6 +130,6 @@ describe("laser library designs for Claude", () => {
     expect(floor.text).toMatch(/4 inner cuts/);
     const svg = readFileSync(join(folder, "front.svg"), "utf8");
     expect(svg).toContain("#FF0000");
-    expect(svg).toContain("#0000FF");
+    expect(svg).toContain('inkscape:label="Laser cutting"');
   });
 });

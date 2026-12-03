@@ -8,6 +8,12 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.139 — Laser files arranged for Bambu Suite
+- Export for laser now uses Bambu Suite's three kinds of line: every cut is red ("Laser cutting") — holes and outlines alike, holes listed first so they're cut before the outline round them; score lines are blue ("Laser line engraving"); engraving is black ("Laser fill engraving"). Before, holes were blue and score lines green, so Suite treated holes as something other than cuts.
+- The DXF has three layers to match: CUT, SCORE and ENGRAVE.
+- The Laser panel's colour key and instructions say which Suite process each colour is, and how to set them all at once with the Color selection tool.
+- The same as JuraCUT v0.48, so files from either app look the same in Suite.
+
 ## v0.138 — Wrap words and logos round a rod, exactly
 - Wrap now rolls a sketch's shapes (words too) — or flat faces — exactly onto a round face, keeping their size round it, like Onshape's Wrap.
 - Choose Raised, Engraved, Marked (just splits the face along the outlines) or Surface.

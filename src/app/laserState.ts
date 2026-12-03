@@ -18,7 +18,7 @@ export interface LaserPanelState {
   gap: number;
   width: number;
   mirror: boolean;
-  /** Flat patterns: bend lines as green scores. */
+  /** Flat patterns: bend lines as (blue) scores. */
   bends: boolean;
   /** Sketches: what to do with text, closed shapes and lines that don't close. */
   text: "cut" | "engrave";

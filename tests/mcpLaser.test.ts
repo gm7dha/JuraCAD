@@ -63,10 +63,10 @@ describe("export_for_laser", () => {
     await plate(s);
     const said = await ok(s, "export_for_laser", { faces: [{ part: "Part 1", face: "top" }] });
     expect(said).toMatch(/90 × 40 mm overall, 1 piece/);
-    expect(said).toMatch(/2 inner cuts \(#0000FF, CUT_INNER\), 1 outer cut \(#FF0000, CUT_OUTER\)/);
+    expect(said).toMatch(/2 inner cuts \(#FF0000, CUT\), 1 outer cut \(#FF0000, CUT\)/);
     const svg = readFileSync(join(folder, "Part 1.svg"), "utf8");
     expect(svg).toContain('width="90mm" height="40mm" viewBox="0 0 90 40"');
-    expect(svg.match(/<circle [^>]*r="3" [^>]*stroke="#0000FF"/g)).toHaveLength(2);
+    expect(svg.match(/<circle [^>]*r="3" [^>]*stroke="#FF0000"/g)).toHaveLength(2);
     // The whole part gives the same outline; as DXF it's in millimetres.
     await ok(s, "export_for_laser", { parts: ["Part 1"], format: "dxf", filename: "plate" });
     const dxf = parseDxf(readFileSync(join(folder, "plate.dxf"), "utf8"));

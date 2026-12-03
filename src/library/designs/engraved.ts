@@ -2,7 +2,7 @@
  * Flat plates with words engraved into them, to cut on a laser: coasters, a
  * name or key tag, a ruler. Each is one sketch — the outline, any holes, the
  * words (ordinary Text) and any lines — so Export for laser of that sketch
- * gives the red outline, blue holes and engraved words in one go. In 3D the
+ * gives the red cut outline and holes and engraved words in one go. In 3D the
  * plate is made of the sketch's areas (all but the holes), downwards from the
  * Top plane, and the letters are cut a little way into its top face.
  */
@@ -143,7 +143,7 @@ export const nameTag: LibraryDesign = {
   name: "Name or key tag",
   group: "Signs and stamps",
   description:
-    "A tag with a hole for a key ring or lanyard and a name engraved on it — for keys, bags, pet beds or plant pots. Export for laser: pick \"Tag sketch\" (red outline, blue hole, engraved words).",
+    "A tag with a hole for a key ring or lanyard and a name engraved on it — for keys, bags, pet beds or plant pots. Export for laser: pick \"Tag sketch\" (red cut outline and hole, engraved words).",
   category: "laser",
   prefix: "tag",
   laser: { sketch: { text: "engrave" } },
@@ -222,7 +222,7 @@ export const ruler: LibraryDesign = {
   name: "Ruler",
   group: "Workshop",
   description:
-    "A straight ruler with millimetre marks and centimetre numbers. Export for laser: pick \"Ruler sketch\" — the marks are scored (light green lines), the numbers engraved and the outline cut. Check the first one against a good ruler: lasers are very accurate, but test your settings.",
+    "A straight ruler with millimetre marks and centimetre numbers. Export for laser: pick \"Ruler sketch\" — the marks are scored (blue lines), the numbers engraved and the outline cut. Check the first one against a good ruler: lasers are very accurate, but test your settings.",
   category: "laser",
   prefix: "ruler",
   icon: '<rect x="3" y="18" width="42" height="12" rx="1"/><path d="M7 30v-6M11 30v-3M15 30v-3M19 30v-6M23 30v-3M27 30v-3M31 30v-6M35 30v-3M39 30v-3" />',

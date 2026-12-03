@@ -214,7 +214,7 @@ export const hingeBoxDesign: LibraryDesign = {
   notCut: ["wall"],
   category: "laser",
   prefix: "hingebox",
-  // The hinge's cuts are cut right through (blue), whatever another sketch was last exported with.
+  // The hinge's cuts are cut right through (red), whatever another sketch was last exported with.
   laser: { "strip-sketch": { open: "cut" } },
   icon: '<rect x="6" y="14" width="36" height="26" rx="8"/><path d="M6 14h36" opacity=".5"/><path d="M9 22v4M11 25v4M9 30v4M37 22v4M39 25v4M37 30v4" /><rect x="5" y="9" width="38" height="5" rx="2.5" opacity=".7"/>',
   inputs: [

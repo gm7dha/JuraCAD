@@ -5,7 +5,7 @@
  * No title block, dimensions or hidden lines: only what the laser should do.
  */
 import type { Pt, Segment } from "../sketch/regions";
-import { arcInfo, LASER_LAYERS, LAYER_ORDER, pathPoints, segmentPoints, FLAT_TOLERANCE, type LaserPath, type LaserSheet } from "./laser";
+import { arcInfo, FILE_LAYERS, LASER_LAYERS, LAYER_ORDER, pathPoints, segmentPoints, FLAT_TOLERANCE, type LaserPath, type LaserSheet } from "./laser";
 
 /** Line width in the SVG (mm): a hairline, as laser programs expect for vector cuts. */
 export const LASER_STROKE = 0.05;
@@ -18,7 +18,7 @@ const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 
 /** The colour key, in words (also written into the SVG's description). */
 export function colourKey(): string[] {
-  return LAYER_ORDER.map((l) => `${LASER_LAYERS[l].colour} ${LASER_LAYERS[l].label}: ${LASER_LAYERS[l].hint}`);
+  return FILE_LAYERS.map(([l]) => `${LASER_LAYERS[l].colour} ${LASER_LAYERS[l].label}: ${LASER_LAYERS[l].hint}`);
 }
 
 /** One path's SVG drawing commands, in the file's coordinates (y down from the top edge). */
@@ -118,9 +118,11 @@ export function laserSvg(sheet: LaserSheet, opts: LaserSvgOptions = {}): string 
   ];
   if (opts.preview) lines.push(`<rect x="0" y="0" width="${n(W)}" height="${n(H)}" fill="#ffffff"/>`);
   const stroke = opts.preview ? `stroke-width="1.2" vector-effect="non-scaling-stroke"` : `stroke-width="${LASER_STROKE}"`;
-  for (const layer of LAYER_ORDER) {
-    const paths = sheet.paths.filter((p) => p.layer === layer);
+  for (const group of FILE_LAYERS) {
+    // Holes before outsides within the cutting layer (each kept in the sheet's own order).
+    const paths = group.flatMap((l) => sheet.paths.filter((p) => p.layer === l));
     if (!paths.length) continue;
+    const layer = group[0];
     const info = LASER_LAYERS[layer];
     const id = info.dxf.toLowerCase().replace(/_/g, "-");
     lines.push(`<g id="${id}" inkscape:groupmode="layer" inkscape:label="${xml(info.label)}">`);
@@ -192,7 +194,7 @@ export function polylineOf(path: LaserPath, tol = FLAT_TOLERANCE): { p: Pt; bulg
   return out;
 }
 
-/** A DXF of the sheet (millimetres, $INSUNITS 4) with layers CUT_OUTER, CUT_INNER, SCORE and ENGRAVE. */
+/** A DXF of the sheet (millimetres, $INSUNITS 4) with layers ENGRAVE, SCORE and CUT (holes listed first). */
 export function laserDxf(sheet: LaserSheet): string {
   const out: string[] = [];
   const g = (code: number, value: string | number) => out.push(String(code), typeof value === "number" ? n(value) : value);
@@ -207,8 +209,8 @@ export function laserDxf(sheet: LaserSheet): string {
   g(0, "TABLE"), g(2, "LTYPE"), g(70, 1);
   g(0, "LTYPE"), g(2, "CONTINUOUS"), g(70, 0), g(3, "Solid line"), g(72, 65), g(73, 0), g(40, 0);
   g(0, "ENDTAB");
-  g(0, "TABLE"), g(2, "LAYER"), g(70, LAYER_ORDER.length);
-  for (const l of LAYER_ORDER) g(0, "LAYER"), g(2, LASER_LAYERS[l].dxf), g(70, 0), g(62, LASER_LAYERS[l].aci), g(6, "CONTINUOUS");
+  g(0, "TABLE"), g(2, "LAYER"), g(70, FILE_LAYERS.length);
+  for (const [l] of FILE_LAYERS) g(0, "LAYER"), g(2, LASER_LAYERS[l].dxf), g(70, 0), g(62, LASER_LAYERS[l].aci), g(6, "CONTINUOUS");
   g(0, "ENDTAB"), g(0, "ENDSEC");
   g(0, "SECTION"), g(2, "ENTITIES");
   for (const layer of LAYER_ORDER) {
