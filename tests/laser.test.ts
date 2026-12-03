@@ -97,7 +97,7 @@ describe("the SVG file", () => {
 
   it("colours each layer and names its group: one red cutting layer, holes first", () => {
     const svg = laserSvg(layoutPieces([plate()]));
-    expect(svg).toMatch(/<g id="cut"[^>]*inkscape:label="Laser cutting">\n stroke-width="0.05"/);
+    expect(svg).toMatch(/<g id="cut"[^>]*inkscape:label="Laser cutting">\n/);
     expect(svg.match(/<circle [^>]*stroke="#FF0000"/g)).toHaveLength(2);
     expect(svg).toMatch(/<path d="M[^"]*Z" fill="none" stroke="#FF0000" stroke-width="0.05"/);
     expect(svg).not.toContain("#0000FF");
