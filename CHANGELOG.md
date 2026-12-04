@@ -8,6 +8,11 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.139 — Isle of Man: the real coastline again, and no more flooded coast
+- The Island puzzle uses OpenStreetMap's coastline again: one of the two map servers is broken and answered with an error page, which was taken as "no coastline here" (and remembered for a month), so islands were shaped from the heights alone. On the Isle of Man that joined the Calf of Man on by land and made Langness a blob.
+- The Calf of Man is now its own island, with Calf Sound printed as sea (untick it to leave it out).
+- The border of sea no longer floods a thin strip of the coast down to sea level — narrow headlands like Langness keep their full shape.
+
 ## v0.139 — Laser files arranged for Bambu Suite
 - Export for laser now uses Bambu Suite's three kinds of line: every cut is red ("Laser cutting") — holes and outlines alike, holes listed first so they're cut before the outline round them; score lines are blue ("Laser line engraving"); engraving is black ("Laser fill engraving"). Before, holes were blue and score lines green, so Suite treated holes as something other than cuts.
 - The DXF has three layers to match: CUT, SCORE and ENGRAVE.
