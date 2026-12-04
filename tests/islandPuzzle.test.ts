@@ -11,6 +11,7 @@ import { boundariesOnGrid, boundaryLevels, readOsm } from "../src/terrain/osm";
 import { distanceTransform, ISLAND_DEFAULTS, islandChecks, makeIslandPuzzle, MIN_JOINTS, type IslandPuzzle, type IslandSpec } from "../src/terrain/islandPuzzle";
 import type { Body } from "../src/terrain/mountainPuzzle";
 import { platesFor } from "../src/terrain/puzzle3mf";
+import { ISLAND_MOST } from "../src/terrain/islandArea";
 import { box, collides, outlineSegs, SegGrid, segSegDist, segsCross } from "./support/outlineGeom";
 
 // A lumpy island with a bay, on 6 × 4 km, and a small islet off it.
@@ -237,7 +238,7 @@ describe("islands and boundaries", () => {
   it("has a box round each island that can be fetched", () => {
     for (const i of ISLANDS) {
       const z = zoomFor(i.sw, i.width, i.height);
-      expect(areaProblem(i.sw, i.width, i.height, 1_300_000, z), i.name).toBeNull();
+      expect(areaProblem(i.sw, i.width, i.height, ISLAND_MOST, z), i.name).toBeNull();
       expect(tilesFor(i.sw, i.width, i.height, z).length).toBeLessThanOrEqual(MAX_TILES);
     }
     // Small islands get the finest heights; Great Britain coarser ones.

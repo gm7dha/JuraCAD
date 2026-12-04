@@ -146,6 +146,8 @@ export interface IslandPresetValues {
   inPlace: boolean;
   seaOn: boolean;
   seaMm: number;
+  /** A rectangle of sea (the whole area printed) instead of a border; missing: no. */
+  seaFill?: boolean;
   /** A list island's nearby small islands taken in. */
   nearby: string[];
   /**
@@ -233,6 +235,7 @@ export function readIslandValues(v: unknown): IslandPresetValues {
     inPlace: bool(r.inPlace, u.inPlace),
     seaOn: bool(r.seaOn, u.seaOn),
     seaMm: num(r.seaMm, u.seaMm, 0, MOST_SEA_MARGIN),
+    ...(r.seaFill === true ? { seaFill: true } : {}),
     nearby: withFirstNearby(strings(r.nearby, 50).filter((id) => nearbyKnown.has(id)), islandId, Array.isArray(r.nearbyOff) ? strings(r.nearbyOff, 50) : null),
     ...(Array.isArray(r.nearbyOff) ? { nearbyOff: strings(r.nearbyOff, 50).filter((id) => nearbyKnown.has(id)) } : {}),
     detail: oneOf(r.detail, DETAILS, u.detail),

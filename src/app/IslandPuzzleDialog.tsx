@@ -1,5 +1,5 @@
 /**
- * Island puzzle: pick an island (or all of Great Britain, any area by grid reference, or an OpenStreetMap file's area), trim
+ * Island puzzle: pick an island (or all of Britain and Ireland, any area by grid reference, or an OpenStreetMap file's area), trim
  * its edges if wanted, fetch its heights, cut its land
  * into interlocking pieces — of about a chosen size, or along county / parish boundaries fetched from OpenStreetMap — and
  * download the pieces as print plates (3MF). "From the map" presses hill paths and lochs (and trunk roads and buildings) from
@@ -32,6 +32,7 @@ import { PickableView, type TopViewPick } from "./PathPicker";
 import { idsOf, isDropped, islandViewBox, landIdsAfter, NONE_DROPPED, pickableLines, withoutDropped } from "../terrain/pickMarks";
 import { openMountain } from "./mountainState";
 import { coastBox, coastOnGrid, coastQuery, coastWaitMs } from "../terrain/coastline";
+import { coastTiles, coastTolerance, fetchCoastTiles, needsTiles, readCoastWays, TILE_LANES, TILE_SERVERS, TILE_WAIT_MS, tileKeepBox, tileQuery } from "../terrain/coastTiles";
 import { keepCoast, keptCoast } from "./coastKeep";
 import { loadTerrainTile } from "./mountainTiles";
 import { amsSlotsOf, loadPrinter, printerBed, savePrinter } from "./printerSetting";
@@ -42,7 +43,7 @@ import { PuzzlePresets } from "./PuzzlePresets";
 import { colourToKeep, type IslandPresetValues } from "../terrain/puzzlePresets";
 import type { ColourSpec } from "../terrain/colour";
 
-/** The widest area (m): all of Great Britain. */
+/** The widest area (m): all of Britain and Ireland. */
 const MOST = ISLAND_MOST;
 
 type Source = "island" | "ref" | "osm";
@@ -120,12 +121,18 @@ async function overpassMap(query: string, what: string): Promise<OsmData> {
 const coastCache = new Map<string, Coast>();
 
 /** What's known about the coastline of the area loaded: being fetched, fetched (null lines = none there), or not to be had. */
-type CoastState = { key: string; status: "fetching"; attempt?: number; since?: number; wait?: number } | { key: string; status: "ready"; lines: Coast | null; from: "fetched" | "file" } | { key: string; status: "failed"; message: string };
+type CoastState = { key: string; status: "fetching"; attempt?: number; since?: number; wait?: number; pieces?: [number, number] } | { key: string; status: "ready"; lines: Coast | null; from: "fetched" | "file" } | { key: string; status: "failed"; message: string };
 
 /** What the note says while the coastline is being fetched: how long so far, and that big coasts are slow. */
 function coastFetchingNote(state: CoastState | null, now: number): string {
   if (!state || state.status !== "fetching" || state.since === undefined) return "Getting the coastline from OpenStreetMap…";
   const s = Math.max(0, Math.round((now - state.since) / 1000));
+  // A big area's coastline comes in pieces (coastTiles.ts).
+  if (state.pieces) {
+    const [done, all] = state.pieces;
+    const t = s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`;
+    return `Fetching the coastline from OpenStreetMap: ${done} of ${all} pieces (${t} so far)… An area this big has a lot of coast, so the first time can take several minutes; each piece is kept in this browser for next time.`;
+  }
   const most = state.wait ? Math.round(state.wait / 1000) : 0;
   const busy = state.attempt ? ` One map server was busy, so it's being asked again (ask ${state.attempt}).` : "";
   const slow = s >= 10 ? ` Big, detailed coasts can take a couple of minutes — it waits up to ${most} s, and once it has the coastline this browser keeps it for next time.` : "";
@@ -155,6 +162,10 @@ export function IslandPuzzleDialog() {
   // A border of sea round the coast (on at first): its width (mm on the puzzle) and whether it's on.
   const [seaOn, setSeaOn] = useState(true);
   const [seaMm, setSeaMm] = useState(SEA_MARGIN);
+  // A rectangle of sea instead: the whole area printed, the sea round every island.
+  const [seaFill, setSeaFill] = useState(false);
+  // In a rectangle of sea a list island keeps every other island too (only its own list's apart land, and the mainland, go).
+  const withRectangle = (o: IslandOnly | undefined): IslandOnly | undefined => (seaFill && o?.keep.length ? { ...o, keepOthers: true } : o);
   // A list island's nearby small islands taken in (at first those ticked in its list entry — the Calf of Man —, else
   // none; put back so when another island is chosen).
   const firstNearby = (id: string): ReadonlySet<string> => {
@@ -183,6 +194,8 @@ export function IslandPuzzleDialog() {
   const [coastState, setCoastState] = useState<CoastState | null>(null);
   // "Try again" after the coastline couldn't be had: fetched afresh (failures are never kept).
   const [coastTry, setCoastTry] = useState(0);
+  // A big area's coastline, fetched in pieces: stopped by "Stop and use the heights".
+  const coastStops = useRef<AbortController | null>(null);
   const coastKey = loaded ? areaKey(loaded.area) : null;
   const coast: Coast | undefined = coastState && coastState.key === coastKey && coastState.status === "ready" ? coastState.lines ?? undefined : undefined;
   const coastPending = !!loaded && (!coastState || coastState.key !== coastKey || coastState.status === "fetching");
@@ -204,8 +217,9 @@ export function IslandPuzzleDialog() {
   // Which land is kept ("every island", a list island's own land) is decided on the whole area, so a trim through the
   // island doesn't make its cut edge "the area's edge" and drop it.
   const used = useMemo(
-    () => (loaded ? trimmedIsland(loaded.area, loaded.grid, trim, { sea: spec.sea, land: spec.land, only: withNearby(loaded.area.only, nearby), ...(coast ? { coast, coastOk } : {}) }) : null),
-    [loaded, trim, spec.sea, spec.land, coast, coastOk, nearby],
+    () => (loaded ? trimmedIsland(loaded.area, loaded.grid, trim, { sea: spec.sea, land: spec.land, only: withRectangle(withNearby(loaded.area.only, nearby)), ...(coast ? { coast, coastOk } : {}) }) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [loaded, trim, spec.sea, spec.land, coast, coastOk, nearby, seaFill],
   );
   // The map file the heights came from, if they did: it is the map for marks (and boundaries, if it has them).
   const fileMap = loaded?.area.osm ? { name: loaded.area.name, data: loaded.area.osm, fetched: null } : null;
@@ -289,6 +303,51 @@ export function IslandPuzzleDialog() {
     if (cached) {
       setCoastState({ key, status: "ready", lines: cached.length ? cached : null, from: "fetched" });
       return;
+    }
+    // Too big for one request (all of Britain and Ireland): fetched in pieces, a few at a time, and stitched together.
+    if (needsTiles(width, height)) {
+      const since = Date.now();
+      const tol = coastTolerance(width, height);
+      setCoastState({ key, status: "fetching", since, pieces: [0, coastTiles(sw, width, height).length] });
+      let gone = false;
+      const stop = new AbortController();
+      coastStops.current = stop;
+      (async () => {
+        try {
+          const lines = await fetchCoastTiles(sw, width, height, {
+            kept: (t) => keptCoast(tileKeepBox(t, tol), stop.signal),
+            keep: (t, l) => void keepCoast(tileKeepBox(t, tol), l),
+            fetch: async (t) => {
+              const one = new AbortController();
+              const timer = setTimeout(() => one.abort(), TILE_WAIT_MS);
+              const off = () => one.abort();
+              stop.signal.addEventListener("abort", off);
+              try {
+                return await askOverpass(tileQuery(t), "coastline", { ...browserAsk(undefined, one.signal), lanes: TILE_LANES, servers: TILE_SERVERS }, readCoastWays);
+              } finally {
+                clearTimeout(timer);
+                stop.signal.removeEventListener("abort", off);
+              }
+            },
+            progress: (done, all) => !gone && setCoastState({ key, status: "fetching", since, pieces: [done, all] }),
+            signal: stop.signal,
+            sleep: browserAsk(undefined, stop.signal).sleep,
+          });
+          coastCache.set(key, lines);
+          if (!gone) setCoastState({ key, status: "ready", lines: lines.length ? lines : null, from: "fetched" });
+        } catch (e) {
+          if (!gone)
+            setCoastState({
+              key,
+              status: "failed",
+              message: stop.signal.aborted ? "Stopped: the coastline wasn't fetched. (The pieces already fetched are kept, so Try again carries on from there.)" : e instanceof Error ? e.message : String(e),
+            });
+        }
+      })();
+      return () => {
+        gone = true;
+        stop.abort();
+      };
     }
     const query = coastQuery(sw, width, height);
     if (!query) {
@@ -500,6 +559,7 @@ export function IslandPuzzleDialog() {
     inPlace: !!spec.inPlace,
     seaOn,
     seaMm,
+    ...(seaFill ? { seaFill: true } : {}),
     nearby: [...nearby],
     nearbyOff: [...nearbyAtFirst(ISLANDS.find((i) => i.id === islandId)?.only)].filter((id) => !nearby.has(id)),
     detail,
@@ -520,6 +580,7 @@ export function IslandPuzzleDialog() {
     setSpec((s) => ({ ...s, scale: v.cutBy === "one" || v.inPlace ? Math.min(v.scale, 1) : v.scale, piece: v.piece, base: v.base, relief: v.relief, fit: v.fit, seed: v.seed, sea: v.sea, land: v.land, inPlace: v.inPlace }));
     setSeaOn(v.seaOn);
     setSeaMm(v.seaMm);
+    setSeaFill(!!v.seaFill);
     setDetail(v.detail);
     setMarks(v.marks);
     setTowerOff(v.towerOff);
@@ -546,7 +607,7 @@ export function IslandPuzzleDialog() {
   const putTogether = !!spec.inPlace || onePiece;
   const placeBed: [number, number, number] = putTogether ? (printerInfo?.slicerBed ?? bed) : bed;
   const keepOut: BedRect[] = [...(printerInfo?.bedExclude ?? []), ...(printerInfo?.oneNozzleOnly ?? [])];
-  const only = withNearby(loaded?.area.only, nearby);
+  const only = withRectangle(withNearby(loaded?.area.only, nearby));
   const fullSpec: IslandSpec = {
     ...(putTogether ? { ...spec, inPlace: true, bed: placeBed, keepOut, tower: colourOn && !towerOff } : { ...spec, bed }),
     ...(onePiece ? { onePiece: true, scale: Math.min(spec.scale, 1) } : {}),
@@ -554,8 +615,8 @@ export function IslandPuzzleDialog() {
     // (Its sea lochs still stay sea: `only` with no keep points.)
     ...(used?.decided ? { land: "all" as const, ...(only?.sea ? { only: { keep: [], sea: only.sea } } : {}) } : only ? { only } : {}),
     // Lochs' flat tops on the colour panel's layers (only with water, so other layer changes don't rebuild).
-    ...lochLayers(colourOn, colour, features, seaOn && seaMm > 0),
-    ...(seaOn && seaMm > 0 ? { seaMargin: seaMm } : {}),
+    ...lochLayers(colourOn, colour, features, seaFill || (seaOn && seaMm > 0)),
+    ...(seaFill ? { seaFill: true } : seaOn && seaMm > 0 ? { seaMargin: seaMm } : {}),
   };
   const problems = islandChecks(fullSpec);
   const specKey = JSON.stringify(fullSpec);
@@ -785,42 +846,50 @@ export function IslandPuzzleDialog() {
               <p className="muted small">Leave sea all round the island; land running off the edge (the mainland) can be left out.</p>
             </>
           )}
-          {typeof area !== "string" && area.only ? (
-            <>
-              <p className="muted small">Only {area.name} itself is used. Other land in the area is left out, and any land the height data wrongly joins on (at a bridge or narrow strait) is cut away.</p>
-              {nearbyIslands.length > 0 && (
-                <fieldset className="mountain-choices island-nearby">
-                  <legend className="small">Include nearby small islands</legend>
-                  {nearbyIslands.map((n) => (
-                    <label key={n.id} className="mountain-check">
-                      <input
-                        type="checkbox"
-                        checked={nearby.has(n.id)}
-                        onChange={(e) =>
-                          setNearby((s) => {
-                            const next = new Set(s);
-                            if (e.target.checked) next.add(n.id);
-                            else next.delete(n.id);
-                            return next;
-                          })
-                        }
-                      />{" "}
-                      {n.name}
-                    </label>
-                  ))}
-                  <p className="muted small">{seaOn ? "With the border of sea, sea between them and the island is printed too, so they join the puzzle." : "Without the border of sea, each prints as loose pieces of its own."}</p>
-                </fieldset>
-              )}
-            </>
+          {typeof area !== "string" && area.only?.keep.length ? (
+            <p className="muted small">
+              {seaFill
+                ? `In a rectangle of sea every island in the area is kept with ${area.name}: only the mainland, other land running off the edge, and the islands unticked below are printed as sea.`
+                : `Only ${area.name} itself is used. Other land in the area is left out, and any land the height data wrongly joins on (at a bridge or narrow strait) is cut away.`}
+            </p>
           ) : (
-          <div className="mountain-row">
-            <span>Land</span>
-            <select value={spec.land} onChange={(e) => set("land", e.target.value as IslandLand)}>
-              <option value="islands">Every island (not the mainland)</option>
-              <option value="biggest">Just the biggest island</option>
-              <option value="all">All the land in the area</option>
-            </select>
-          </div>
+            <div className="mountain-row">
+              <span>Land</span>
+              <select value={spec.land} onChange={(e) => set("land", e.target.value as IslandLand)}>
+                <option value="islands">Every island (not the mainland)</option>
+                <option value="biggest">Just the biggest island</option>
+                <option value="all">All the land in the area</option>
+              </select>
+            </div>
+          )}
+          {nearbyIslands.length > 0 && (
+            <fieldset className="mountain-choices island-nearby">
+              <legend className="small">{typeof area !== "string" && !area.only?.keep.length ? "Include" : "Include nearby small islands"}</legend>
+              {nearbyIslands.map((n) => (
+                <label key={n.id} className="mountain-check">
+                  <input
+                    type="checkbox"
+                    checked={nearby.has(n.id)}
+                    onChange={(e) =>
+                      setNearby((s) => {
+                        const next = new Set(s);
+                        if (e.target.checked) next.add(n.id);
+                        else next.delete(n.id);
+                        return next;
+                      })
+                    }
+                  />{" "}
+                  {n.name}
+                </label>
+              ))}
+              <p className="muted small">
+                {seaFill
+                  ? "In the rectangle of sea, everything left out is printed as sea."
+                  : seaOn
+                    ? "With the border of sea, sea between them and the island is printed too, so they join the puzzle."
+                    : "Without the border of sea, each prints as loose pieces of its own."}
+              </p>
+            </fieldset>
           )}
           {typeof area === "string" ? (
             <p className="error-text small">{area}</p>
@@ -852,6 +921,11 @@ export function IslandPuzzleDialog() {
                 {coastState?.status === "failed" && (
                   <button type="button" className="link-button" onClick={() => setCoastTry((n) => n + 1)}>
                     Try again
+                  </button>
+                )}
+                {coastState?.status === "fetching" && coastState.pieces && coastState.key === coastKey && (
+                  <button type="button" className="link-button" onClick={() => coastStops.current?.abort()}>
+                    Stop and use the heights
                   </button>
                 )}
               </p>
@@ -1012,14 +1086,33 @@ export function IslandPuzzleDialog() {
           </div>
           <div className="mountain-row">
             <span>Sea</span>
-            <span>
+            <span className="mountain-choices" role="radiogroup" aria-label="Sea">
               <label className="mountain-check">
-                <input type="checkbox" checked={seaOn} onChange={(e) => setSeaOn(e.target.checked)} /> A border of sea round the coast:
+                <input type="radio" name="island-sea" checked={!seaFill && !seaOn} onChange={() => {
+                    setSeaFill(false);
+                    setSeaOn(false);
+                  }} /> None — just the land
+              </label>
+              <label className="mountain-check">
+                <input type="radio" name="island-sea" checked={!seaFill && seaOn} onChange={() => {
+                    setSeaFill(false);
+                    setSeaOn(true);
+                  }} /> A border round the coast:
               </label>{" "}
-              {numberBox(seaMm, (v) => setSeaMm(v), 1, 0, MOST_SEA_MARGIN, "mm", !seaOn)}
+              {numberBox(seaMm, (v) => setSeaMm(v), 1, 0, MOST_SEA_MARGIN, "mm", seaFill || !seaOn)}
+              <label className="mountain-check">
+                <input type="radio" name="island-sea" checked={seaFill} onChange={() => setSeaFill(true)} /> Fill the whole rectangle
+              </label>
             </span>
           </div>
-          {seaOn && (
+          {seaFill && (
+            <p className="muted small">
+              The whole area (after any trims) is printed as one rectangle: the land as usual, and everything else flat sea a little below it, cut into pieces
+              with the land — so every island, however small, is held in the puzzle by the sea round it. Land left out (the mainland running off the edge,
+              say) is printed as sea too. Put together, the whole rectangle fills the bed. In colour the sea prints in the water's colour.
+            </p>
+          )}
+          {!seaFill && seaOn && (
             <p className="muted small">
               The sea follows the coast's shape, flat and a little below the land, and is cut into pieces with it (so narrow bits of land get more to hold on to). Where two coasts are close, the sea between them is printed too; sea lochs and inlets come out as sea. In colour it prints in the water's colour.
             </p>
@@ -1108,7 +1201,7 @@ export function IslandPuzzleDialog() {
                     <strong>{onePiece ? (puzzle.pieces.length === 1 ? "Printed as one piece" : `Printed as one piece, with ${puzzle.pieces.length - 1} other ${puzzle.pieces.length === 2 ? "island" : "islands"} beside it`) : `${puzzle.pieces.length} pieces`}</strong>
                     {puzzle.alongBoundaries ? ` cut along ${levelName(usedLevel).toLowerCase()}${named ? ` (${named} named)` : ""}` : ""} — finished{" "}
                     {placed ? `${Math.round(placed.size[0])} × ${Math.round(placed.size[1])}` : `${Math.round(puzzle.width)} × ${Math.round(puzzle.height)}`} mm, {spec.base} mm thick at the coast and {Math.round(spec.base + spec.relief)} mm
-                    on the highest ground ({Math.round(puzzle.high)} m){puzzle.sea ? `, with ${fullSpec.seaMargin ?? seaMm} mm of sea round the coast` : ""}. 1 mm is {formatDistance(1 / puzzle.k)} across.
+                    on the highest ground ({Math.round(puzzle.high)} m){puzzle.sea ? (fullSpec.seaFill ? ", in a rectangle of sea" : `, with ${fullSpec.seaMargin ?? seaMm} mm of sea round the coast`) : ""}. 1 mm is {formatDistance(1 / puzzle.k)} across.
                   </p>
                   <p className="muted">
                     {onePiece ? "" : `${puzzle.joins} dovetails hold the pieces together`}

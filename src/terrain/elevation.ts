@@ -101,7 +101,8 @@ export function areaProblem(sw: GridPoint | null, width: number, height: number,
   if (!sw) return "That isn't a grid reference I can read — try one like NN 166 712.";
   if (!(width >= 200 && height >= 200)) return "The area must be at least 200 m across.";
   if (width > most || height > most) return `The area can be at most ${Math.round(most / 1000)} km across.`;
-  if (sw.e < 0 || sw.n < 0 || sw.e + width > 700000 || sw.n + height > 1300000) return "That area runs off the OS grid.";
+  // The grid reaches a little past its own squares (west to Ireland's coast, south to the Channel Islands): the maths holds there.
+  if (sw.e < -300000 || sw.n < -150000 || sw.e + width > 800000 || sw.n + height > 1300000) return "That area runs off the OS grid.";
   const n = tilesFor(sw, width, height, z).length;
   if (n > MAX_TILES) return `That area needs ${n} map tiles of height data — make it smaller (at most ${MAX_TILES}).`;
   return null;

@@ -313,8 +313,8 @@ describe("nearby small islands", () => {
     // Raasay's apart point kept, and a point of its own.
     expect(s.keep.length).toBe(skye.keep.length + 2);
     expect(s.apart!.length).toBe(skye.apart!.length - 1);
-    // Every nearby island of every list place can be cut away when it isn't ticked: it has an apart point.
-    for (const place of ISLANDS) for (const n of place.only?.nearby ?? []) expect(n.apart?.length, `${place.name}: ${n.name}`).toBeGreaterThan(0);
+    // Every nearby island of every list place can be cut away when it isn't ticked: it has an apart point (or an outline left out).
+    for (const place of ISLANDS) for (const n of place.only?.nearby ?? []) expect((n.apart?.length ?? 0) + (n.leaveOut?.length ?? 0), `${place.name}: ${n.name}`).toBeGreaterThan(0);
   });
   // A made-up Arran-like island: a big island, a small one 1 km off its east coast joined to it by low ground the data
   // reads just above the sea (a bay closed in between them), and a mainland running off the east edge joined to the small one.

@@ -11,8 +11,8 @@ import { keepLand, landByCoast, onlyCells, type Coast, type IslandLand, type Isl
 import { LEFT_OUT } from "./coastline";
 import { osmArea, type OsmData } from "./osm";
 
-/** The widest island area (m): all of Great Britain. */
-export const ISLAND_MOST = 1_300_000;
+/** The widest island area (m): all of Britain and Ireland. */
+export const ISLAND_MOST = 1_400_000;
 
 export interface IslandArea {
   sw: GridPoint;

@@ -62,9 +62,87 @@ const around = (id: string, name: string, lat: number, lon: number, kmWide: numb
   return place;
 };
 
+/** Kilometres on the OS grid → a grid point (m). */
+const km = (pts: [number, number][]) => pts.map(([e, n]) => ({ e: e * 1000, n: n * 1000 }));
+
+/**
+ * All of Britain and Ireland: from Tearaght (west of Kerry) to Lowestoft, from south of Jersey to Out Stack (Shetland's
+ * northern tip), on the OS grid (it's stretched a little in Ireland's far west, ~1%, as any one flat map is). A rectangle
+ * can't leave out France (Calais is north of Cornwall), so its coast is cut away by an outline drawn down the middle of
+ * the Channel and the Strait of Dover (`leaveOut` 0), whatever the Land choice. The Channel Islands lie on France's side
+ * of that line: an outline of their own (1), left out unless they're ticked. Ireland (2) is ticked at first; unticked,
+ * it's Great Britain alone. The Isle of Man is always in.
+ */
+export const BRITAIN_AND_IRELAND: IslandPlace = {
+  id: "great-britain",
+  name: "Britain and Ireland",
+  sw: { e: -205000, n: -92000 },
+  width: 875000,
+  height: 1322000,
+  only: {
+    keep: [],
+    leaveOut: [
+      // France (and Belgium past it): south and east of a line down the Channel's middle, between Alderney and Cap de la
+      // Hague, Jersey and the Cotentin, and through the Strait of Dover.
+      km([
+        [300, -300],
+        [300, -95],
+        [320, -80],
+        [375, -92],
+        [408, -92],
+        [411, -68],
+        [409, -55],
+        [396, -22],
+        [400, -8],
+        [450, 25],
+        [560, 30],
+        [625, 60],
+        [641, 128],
+        [655, 146],
+        [700, 162],
+        [1000, 162],
+        [1000, -300],
+      ]),
+      // The Channel Islands: west of that line, east of 320 km.
+      km([
+        [320, -80],
+        [330, -5],
+        [400, -8],
+        [396, -22],
+        [409, -55],
+        [411, -68],
+        [408, -92],
+        [375, -92],
+      ]),
+      // The island of Ireland (with Rathlin and Tory): west of the North Channel and the Irish Sea's middle.
+      km([
+        [-400, 120],
+        [-400, 760],
+        [60, 760],
+        [100, 640],
+        [140, 625],
+        [152, 596],
+        [185, 560],
+        [186, 530],
+        [190, 450],
+        [180, 380],
+        [150, 300],
+        [140, 262],
+        [110, 200],
+        [-400, 120],
+      ]),
+    ],
+    nearby: [
+      { id: "ireland", name: "Ireland", leaveOut: [2], ticked: true },
+      { id: "channel-islands", name: "The Channel Islands", leaveOut: [1] },
+    ],
+  },
+};
+
 export const ISLANDS: IslandPlace[] = [
-  // The whole grid's land: Ireland and France run off its edges, so they're left out.
-  { id: "great-britain", name: "Great Britain", sw: { e: 0, n: 0 }, width: 665000, height: 1230000 },
+  // Britain and Ireland (the owner's wish; it was Great Britain alone, on the grid's own square, with Ireland and France
+  // running off its edges): see BRITAIN_AND_IRELAND. The id stays, so presets saved with it still load.
+  BRITAIN_AND_IRELAND,
   // Arran without Holy Isle or Pladda, which the height data can join to it across the narrow sounds at Lamlash and
   // Kildonan (and Lamlash Bay, closed in between, would then be filled as land): points on Goatfell, Beinn Bharrain and
   // the southern moors; others on Holy Isle's top and on Pladda.
