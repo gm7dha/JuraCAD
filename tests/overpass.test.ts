@@ -189,4 +189,42 @@ describe("asking both servers at once (a race)", () => {
     const r = racing([[{ ms: 5, answer: { status: 400, text: "" } }], [{ ms: 300, answer: { status: 200, text: MAP } }]]);
     await expect(askOverpass("q", "coastline", r.ask)).rejects.toThrow(/couldn't make sense/);
   });
+
+  it("a broken server's error page (200, no map) never wins: the other server's real coastline does", async () => {
+    // What overpass.kumi.systems answered on 4 December 2026, at once, while overpass-api.de was still sending the Isle
+    // of Man's coastline: read as an empty map, it won, and "no coastline here" was kept for a month.
+    const r = racing([[{ ms: 300, answer: { status: 200, text: MAP } }], [{ ms: 5, answer: { status: 200, text: BROKEN_PAGE } }, { ms: 2000, answer: { status: 200, text: BROKEN_PAGE } }]]);
+    const d = await askOverpass("q", "coastline", r.ask);
+    expect(d.coastline?.length).toBe(1);
+  });
+
+  it("only error pages: an error saying a server is having trouble, never an empty map", async () => {
+    try {
+      overpassAnswer(200, BROKEN_PAGE, "coastline");
+      throw new Error("no error");
+    } catch (e) {
+      expect(e instanceof OverpassError).toBe(true);
+      expect((e as OverpassError).again).toBe(true);
+      expect((e as Error).message).toMatch(/error page instead of the coastline/);
+    }
+    const r = racing([[{ ms: 5, answer: { status: 200, text: BROKEN_PAGE } }], [{ ms: 5, answer: { status: 200, text: BROKEN_PAGE } }]], { attempts: 1 });
+    await expect(askOverpass("q", "coastline", r.ask)).rejects.toThrow(/error page/);
+  });
 });
+
+const BROKEN_PAGE = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"
+    "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+<head>
+  <meta http-equiv="content-type" content="text/html; charset=utf-8" lang="en"/>
+  <title>OSM3S Response</title>
+</head>
+<body>
+
+<p>The data included in this document is from www.openstreetmap.org. The data is made available under ODbL.</p>
+<p><strong style="color:#FF0000">Error</strong>: runtime error: open64: 2 No such file or directory /opt/osm/db//osm3s_osm_base </p>
+
+</body>
+</html>
+`;

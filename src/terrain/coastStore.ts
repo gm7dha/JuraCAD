@@ -26,7 +26,14 @@ export interface KeptCoast {
 /** The key a coastline is kept under: the box it was fetched for (coastBox). */
 export const coastKeepKey = (box: string) => `coast:${box}`;
 
-/** The lines (OS grid m) packed small; an empty list (no coast there) is kept too. */
+/**
+ * Whether a coastline is worth keeping (and a kept one worth using): only when it has lines. "No coastline here" is cheap
+ * to ask again, and was once a broken server's error page read as an empty map — kept, it hid the Isle of Man's real
+ * coastline for a month.
+ */
+export const worthKeeping = (lines: readonly unknown[] | null | undefined): boolean => !!lines?.length;
+
+/** The lines (OS grid m) packed small (an empty list packs too, though `worthKeeping` says not to keep one). */
 export function packCoast(lines: XY[][], at: number): KeptCoast {
   let n = 0;
   let ox = Infinity;

@@ -2306,9 +2306,15 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   ~8 bytes a point —, `keptStale`, key `coastKeepKey(coastBox(…))`; IndexedDB glue `src/app/coastKeep.ts`, every step in
   try/catch, stale entries dropped on write, never awaited; `keptCoast(box, signal)` gives up after `LOOK_MS` 2.5 s or on the
   signal, as some browsers' IndexedDB never answers). readOsm reads a 16 MB / 180k-point coast in
-  ~0.5 s (tests/coastBig). Failures are never cached and the note offers "Try again" (`coastTry`); the note says
+  ~0.5 s (tests/coastBig). A 200 answer with no `<osm` in it (overpass.kumi.systems' error page, "runtime error: open64…")
+  is an OverpassError (again), never an empty map: read as "no coastline" it won the race and was kept a month — the
+  owner's Isle of Man came out from the heights (Calf joined, Langness and Castletown Bay blobby). Empty coastlines are
+  never kept or used from the store (`worthKeeping`), so such an entry is fetched afresh. Failures are never cached and the note offers "Try again" (`coastTry`); the note says
   COAST_UNUSED when the puzzle didn't use it. Tests: tests/overpass. Lochs inland aren't coastline (land, at their heights). Tests: tests/coastline (pure + a Jura-like loch, a pool filled, a height gap), coastlineReal (wiggly coasts crossing
-  the box's sides/corners exactly, ways shuffled, doubled points, islands touching the edge, every cell vs the true land).
+  the box's sides/corners exactly, ways shuffled, doubled points, islands touching the edge, every cell vs the true land),
+  isleOfManReal (the REAL Isle of Man — tests/support/isleOfMan: the window's z11 tiles' land pixels and OSM's coastline,
+  ODbL, 170 KB — laid out and put together: coastline used, Calf its own island across Calf Sound or left out unticked,
+  < 3% of coastal / Langness cells at sea level).
   Border of sea (the owner's wish): `IslandSpec.seaMargin` (mm on the puzzle; missing/0 = byte for byte as before; the window's
   "A border of sea round the coast", on at `SEA_MARGIN` 10, ≤ `MOST_SEA_MARGIN` 30). Pure `src/terrain/islandSea.ts`: `seaBand` =
   non-land cells within margin + ½ cell of the kept land (distanceTransform), closed-in sea kept (`holes.keptCells`) and any sea
@@ -2318,7 +2324,9 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   The band goes to groundMarks as ONE water shape (`maskRings`: its cells' edges as even–odd rings, corners set `hair` = 1e-3 cell
   off the grid — the marks' grid points fall on them), so it's flat at the lowest shore − WATER_DROP on a print layer, then stepped
   down to ≤ base − one layer and on to ≤ base − `SEA_BELOW` 1 mm while it stays ≥ LEAST_BASE (2.0 at base 3; a 0.6 mm step made
-  low coasts hard to see — the owner's Isle of Man) (water isn't clamped to LEAST_BASE in `lowered`); a base
+  low coasts hard to see — the owner's Isle of Man) (water isn't clamped to LEAST_BASE in `lowered`; there the band is
+  exact by cell: a band cell is its level, a land cell never is — groundMarks' nearest-grid-point lookup put it half a cell
+  onto the land on the west/south sides, 24% of the Isle of Man's coastal cells and much of Langness at sea level); a base
   under `SEA_LEAST_BASE` 2 with a border is refused by islandChecks; no marks in it; marks' lines clipped to the land (`isLand`). `IslandPuzzle.sea` (rings, OS m) + `seaLevel`; the
   dialog adds the sea to the colour map (`withSea`) so bands' splitWater makes it the water filament and full colour paints it;
   `lochLayers(…, moreWater)`; plain 3D preview `seaPreview` (faces at seaLevel blue); the top view draws it as a water mark (not

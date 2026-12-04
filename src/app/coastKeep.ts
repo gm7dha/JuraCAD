@@ -3,7 +3,7 @@
  * here may fail (private windows, storage turned off or full): it then quietly keeps nothing. Packing is in
  * src/terrain/coastStore.ts.
  */
-import { coastKeepKey, keptStale, packCoast, unpackCoast } from "../terrain/coastStore";
+import { coastKeepKey, keptStale, packCoast, unpackCoast, worthKeeping } from "../terrain/coastStore";
 
 const DB = "juracad.coastlines";
 const STORE = "coasts";
@@ -61,7 +61,11 @@ async function lookUp(box: string): Promise<[number, number][][] | null> {
     return await new Promise((done) => {
       try {
         const req = db.transaction(STORE, "readonly").objectStore(STORE).get(coastKeepKey(box));
-        req.onsuccess = () => done(unpackCoast(req.result, Date.now()));
+        // An empty one (no coastline) is never used: it's asked for again (see worthKeeping).
+        req.onsuccess = () => {
+          const lines = unpackCoast(req.result, Date.now());
+          done(worthKeeping(lines) ? lines : null);
+        };
         req.onerror = () => done(null);
       } catch {
         done(null);
@@ -72,8 +76,9 @@ async function lookUp(box: string): Promise<[number, number][][] | null> {
   }
 }
 
-/** Keeps the coastline (OS grid m) for the box; old entries are cleared out at the same time. Never throws; callers don't wait for it. */
+/** Keeps the coastline (OS grid m) for the box (not an empty one); old entries are cleared out at the same time. Never throws; callers don't wait for it. */
 export async function keepCoast(box: string, lines: [number, number][][]): Promise<void> {
+  if (!worthKeeping(lines)) return;
   const db = await openDb();
   if (!db) return;
   try {
