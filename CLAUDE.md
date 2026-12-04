@@ -2360,8 +2360,9 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   Britain and Ireland), `tileQuery` = `out skel geom` (points inline, ~half the size), read by `readCoastWays` (askOverpass
   now takes a reader), raced on `TILE_SERVERS` (overpass-api.de + maps.mail.ru, which answered CORS and was usually quicker;
   not kumi), `TILES_AT_ONCE`, each ≤ `TILE_WAIT_MS`; every way simplified at once (`simplifyLine`, Douglas–Peucker in OS
-  metres, ends kept; `coastTolerance` = longer side / 10⁴ in steps, 100 m for Britain and Ireland — measured ~1.2 M points →
-  ~60k); tiles kept per tile in coastKeep under `tileKeepBox` (box + tolerance; empty ones not kept); failed tiles asked again
+  metres, ends kept; `coastTolerance` = longer side / 10⁴ in steps, 100 m for Britain and Ireland — measured on the real
+  servers: 103 tiles, 155 MB, 2.5 M points → 118k, ~15 min two at a time, ~1 ask in 7 turned away (504/429), half of those
+  through on the next round; `TILE_ATTEMPTS` 3 per server, `TILE_RETRY_MS`); tiles kept per tile in coastKeep under `tileKeepBox` (box + tolerance; empty ones not kept); failed tiles asked again
   in later rounds (`TILE_ROUNDS`), then a plain message (kept tiles make Try again carry on); `stitchTiles` drops copies of a
   way fetched with two tiles (same ends, length and middle), then coastRings as usual. The dialog shows "n of N pieces" and
   "Stop and use the heights". A synthetic Britain-and-Ireland build (663 × 1001 heights, 145k coast points, put together):

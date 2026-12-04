@@ -36,6 +36,9 @@ export const TILE_LANES = [
  */
 export const TILE_ROUNDS = 4;
 export const ROUND_PAUSE_MS = 15_000;
+/** Asks of each server per tile, and the wait (ms) between them (a busy server answers 504 within seconds). */
+export const TILE_ATTEMPTS = 3;
+export const TILE_RETRY_MS = 5000;
 /** How long (ms) one tile may take, every server together, before it's asked again later. */
 export const TILE_WAIT_MS = 150_000;
 /** Fetched this far (m) past the area's edges, as `coastBox`. */

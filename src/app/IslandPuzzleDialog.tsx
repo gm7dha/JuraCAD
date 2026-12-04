@@ -32,7 +32,7 @@ import { PickableView, type TopViewPick } from "./PathPicker";
 import { idsOf, isDropped, islandViewBox, landIdsAfter, NONE_DROPPED, pickableLines, withoutDropped } from "../terrain/pickMarks";
 import { openMountain } from "./mountainState";
 import { coastBox, coastOnGrid, coastQuery, coastWaitMs } from "../terrain/coastline";
-import { coastTiles, coastTolerance, fetchCoastTiles, needsTiles, readCoastWays, TILE_LANES, TILE_SERVERS, TILE_WAIT_MS, tileKeepBox, tileQuery } from "../terrain/coastTiles";
+import { coastTiles, coastTolerance, fetchCoastTiles, needsTiles, readCoastWays, TILE_ATTEMPTS, TILE_LANES, TILE_RETRY_MS, TILE_SERVERS, TILE_WAIT_MS, tileKeepBox, tileQuery } from "../terrain/coastTiles";
 import { keepCoast, keptCoast } from "./coastKeep";
 import { loadTerrainTile } from "./mountainTiles";
 import { amsSlotsOf, loadPrinter, printerBed, savePrinter } from "./printerSetting";
@@ -323,7 +323,7 @@ export function IslandPuzzleDialog() {
               const off = () => one.abort();
               stop.signal.addEventListener("abort", off);
               try {
-                return await askOverpass(tileQuery(t), "coastline", { ...browserAsk(undefined, one.signal), lanes: TILE_LANES, servers: TILE_SERVERS }, readCoastWays);
+                return await askOverpass(tileQuery(t), "coastline", { ...browserAsk(undefined, one.signal), lanes: TILE_LANES, servers: TILE_SERVERS, attempts: TILE_ATTEMPTS, retryWait: TILE_RETRY_MS }, readCoastWays);
               } finally {
                 clearTimeout(timer);
                 stop.signal.removeEventListener("abort", off);
