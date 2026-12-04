@@ -269,15 +269,18 @@ export async function fetchCoastTiles(sw: GridPoint, width: number, height: numb
   let done = 0;
   f.progress?.(0, tiles.length);
   const stopped = () => f.signal?.aborted;
-  // Kept ones first (quick).
+  // Kept ones first (quick), all looked up together: a browser whose storage never answers then costs one wait, not one
+  // per tile (keptCoast gives up after a couple of seconds each — a hundred tiles one by one would be minutes).
+  if (stopped()) throw new OverpassError("Stopped.", true);
+  const kept = await Promise.all(tiles.map((t) => f.kept(t).catch(() => null)));
   for (let q = 0; q < tiles.length; q++) {
-    if (stopped()) throw new OverpassError("Stopped.", true);
-    const k = await f.kept(tiles[q]).catch(() => null);
+    const k = kept[q];
     if (k) {
       got[q] = k;
       f.progress?.(++done, tiles.length);
     }
   }
+  if (stopped()) throw new OverpassError("Stopped.", true);
   const tries = Math.max(1, f.tries ?? TILE_ROUNDS);
   let last: unknown = null;
   for (let round = 0; round < tries; round++) {

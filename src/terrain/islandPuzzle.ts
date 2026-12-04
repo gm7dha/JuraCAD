@@ -443,7 +443,7 @@ export function leaveOutLand(isLand: Uint8Array, nx: number, ny: number, outline
           }
     }
   }
-  if (gone) warnings.push("Land that doesn't belong to this map (the coast of the continent) is left out.");
+  if (gone) warnings.push("Land this map leaves out (the coast of the continent, or islands left unticked) is printed as sea or left off.");
 }
 
 export interface Sides {
