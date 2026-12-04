@@ -8,6 +8,11 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.140 — A rectangle of sea, and all of Britain and Ireland
+- Island puzzle: a new Sea choice, "Fill the whole rectangle" — the whole area is printed with flat sea round every island, so even the smallest islands (Shetland's, Orkney's) are held in one rectangular puzzle.
+- "Great Britain" is now "Britain and Ireland": all of Ireland is in (untick it for Great Britain alone), France is always cut away, and the Channel Islands can be ticked in.
+- Very big areas get their coastline from OpenStreetMap in pieces, shown as "7 of 103 pieces…", each kept in your browser for next time; you can stop and use the heights instead.
+
 ## v0.139 — Isle of Man: the real coastline again, and no more flooded coast
 - The Island puzzle uses OpenStreetMap's coastline again: one of the two map servers is broken and answered with an error page, which was taken as "no coastline here" (and remembered for a month), so islands were shaped from the heights alone. On the Isle of Man that joined the Calf of Man on by land and made Langness a blob.
 - The Calf of Man is now its own island, with Calf Sound printed as sea (untick it to leave it out).
