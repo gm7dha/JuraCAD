@@ -81,9 +81,9 @@ export const ISLANDS: IslandPlace[] = [
   around("wight", "Isle of Wight", 50.67, -1.33, 46, 28, [[50.6873, -1.3143], [50.6035, -1.1987], [50.677, -1.4848], [50.6654, -1.5428]]),
   // The Isle of Man: points on Snaefell, South Barrule, the northern plain near Andreas and on Langness (so the low
   // peninsula south of Castletown is kept whatever its narrow neck at Derbyhaven) and on St Michael's Isle (joined on by
-  // its causeway; a point on sea takes the nearest land, so it's harmless where the data has no islet there). Another on
-  // the middle of the Calf of Man (well clear of Calf Sound, so it survives the parting), so it's cut away if the height
-  // data joins it across the Sound.
+  // its causeway; OpenStreetMap's coastline has it here; a point on sea takes the nearest land, so it's harmless where
+  // the data has no islet there). Another on the middle of the Calf of Man (well clear of Calf Sound, so it survives the
+  // parting), so it's cut away if the height data joins it across the Sound.
   // The Calf may be taken in, and is at first (it always was before the island had points): with Kitterland, the rock in
   // Calf Sound, where the data has it.
   around(
@@ -93,7 +93,7 @@ export const ISLANDS: IslandPlace[] = [
     -4.55,
     42,
     60,
-    [[54.2636, -4.4617], [54.15, -4.668], [54.36, -4.44], [54.058, -4.624], [54.0732, -4.5958]],
+    [[54.2636, -4.4617], [54.15, -4.668], [54.36, -4.44], [54.058, -4.624], [54.0746, -4.6044]],
     [[54.0528, -4.8203]],
     undefined,
     [{ id: "calf-of-man", name: "Calf of Man", apart: [0], keep: [[54.0623, -4.7967]], ticked: true }],

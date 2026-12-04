@@ -1261,8 +1261,21 @@ function buildIsland(
     }
     if (!m.empty) {
       const fade = neckFade(joined.tabs, nx, ny, cell);
+      // The border of sea follows the cells exactly: its water (looked up at the marks' nearest grid point) would reach
+      // half a cell onto the land on its west and south sides, flattening that strip of coast to the sea's level, and
+      // leave half a cell of sea at the coast's height on its north and east sides — a thin peninsula or islet lost most.
+      const bandLevel = band && m.water && bandWater >= 0 ? m.water.levels[bandWater] : undefined;
+      const bandCell = (x: number, y: number) => {
+        const [i, j] = [Math.floor(x / cell), Math.floor(y / cell)];
+        return i >= 0 && j >= 0 && i < nx && j < ny ? j * nx + i : -1;
+      };
       const lowered = (g: GroundMarks) => (x: number, y: number) => {
         const p = plainTop(x, y);
+        if (bandLevel !== undefined) {
+          const c = bandCell(x, y);
+          if (c >= 0 && band![c]) return bandLevel;
+          if (c >= 0 && isLand[c] && m.water!.at(x, y) === bandWater) return p;
+        }
         let z = g.apply(x, y, p);
         // Water stays flat (a dovetail's neck under it is still as thick as the water, at least the base less WATER_DROP).
         if (z < p) z = m.water && m.water.at(x, y) >= 0 ? z : Math.max(LEAST_BASE, p + fade(x, y) * (z - p));

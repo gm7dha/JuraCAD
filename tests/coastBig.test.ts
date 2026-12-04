@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { coastBox, coastOnGrid, coastQuery, coastWaitMs, COAST_SERVER_TIMEOUT } from "../src/terrain/coastline";
-import { coastKeepKey, KEEP_MS, keptStale, packCoast, unpackCoast } from "../src/terrain/coastStore";
+import { coastKeepKey, KEEP_MS, keptStale, packCoast, unpackCoast, worthKeeping } from "../src/terrain/coastStore";
 import { ISLANDS } from "../src/terrain/islands";
 import { readOsm } from "../src/terrain/osm";
 
@@ -50,8 +50,15 @@ describe("keeping a coastline in the browser", () => {
       expect(Math.abs(p[0] - lines[i][j][0])).toBeLessThan(0.02);
       expect(Math.abs(p[1] - lines[i][j][1])).toBeLessThan(0.02);
     }));
-    // No coast there is kept too (so it isn't asked for again).
+    // An empty one still packs and unpacks…
     expect(unpackCoast(packCoast([], now), now)).toEqual([]);
+  });
+
+  it("…but no coastline is never kept or used: it's asked for again (a broken server's error page once read as empty)", () => {
+    expect(worthKeeping([])).toBe(false);
+    expect(worthKeeping(null)).toBe(false);
+    expect(worthKeeping(unpackCoast(packCoast([], now), now))).toBe(false);
+    expect(worthKeeping(lines)).toBe(true);
   });
 
   it("older than a month, another version or damaged: not used", () => {
