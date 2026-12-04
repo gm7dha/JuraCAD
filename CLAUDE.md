@@ -2341,6 +2341,32 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   Inch Kenneth, Erraid, Iona, Calve; Lewis and Harris: its apart islands but North Uist and Vaccasay; Isle of Man: the Calf of
   Man (+ a keep point on Kitterland), `ticked` = on at first (`nearbyAtFirst`; the Calf was always in before Man had points;
   presets keep `nearbyOff`, an older preset takes it in). Tests: tests/islandSea, islandPlaces, puzzlePresets.
+  Rectangle of sea (the owner's wish: Shetland, Orkney, Britain): `IslandSpec.seaFill` (missing = byte for byte as before;
+  the window's Sea radio None / A border round the coast / Fill the whole rectangle; presets `seaFill`) — buildIsland's band =
+  every non-land cell (so `printed` = the whole (trimmed) area: Voronoi/boundaries cut across the sea; fillEnclosed as with a
+  border; the same sea level rules, `seaLevel`, `sea` rings, colour); islandChecks' SEA_LEAST_BASE applies; put together
+  the whole area fills the bed (no landBox crop, edges all real). Land choice unchanged (land left out = sea); a list island
+  with keep points gets `IslandOnly.keepOthers` (dialog `withRectangle`, also into trimmedIsland's rule): keepOnly parts as
+  usual, then drops only masses holding an apart point (unticked nearby) and masses on the area's real edges — every other
+  island stays. `IslandOnly.leaveOut` (OS grid outlines) = land never kept, applied first in keepLand (`leaveOutLand`, cell
+  middles, even–odd; via OnlyCells) whatever the Land choice; `NearbyIsland.leaveOut` (indexes) frees outlines when ticked
+  (withNearby). The window shows the Land choice whenever `only.keep` is empty, and nearby ticks for any list island.
+  Britain and Ireland (`BRITAIN_AND_IRELAND`, id still "great-britain" so presets load; was GB on (0,0) 665 × 1230 km): sw
+  (−205, −92) km, 875 × 1322 km (`ISLAND_MOST` 1,400 km; areaProblem now allows e ≥ −300 km, n ≥ −150 km); leaveOut 0 France
+  (a line down the Channel, between Alderney/Cap de la Hague and Jersey/Cotentin, through the Strait of Dover), 1 the Channel
+  Islands (nearby, unticked), 2 Ireland (nearby, ticked: unticked = Great Britain alone); keep empty. Ireland's far west is
+  ~1% stretched on the OS grid. Big coastlines in pieces: pure `src/terrain/coastTiles.ts` — areas over COAST_MOST
+  (`needsTiles`) are fetched as fixed 1° × 2° tiles (`coastTiles`, only those reaching the area: `tileTouches`; 103 for
+  Britain and Ireland), `tileQuery` = `out skel geom` (points inline, ~half the size), read by `readCoastWays` (askOverpass
+  now takes a reader), raced on `TILE_SERVERS` (overpass-api.de + maps.mail.ru, which answered CORS and was usually quicker;
+  not kumi), `TILES_AT_ONCE`, each ≤ `TILE_WAIT_MS`; every way simplified at once (`simplifyLine`, Douglas–Peucker in OS
+  metres, ends kept; `coastTolerance` = longer side / 10⁴ in steps, 100 m for Britain and Ireland — measured on the real
+  servers: 103 tiles, 155 MB, 2.5 M points → 118k, ~15 min two at a time, ~1 ask in 7 turned away (504/429), half of those
+  through on the next round; `TILE_ATTEMPTS` 3 per server, `TILE_RETRY_MS`); tiles kept per tile in coastKeep under `tileKeepBox` (box + tolerance; empty ones not kept); failed tiles asked again
+  in later rounds (`TILE_ROUNDS`), then a plain message (kept tiles make Try again carry on); `stitchTiles` drops copies of a
+  way fetched with two tiles (same ends, length and middle), then coastRings as usual. The dialog shows "n of N pieces" and
+  "Stop and use the heights". A synthetic Britain-and-Ireland build (663 × 1001 heights, 145k coast points, put together):
+  coastFits 0.3 s, border 6 s, rectangle 8 s, ~500 MB. Tests: tests/islandSeaRectangle, coastTiles.
   Plugs and pinholes (v0.75): a hole in a piece's outline is given to it whole — thin cells of others, a bit of another
   piece cut off from its body (`mainBody`), sea that isn't kept (`FilledHoles.keptCells`), a pinhole — unless it's kept
   sea, holds another piece's body (an islet piece) or a live tab's knob. A dovetail whose knob is no longer in its piece's

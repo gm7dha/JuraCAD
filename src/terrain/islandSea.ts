@@ -150,7 +150,9 @@ export function withNearby(only: IslandOnly | undefined, chosen: ReadonlySet<str
   const apart = (only.apart ?? []).filter((_, i) => !taken.has(i));
   const keep = [...only.keep, ...picked.flatMap((n) => [...(n.apart ?? []).map((i) => only.apart![i]).filter(Boolean), ...(n.keep ?? [])])];
   const sea = [...(only.sea ?? []), ...picked.flatMap((n) => n.sea ?? [])];
-  return { ...only, keep, apart, ...(sea.length ? { sea } : {}) };
+  const freed = new Set(picked.flatMap((n) => n.leaveOut ?? []));
+  const leaveOut = (only.leaveOut ?? []).filter((_, i) => !freed.has(i));
+  return { ...only, keep, apart, ...(sea.length ? { sea } : {}), ...(only.leaveOut ? { leaveOut } : {}) };
 }
 
 /** The nearby small islands ticked when a list island is first chosen (`NearbyIsland.ticked`). */

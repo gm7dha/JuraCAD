@@ -43,10 +43,10 @@ export const LIBRARY_TOOLS: readonly LibraryTool[] = [
   {
     id: "island",
     name: "Island puzzle",
-    description: "An island — or all of Great Britain — as a flat jigsaw: the coast is its edge, the hills stand up, and it can be cut along county or parish boundaries.",
+    description: "An island — or all of Britain and Ireland — as a flat jigsaw: the coast is its edge, the hills stand up, and it can be cut along county or parish boundaries.",
     section: "maps",
     group: "From maps",
-    words: "island country county counties map jigsaw coast great britain uk arran skye wight man orkney shetland boundaries parish relief",
+    words: "island country county counties map jigsaw coast great britain ireland uk arran skye wight man orkney shetland boundaries parish relief",
     icon: '<path d="M14 8c6-3 13 1 15 6 3-1 7 1 8 5 3 3 1 8-2 9 2 5-2 10-8 10-3 4-10 3-12-1-6 0-9-6-6-10-4-4-1-11 5-12z"/><path d="M24 12c-2 6 4 8 0 14s3 8 0 12M12 22c6 1 8-3 12 0s9 0 12 2" opacity=".55"/>',
   },
 ];

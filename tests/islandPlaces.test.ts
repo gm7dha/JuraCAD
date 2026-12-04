@@ -270,7 +270,8 @@ describe("the list of islands", () => {
 
   it("leaves the other islands exactly as they were", () => {
     const before: [string, number, number, number, number][] = [
-      ["great-britain", 0, 0, 665000, 1230000],
+      // Great Britain became Britain and Ireland (its own test: islandSeaRectangle).
+      ["great-britain", -205000, -92000, 875000, 1322000],
       ["arran", 181134, 616524, 32000, 40000],
       ["wight", 424444, 71807, 46000, 28000],
       ["man", 212882, 454590, 42000, 60000],
@@ -285,7 +286,7 @@ describe("the list of islands", () => {
     for (const [id, e, n, width, height] of before) {
       const i = ISLANDS.find((x) => x.id === id)!;
       expect({ e: i.sw.e, n: i.sw.n, width: i.width, height: i.height }, id).toEqual({ e, n, width, height });
-      if (!["islay", "skye", "arran", "wight", "man", "anglesey", "mull", "lewis-harris"].includes(id)) expect(i.only, id).toBeUndefined();
+      if (!["islay", "skye", "arran", "wight", "man", "anglesey", "mull", "lewis-harris", "great-britain"].includes(id)) expect(i.only, id).toBeUndefined();
     }
   });
 
@@ -489,8 +490,8 @@ describe("the Isle of Man", () => {
     for (const k of only.keep) expect(near(only.apart![0], k)).toBeGreaterThan(5000);
     expect(only.nearby!.map((n) => n.id)).toEqual(["calf-of-man"]);
     expect([...nearbyAtFirst(only)]).toEqual(["calf-of-man"]);
-    // No other list island has one ticked at first.
-    for (const i of ISLANDS) if (i.id !== "man") expect(nearbyAtFirst(i.only).size, i.id).toBe(0);
+    // No other list island has one ticked at first (but Britain and Ireland: Ireland, see islandSeaRectangle).
+    for (const i of ISLANDS) if (i.id !== "man" && i.id !== "great-britain") expect(nearbyAtFirst(i.only).size, i.id).toBe(0);
     const ticked = withNearby(only, nearbyAtFirst(only))!;
     expect(ticked.apart).toEqual([]);
     expect(ticked.keep.length).toBe(only.keep.length + 2);

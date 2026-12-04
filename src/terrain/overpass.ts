@@ -84,7 +84,11 @@ export interface OverpassAsk {
 }
 
 /** The map from the query, asked of every server at once (see OVERPASS_LANES): the first good answer. The last error when every ask failed. */
-export async function askOverpass(query: string, what: string, ask: OverpassAsk): Promise<OsmData> {
+export async function askOverpass(query: string, what: string, ask: OverpassAsk): Promise<OsmData>;
+/** The same, with the answer read by `read` (status, text, what) instead of as a map. */
+export async function askOverpass<T>(query: string, what: string, ask: OverpassAsk, read: (status: number, text: string, what: string) => T): Promise<T>;
+export async function askOverpass<T>(query: string, what: string, ask: OverpassAsk, read?: (status: number, text: string, what: string) => T): Promise<T | OsmData> {
+  const answer = read ?? overpassAnswer;
   const lanes = ask.lanes ?? OVERPASS_LANES;
   const servers = ask.servers ?? OVERPASS_SERVERS;
   const attempts = Math.max(1, ask.attempts ?? OVERPASS_ATTEMPTS);
@@ -98,7 +102,7 @@ export async function askOverpass(query: string, what: string, ask: OverpassAsk)
   let asks = 0;
 
   /** One ask of one server; `limited`: cut off after tryLimit. */
-  const once = async (url: string, limited: boolean): Promise<OsmData> => {
+  const once = async (url: string, limited: boolean): Promise<T | OsmData> => {
     const one = new AbortController();
     const stopOne = () => one.abort();
     all.signal.addEventListener("abort", stopOne);
@@ -124,7 +128,7 @@ export async function askOverpass(query: string, what: string, ask: OverpassAsk)
         throw slow || ask.signal?.aborted ? tooLong() : new OverpassError(`OpenStreetMap's map service stopped part-way through sending the ${what}.`, true);
       }
       if (all.signal.aborted) throw tooLong();
-      return overpassAnswer(res.status, text, what);
+      return answer(res.status, text, what);
     } finally {
       if (timer !== null) clearTimeout(timer);
       all.signal.removeEventListener("abort", stopOne);
@@ -132,7 +136,7 @@ export async function askOverpass(query: string, what: string, ask: OverpassAsk)
   };
 
   /** One server: asked, and asked again while it's busy, unreachable or out of time. */
-  const lane = async (l: { server: number; start: number }): Promise<OsmData> => {
+  const lane = async (l: { server: number; start: number }): Promise<T | OsmData> => {
     const url = servers[l.server % servers.length];
     if (l.start > 0) await ask.sleep(l.start);
     let last: OverpassError = new OverpassError(`Couldn't reach OpenStreetMap's map service for the ${what}.`, true);
@@ -156,7 +160,7 @@ export async function askOverpass(query: string, what: string, ask: OverpassAsk)
   };
 
   try {
-    return await new Promise<OsmData>((win, lose) => {
+    return await new Promise<T | OsmData>((win, lose) => {
       let left = lanes.length;
       let last: unknown = new OverpassError(`Couldn't reach OpenStreetMap's map service for the ${what}.`, true);
       if (!left) lose(last);

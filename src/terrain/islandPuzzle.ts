@@ -69,6 +69,12 @@ export interface IslandSpec {
    * isn't land within this of the kept land is printed as flat sea a little below the base, cut into pieces with the land.
    */
   seaMargin?: number;
+  /**
+   * A rectangle of sea (missing: as before): the whole area is printed — the land kept as usual, everything else flat sea
+   * at the border's level — so every island in it is held in one rectangular puzzle. `seaMargin` is then not used, and
+   * printed put together the whole area (not just the land) fills the bed.
+   */
+  seaFill?: boolean;
 }
 
 /**
@@ -90,6 +96,17 @@ export interface IslandOnly {
    * (indexes) and/or keep points of its own, and sea points of its own (a bay between it and the island). See `withNearby`.
    */
   nearby?: NearbyIsland[];
+  /**
+   * Land never kept, whatever the Land choice: outlines (OS grid points, metres) round land that can't be left out by the
+   * area's edge alone (France, which a rectangle round Britain and Ireland can't help taking in). Land with its middle
+   * inside one is left out (printed as sea in a rectangle of sea).
+   */
+  leaveOut?: { e: number; n: number }[][];
+  /**
+   * Keep every island, not just this one (a rectangle of sea): only land holding an `apart` point — parted from the
+   * island first where it's joined to it — and land running off the area's own edges are left out.
+   */
+  keepOthers?: true;
 }
 
 export interface NearbyIsland {
@@ -98,6 +115,8 @@ export interface NearbyIsland {
   apart?: number[];
   keep?: { e: number; n: number }[];
   sea?: { e: number; n: number }[];
+  /** Outlines of `leaveOut` (indexes) it lies in: taken in, they're no longer left out. */
+  leaveOut?: number[];
   /** Ticked at first in the window (`nearbyAtFirst`). */
   ticked?: true;
 }
@@ -229,7 +248,7 @@ export function islandChecks(spec: IslandSpec): string[] {
   if (!(spec.relief >= 0 && spec.relief <= 150)) out.push("The highest ground should be between 0 and 150 mm above the base.");
   if (!spec.onePiece && !(spec.fit >= 0 && spec.fit <= 0.5)) out.push("The fit gap should be between 0 and 0.5 mm.");
   if (spec.seaMargin !== undefined && !(spec.seaMargin >= 0 && spec.seaMargin <= MOST_SEA_MARGIN)) out.push(`The border of sea should be between 0 and ${MOST_SEA_MARGIN} mm.`);
-  if (spec.seaMargin && spec.base < SEA_LEAST_BASE) out.push(`With a border of sea, the base should be at least ${SEA_LEAST_BASE} mm thick, so the sea can sit a layer below the coast.`);
+  if ((spec.seaMargin || spec.seaFill) && spec.base < SEA_LEAST_BASE) out.push(`With a border of sea, the base should be at least ${SEA_LEAST_BASE} mm thick, so the sea can sit a layer below the coast.`);
   if (spec.inPlace && !(spec.scale <= 1 + 1e-9)) out.push("Printed put together, the whole island has to fit on the bed — the scale can be at most 100%.");
   return out;
 }
@@ -347,6 +366,8 @@ function spreadOwners(owner: Int32Array, nx: number, ny: number, land: (c: numbe
 export function keepLand(isLand: Uint8Array, nx: number, ny: number, land: IslandLand, warnings: string[], only?: OnlyCells, heightOf?: (c: number) => number) {
   const N = nx * ny;
   const spec = { land };
+  // Land that's never kept (France beside Britain): gone before anything else is decided.
+  if (only?.leaveOut?.length) leaveOutLand(isLand, nx, ny, only.leaveOut, warnings);
   const masses = stretches(nx, ny, (c) => isLand[c] === 1);
   if (!masses.count) throw new Error("There's no land in this area — it's all sea.");
   if (only && only.keep.length && keepOnly(isLand, nx, ny, only, warnings, heightOf)) return;
@@ -390,6 +411,39 @@ export interface OnlyCells {
    * area (the area cut down to the island, put together) isn't: land there is the island's, or what was cut off it.
    */
   edges?: Sides;
+  /** Outlines (cells) whose land is never kept (`IslandOnly.leaveOut`). */
+  leaveOut?: XY[][];
+  /** Every island kept, not just the keep points' (`IslandOnly.keepOthers`). */
+  keepOthers?: boolean;
+}
+
+/** Land with its middle inside any outline (cells) left out (`isLand` changed in place); said when there was any. */
+export function leaveOutLand(isLand: Uint8Array, nx: number, ny: number, outlines: XY[][], warnings: string[]) {
+  let gone = 0;
+  for (const r of outlines) {
+    if (r.length < 3) continue;
+    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [x, y] of r) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+    const [i0, i1] = [Math.max(0, Math.floor(x0)), Math.min(nx - 1, Math.ceil(x1))];
+    const [j0, j1] = [Math.max(0, Math.floor(y0)), Math.min(ny - 1, Math.ceil(y1))];
+    for (let j = j0; j <= j1; j++) {
+      // Where the outline crosses this row's middle (even–odd).
+      const y = j + 0.5;
+      const xs: number[] = [];
+      for (let a = 0, b = r.length - 1; a < r.length; b = a++) {
+        const [p, q] = [r[a], r[b]];
+        if (p[1] > y !== q[1] > y) xs.push(p[0] + ((y - p[1]) * (q[0] - p[0])) / (q[1] - p[1]));
+      }
+      xs.sort((u, v) => u - v);
+      for (let k = 0; k + 1 < xs.length; k += 2)
+        for (let i = Math.max(i0, Math.ceil(xs[k] - 0.5)); i <= Math.min(i1, Math.floor(xs[k + 1] - 0.5)); i++)
+          if (isLand[j * nx + i]) {
+            isLand[j * nx + i] = 0;
+            gone++;
+          }
+    }
+  }
+  if (gone) warnings.push("Land this map leaves out (the coast of the continent, or islands left unticked) is printed as sea or left off.");
 }
 
 export interface Sides {
@@ -410,6 +464,8 @@ export function onlyCells(only: IslandOnly, sw: { e: number; n: number }, cellM:
     widest: WIDEST_NECK / cellM,
     cellArea: cellM * cellM,
     ...(edges ? { edges } : {}),
+    ...(only.leaveOut?.length ? { leaveOut: only.leaveOut.map((r) => r.map(at)) } : {}),
+    ...(only.keepOthers ? { keepOthers: true } : {}),
   };
 }
 
@@ -560,6 +616,21 @@ export function keepOnly(
   if (joined) warnings.push("The island is joined to other land too broadly to cut it free, so that land is kept too.");
   if (parted) masses = stretches(nx, ny, (c) => isLand[c] === 1);
   const kept = new Set(keep.map((c) => masses.id[c]));
+  if (only.keepOthers) {
+    // Every island kept (a rectangle of sea): only land holding an apart point, and land on the area's own edges, goes.
+    const gone = new Set<number>();
+    for (const c of points) if (isLand[c] && !kept.has(masses.id[c])) gone.add(masses.id[c]);
+    const ed = only.edges;
+    const onEdge = (i: number, j: number) =>
+      (j === 0 && (!ed || ed.s)) || (j === ny - 1 && (!ed || ed.n)) || (i === 0 && (!ed || ed.w)) || (i === nx - 1 && (!ed || ed.e));
+    for (let c = 0; c < N; c++) {
+      const m = masses.id[c];
+      if (m >= 0 && !kept.has(m) && onEdge(c % nx, Math.floor(c / nx))) gone.add(m);
+    }
+    for (let c = 0; c < N; c++) if (isLand[c] && gone.has(masses.id[c])) isLand[c] = 0;
+    if (gone.size) warnings.push("Land running off the edge of the area, and land the island's list leaves out, is printed as sea.");
+    return true;
+  }
   let dropped = false;
   for (let c = 0; c < N; c++)
     if (isLand[c] && !kept.has(masses.id[c])) {
@@ -839,8 +910,11 @@ export function makeIslandPuzzle(
   // Put together: the area is cut down to the land kept (plus a little sea where the land doesn't reach the area's edge,
   // so "every island" still sees which land ran off it — never past the area, which has no heights there), and that —
   // not the whole area — is what fills the bed (or the best free part of it) at 100%.
-  const box = landBox(grid, sw, areaWidth, areaHeight, spec.sea, spec.land, spec.only, fits ? coast : undefined, true);
+  // A rectangle of sea: the whole area is the puzzle, so the whole area fills the bed (nothing is cut down to the land).
+  const fill = !!spec.seaFill;
+  const box = fill ? { x0: 0, y0: 0, w: areaWidth, h: areaHeight, cell: 0 } : landBox(grid, sw, areaWidth, areaHeight, spec.sea, spec.land, spec.only, fits ? coast : undefined, true);
   const bounds = (extra: number) => {
+    if (fill) return { x0: 0, y0: 0, x1: areaWidth, y1: areaHeight };
     const pad = Math.max(box.w, box.h) * 0.01 + box.cell + extra;
     const x0 = box.x0 > 0 ? Math.max(0, box.x0 - pad) : 0;
     const y0 = box.y0 > 0 ? Math.max(0, box.y0 - pad) : 0;
@@ -848,7 +922,7 @@ export function makeIslandPuzzle(
     const y1 = box.y0 + box.h < areaHeight ? Math.min(areaHeight, box.y0 + box.h + pad) : areaHeight;
     return { x0, y0, x1, y1 };
   };
-  const margin = spec.seaMargin ?? 0;
+  const margin = fill ? 0 : spec.seaMargin ?? 0;
   // Sized for the biggest rectangle centred on the bed (Bambu Studio centres it) clear of what must be kept free.
   const keepOut = spec.keepOut ?? [];
   const build = (clear: BedRect[]) => {
@@ -995,7 +1069,8 @@ function buildIsland(
     const c = landNear(isLand, nx, ny, [((p.e - sw.e) * k) / cell, ((p.n - sw.n) * k) / cell], (SEA_REACH * k) / cell, 0);
     if (c >= 0) seaCells.add(c);
   }
-  const margin = spec.seaMargin ?? 0;
+  const fill = !!spec.seaFill;
+  const margin = fill ? 0 : spec.seaMargin ?? 0;
   const holes = fillEnclosed(isLand, nx, ny, cellHeight, (cells, lowest) => {
     if (seaCells.size && cells.some((c) => seaCells.has(c))) return false;
     // By the coastline, what's left closed in is sea (a loch mouth too narrow for the grid) or land left out: kept, but
@@ -1003,7 +1078,7 @@ function buildIsland(
     if (byCoast) return cells.length * cell * cell <= COAST_SPECK;
     // With a border of sea, sea closed in by the land (the tiles code the sea at 0 m or below) prints as sea, so it's never
     // filled as land; only ground above the sea (low land, a gap in the data), a pinhole or a loch on the map is.
-    if (margin > 0) {
+    if (margin > 0 || fill) {
       if (lowest > 0 || cells.length * cell * cell <= COAST_SPECK) return true;
       const step = Math.max(1, Math.floor(cells.length / 40));
       for (let q = 0; q < cells.length; q += step) if (onMapWater(cells[q])) return true;
@@ -1027,7 +1102,8 @@ function buildIsland(
   let high = 0;
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (isLand[j * nx + i]) high = Math.max(high, ground((i + 0.5) * cell, (j + 0.5) * cell));
   // A border of sea round the coast: printed too, cut into pieces with the land (the land itself stays as it is).
-  const band = margin > 0 ? seaBand(isLand, nx, ny, cell, margin, holes.keptCells) : null;
+  // A rectangle of sea: everything that isn't land is sea.
+  const band = fill ? isLand.map((v) => (v ? 0 : 1)) : margin > 0 ? seaBand(isLand, nx, ny, cell, margin, holes.keptCells) : null;
   const printed = band ? isLand.map((v, c) => (v || band[c] ? 1 : 0)) : isLand;
   const label = new Int32Array(N).fill(-1);
   for (let c = 0; c < N; c++) if (printed[c]) label[c] = 0;
