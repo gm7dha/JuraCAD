@@ -4,7 +4,7 @@
  * JuraCUT, which puts them on its bed.
  */
 import { useStore } from "../model/store";
-import { APP_LABEL, LINK_CHANNEL, LinkEnd, siblingUrl, type ChannelLike, type Parcel, type Received } from "../link/juraLink";
+import { APP_LABEL, LINK_CHANNEL, LinkEnd, puzzleBaseText, siblingUrl, type ChannelLike, type Parcel, type PuzzleBaseInfo, type Received } from "../link/juraLink";
 
 let link: LinkEnd | null = null;
 let opened: string | null | undefined;
@@ -81,5 +81,16 @@ export async function sendToJuraCUT(name: string, svg: string): Promise<void> {
     return;
   }
   const r = await link.send("juracut", name, "svg", svg);
+  useStore.getState().showToast(r.ok ? `Sent to JuraCUT. ${r.message}` : r.message, r.ok ? "success" : "error");
+}
+
+/** Ask JuraCUT for a base board for a printed puzzle (its "Base for a printed puzzle", filled in). Call straight from the click. */
+export async function sendPuzzleBase(b: PuzzleBaseInfo): Promise<void> {
+  const s = useStore.getState();
+  if (!link) {
+    s.showToast(`This browser can't pass designs between JuraCAD and JuraCUT. In JuraCUT, open the Library's "Base for a printed puzzle" and type ${Math.round(b.width * 10) / 10} × ${Math.round(b.height * 10) / 10} mm.`, "error");
+    return;
+  }
+  const r = await link.send("juracut", b.name || "Puzzle base", "puzzle-base", puzzleBaseText(b));
   useStore.getState().showToast(r.ok ? `Sent to JuraCUT. ${r.message}` : r.message, r.ok ? "success" : "error");
 }

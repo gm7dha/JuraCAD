@@ -9,10 +9,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CUSTOM_PRINTER, printerOf, PRINTERS } from "../model/printBed";
 import { areaProblem, readHeights, zoomFor, type HeightGrid } from "../terrain/elevation";
-import { coastFits, COAST_UNUSED, featuresForIsland, IN_PLACE_FIT, ISLAND_DEFAULTS, islandChecks, type Coast, type IslandBuilt, type IslandCuts, type IslandLand, type IslandOnly, type IslandSpec } from "../terrain/islandPuzzle";
+import { baseForSeaTop, coastFits, COAST_UNUSED, featuresForIsland, seaTopOn, IN_PLACE_FIT, ISLAND_DEFAULTS, islandChecks, type Coast, type IslandBuilt, type IslandCuts, type IslandLand, type IslandOnly, type IslandSpec } from "../terrain/islandPuzzle";
 import { BOUNDARY_LEVELS, boundaryQuery, fetchCovers, ISLANDS, MARKS_MOST, marksQuery, type MarksFetched } from "../terrain/islands";
 import { askOverpass, type OverpassAsk } from "../terrain/overpass";
-import { TIDY_MARKS, type MarkChoice } from "../terrain/mapMarks";
+import { TIDY_MARKS, WATER_ONLY, type MarkChoice } from "../terrain/mapMarks";
 import { formatGridRef, parseGridRef, type GridPoint } from "../terrain/osGrid";
 import { boundariesOnGrid, boundaryLevels, featuresOnGrid, featureSummary, levelName, MAX_OSM_BYTES, NO_FEATURES, OsmError, readOsm, type MapFeatures, type OsmData, type OsmDetail } from "../terrain/osm";
 import { allPlatesZip, IN_PLACE_SETTINGS, plate3mf, platesByLevel, platesFor, platesInPlace, TOWER_ROOM, towerWhere, type BedRect } from "../terrain/puzzle3mf";
@@ -34,6 +34,11 @@ import { openMountain } from "./mountainState";
 import { coastBox, coastOnGrid, coastQuery, coastWaitMs } from "../terrain/coastline";
 import { coastTiles, coastTolerance, fetchCoastTiles, needsTiles, readCoastWays, TILE_ATTEMPTS, TILE_LANES, TILE_RETRY_MS, TILE_SERVERS, TILE_WAIT_MS, tileKeepBox, tileQuery } from "../terrain/coastTiles";
 import { keepCoast, keptCoast } from "./coastKeep";
+import { fetchTilesOf } from "../terrain/coastTiles";
+import { lochFeatures, lochKeepBox, lochLeastArea, lochPerimeter, lochTileQuery, lochTolerance, readLochTile, stitchLochs, LEAST_BIG_LOCH } from "../terrain/lochTiles";
+import { sendPuzzleBase } from "./juraLinkApp";
+import { gridToLatLon } from "../terrain/osGrid";
+import { baseDetails } from "../terrain/baseDetails";
 import { loadTerrainTile } from "./mountainTiles";
 import { amsSlotsOf, loadPrinter, printerBed, savePrinter } from "./printerSetting";
 import { ISLAND_COARSE, ISLAND_FLOOR, ISLAND_START, ISLAND_STEP, beatsKept, islandPrintsWell, mostPiecesSize, type CountedVerdict, type SearchResult, type SearchStep } from "../terrain/mostPieces";
@@ -140,6 +145,8 @@ function coastFetchingNote(state: CoastState | null, now: number): string {
 }
 
 const NO_NEARBY: ReadonlySet<string> = new Set<string>();
+/** The sea's height to sit flush in a base board when that's first ticked (mm): the 3 mm frame JuraCUT's base starts with. */
+const FLUSH_USUAL = 3;
 const areaKey = (a: Area) => `${a.sw.e},${a.sw.n},${a.width},${a.height}`;
 
 const sameArea = (a: Area | null, b: Area | null) => !!a && !!b && a.sw.e === b.sw.e && a.sw.n === b.sw.n && a.width === b.width && a.height === b.height;
@@ -152,7 +159,7 @@ export function IslandPuzzleDialog() {
   const [osmError, setOsmError] = useState<string | null>(null);
   // How much of the area is trimmed off each side before the island is made (as the Mountain puzzle's).
   const [trim, setTrim] = useState<Trim>(NO_TRIM);
-  const [islandId, setIslandId] = useState(ISLANDS[1].id);
+  const [islandId, setIslandId] = useState("arran");
   const [ref, setRef] = useState("NR 95 36");
   const [km, setKm] = useState<[number, number]>([30, 40]);
 
@@ -173,6 +180,19 @@ export function IslandPuzzleDialog() {
     return at.size ? at : NO_NEARBY;
   };
   const [nearby, setNearby] = useState<ReadonlySet<string>>(() => firstNearby(islandId));
+  // Chosen from the list by hand: a list entry may start the window its own way (Scotland: a rectangle of sea, lochs in).
+  const chooseIsland = (id: string) => {
+    setIslandId(id);
+    const start = ISLANDS.find((i) => i.id === id)?.start;
+    if (start?.seaFill) setSeaFill(true);
+    if (start?.lochs) {
+      setDetail("water");
+      setMarks(WATER_ONLY);
+    }
+  };
+  // The sea's top at a set height, so the puzzle sits flush in a base board that thick (JuraCUT's base): off, or the height (mm).
+  const [flush, setFlush] = useState(false);
+  const [seaTop, setSeaTop] = useState(FLUSH_USUAL);
   useEffect(() => setNearby(firstNearby(islandId)), [islandId]);
   // How the island is cut: into pieces, along boundaries, or not at all — one solid model ("one").
   const [cutBy, setCutBy] = useState<"pieces" | "boundaries" | "one">("pieces");
@@ -187,6 +207,10 @@ export function IslandPuzzleDialog() {
   const [marksMap, setMarksMap] = useState<{ name: string; data: OsmData; fetched: MarksFetched | null; covers?: IslandArea } | null>(null);
   const [marksBusy, setMarksBusy] = useState(false);
   const [marksError, setMarksError] = useState<string | null>(null);
+  // A very big area's lochs (lochTiles.ts), fetched in pieces for the area loaded: progress, then the lochs.
+  const [bigLochs, setBigLochs] = useState<{ key: string; lochs: [number, number][][][] } | null>(null);
+  const [lochPieces, setLochPieces] = useState<[number, number] | null>(null);
+  const lochStops = useRef<AbortController | null>(null);
 
   const [loaded, setLoaded] = useState<{ area: Area; grid: HeightGrid } | null>(null);
   // OpenStreetMap's coastline round the area loaded: it, not the heights, says where the sea is (the heights read narrow
@@ -267,6 +291,8 @@ export function IslandPuzzleDialog() {
   const area = areaFrom(source, islandId, ref, km, osmFile);
   const areaReady = typeof area !== "string";
   const fresh = areaReady && sameArea(loaded?.area ?? null, area);
+  // Too big for one request for its marks: only the big lochs, fetched in pieces (getBigLochs).
+  const bigArea = !!used && Math.max(used.width, used.height) > MARKS_MOST;
 
   const getHeights = async () => {
     if (typeof area === "string") return;
@@ -414,6 +440,7 @@ export function IslandPuzzleDialog() {
   /** One request to OpenStreetMap's query service for the island's paths, rivers and lochs (and roads), on a click. */
   const getMarks = async () => {
     if (!loaded || detail === "area") return;
+    if (bigArea) return getBigLochs();
     const covers = used ?? loaded.area;
     const { sw, width, height } = covers;
     const query = marksQuery(sw, width, height, detail, marks);
@@ -430,6 +457,57 @@ export function IslandPuzzleDialog() {
       setMarksError(e instanceof OsmError ? e.message : e instanceof Error ? e.message : String(e));
     } finally {
       setMarksBusy(false);
+    }
+  };
+
+  /** A very big area's lochs, lakes and reservoirs (only the big ones), in pieces as its coastline is (lochTiles.ts). */
+  const getBigLochs = async () => {
+    if (!loaded) return;
+    const { sw, width, height } = loaded.area;
+    const key = areaKey(loaded.area);
+    const tol = lochTolerance(width, height);
+    const least = lochLeastArea(width, height);
+    const perimeter = lochPerimeter(least);
+    const tiles = coastTiles(sw, width, height);
+    const stop = new AbortController();
+    lochStops.current?.abort();
+    lochStops.current = stop;
+    setMarksBusy(true);
+    setMarksError(null);
+    setLochPieces([0, tiles.length]);
+    try {
+      const got = await fetchTilesOf(
+        tiles,
+        {
+          kept: (t) => keptCoast(lochKeepBox(t, perimeter, tol), stop.signal),
+          keep: (t, l) => void keepCoast(lochKeepBox(t, perimeter, tol), l),
+          fetch: async (t) => {
+            const one = new AbortController();
+            const timer = setTimeout(() => one.abort(), TILE_WAIT_MS);
+            const off = () => one.abort();
+            stop.signal.addEventListener("abort", off);
+            try {
+              return await askOverpass(lochTileQuery(t, perimeter), "lochs", { ...browserAsk(undefined, one.signal), lanes: TILE_LANES, servers: TILE_SERVERS, attempts: TILE_ATTEMPTS, retryWait: TILE_RETRY_MS }, (status, text) => readLochTile(status, text, tol, least));
+            } finally {
+              clearTimeout(timer);
+              stop.signal.removeEventListener("abort", off);
+            }
+          },
+          progress: (done, all) => !stop.signal.aborted && setLochPieces([done, all]),
+          signal: stop.signal,
+          sleep: browserAsk(undefined, stop.signal).sleep,
+        },
+        "the lochs",
+      );
+      if (loadedKey.current !== key) return;
+      setBigLochs({ key, lochs: stitchLochs(got) });
+    } catch (e) {
+      if (!stop.signal.aborted || loadedKey.current === key) setMarksError(stop.signal.aborted ? "Stopped: the lochs weren't fetched. (The pieces already fetched are kept, so getting them again carries on from there.)" : e instanceof Error ? e.message : String(e));
+    } finally {
+      if (lochStops.current === stop) {
+        setMarksBusy(false);
+        setLochPieces(null);
+      }
     }
   };
 
@@ -491,9 +569,11 @@ export function IslandPuzzleDialog() {
   // The heights' own map file, else what was fetched or read for the marks.
   const marksSource = fileMap ?? marksMap;
   // What the usual rules keep from the map, then less the paths and roads clicked off on the top view.
+  // A very big area (all of Scotland) takes only its big lochs, fetched in pieces (getBigLochs), unless it's from a map file.
+  const bigLochsHere = !fileMap && detail !== "area" && bigLochs && loaded && bigLochs.key === areaKey(loaded.area) ? bigLochs.lochs : null;
   const mapFeatures: MapFeatures = useMemo(
-    () => (detail !== "area" && marksSource ? featuresOnGrid(marksSource.data, detail, marks, loaded?.grid) : NO_FEATURES),
-    [detail, marksSource, marks, loaded],
+    () => (bigLochsHere ? lochFeatures(bigLochsHere) : detail !== "area" && marksSource ? featuresOnGrid(marksSource.data, detail, marks, loaded?.grid) : NO_FEATURES),
+    [detail, marksSource, marks, loaded, bigLochsHere],
   );
   const [dropped, setDropped] = useState<ReadonlySet<string>>(NONE_DROPPED);
   // A new area starts with everything kept (kept by the map's own way ids, so fetching the same area again keeps the choice).
@@ -560,6 +640,7 @@ export function IslandPuzzleDialog() {
     seaOn,
     seaMm,
     ...(seaFill ? { seaFill: true } : {}),
+    ...(flush ? { seaTop } : {}),
     nearby: [...nearby],
     nearbyOff: [...nearbyAtFirst(ISLANDS.find((i) => i.id === islandId)?.only)].filter((id) => !nearby.has(id)),
     detail,
@@ -581,6 +662,8 @@ export function IslandPuzzleDialog() {
     setSeaOn(v.seaOn);
     setSeaMm(v.seaMm);
     setSeaFill(!!v.seaFill);
+    setFlush(v.seaTop !== undefined);
+    if (v.seaTop !== undefined) setSeaTop(v.seaTop);
     setDetail(v.detail);
     setMarks(v.marks);
     setTowerOff(v.towerOff);
@@ -596,7 +679,7 @@ export function IslandPuzzleDialog() {
   };
   // Fetched for less than is asked for now ("Everything" needs the roads, rivers and every path need fetching too).
   const fetchedTooLittle = !fileMap && detail !== "area" && !!marksMap?.fetched && (!fetchCovers(marksMap.fetched, detail, marks) || shortOf(marksMap));
-  const needsFetch = detail !== "area" && (!marksMap || fetchedTooLittle);
+  const needsFetch = detail !== "area" && (bigArea ? !bigLochsHere : !marksMap || fetchedTooLittle);
   const canFetch = !!used && fresh && Math.max(used.width, used.height) <= MARKS_MOST;
 
   // Put together, the island is sized on Bambu Studio's own bed (it centres the file there) and keeps out of the printer's
@@ -608,6 +691,10 @@ export function IslandPuzzleDialog() {
   const placeBed: [number, number, number] = putTogether ? (printerInfo?.slicerBed ?? bed) : bed;
   const keepOut: BedRect[] = [...(printerInfo?.bedExclude ?? []), ...(printerInfo?.oneNozzleOnly ?? [])];
   const only = withRectangle(withNearby(loaded?.area.only, nearby));
+  const hasSea = seaFill || (seaOn && seaMm > 0);
+  const layersNow = lochLayers(colourOn, colour, features, hasSea);
+  // Flush in a base board: the sea's top on the print layer nearest the board's thickness, the base raised to stand above it.
+  const flushTop = flush && hasSea ? seaTopOn(seaTop, layersNow.printLayer) : null;
   const fullSpec: IslandSpec = {
     ...(putTogether ? { ...spec, inPlace: true, bed: placeBed, keepOut, tower: colourOn && !towerOff } : { ...spec, bed }),
     ...(onePiece ? { onePiece: true, scale: Math.min(spec.scale, 1) } : {}),
@@ -615,8 +702,9 @@ export function IslandPuzzleDialog() {
     // (Its sea lochs still stay sea: `only` with no keep points.)
     ...(used?.decided ? { land: "all" as const, ...(only?.sea ? { only: { keep: [], sea: only.sea } } : {}) } : only ? { only } : {}),
     // Lochs' flat tops on the colour panel's layers (only with water, so other layer changes don't rebuild).
-    ...lochLayers(colourOn, colour, features, seaFill || (seaOn && seaMm > 0)),
+    ...layersNow,
     ...(seaFill ? { seaFill: true } : seaOn && seaMm > 0 ? { seaMargin: seaMm } : {}),
+    ...(flushTop !== null ? { seaTop, base: Math.max(spec.base, baseForSeaTop(seaTop, layersNow.printLayer)) } : {}),
   };
   const problems = islandChecks(fullSpec);
   const specKey = JSON.stringify(fullSpec);
@@ -742,6 +830,21 @@ export function IslandPuzzleDialog() {
   const byLevel = colourOn && colour.mode === "bands";
   const inPlace = putTogether;
   // Put together: one plate, every piece where it sits in the finished puzzle (it must fit the bed less its margins).
+  // The finished puzzle's outside size, as it's put together (mm): what a base board's window is cut to.
+  const finished: [number, number] = puzzle ? [puzzle.width, puzzle.height] : [0, 0];
+  const makeBase = () => {
+    if (!puzzle) return;
+    const o = puzzle.origin ?? used?.sw ?? loaded?.area.sw ?? { e: 0, n: 0 };
+    const mid = gridToLatLon({ e: o.e + puzzle.width / 2 / puzzle.k, n: o.n + puzzle.height / 2 / puzzle.k });
+    void sendPuzzleBase({
+      width: Math.round(finished[0] * 100) / 100,
+      height: Math.round(finished[1] * 100) / 100,
+      ...(fullSpec.seaTop !== undefined && flushTop !== null ? { seaTop: flushTop } : {}),
+      name: (source === "island" ? ISLANDS.find((i) => i.id === islandId)?.title : undefined) ?? loaded?.area.name ?? "Island",
+      details: baseDetails(mid.lat, mid.lon, puzzle.high, puzzle.k),
+      ...(source === "island" ? { islandId } : {}),
+    });
+  };
   const placed = useMemo(() => (puzzle && inPlace ? platesInPlace(puzzle.pieces, placeBed, puzzle.room) : null), [puzzle, placeBed[0], placeBed[1], placeBed[2], inPlace]);
   const plates = useMemo(
     () => (!puzzle ? [] : placed ? (placed.fits ? placed.plates : []) : (byLevel ? platesByLevel : platesFor)(puzzle.pieces, bed)),
@@ -823,7 +926,7 @@ export function IslandPuzzleDialog() {
           ) : source === "island" ? (
             <label className="mountain-row">
               <span>Island</span>
-              <select value={islandId} onChange={(e) => setIslandId(e.target.value)}>
+              <select value={islandId} onChange={(e) => chooseIsland(e.target.value)}>
                 {ISLANDS.map((i) => (
                   <option key={i.id} value={i.id}>
                     {i.name}
@@ -1014,7 +1117,23 @@ export function IslandPuzzleDialog() {
           {detail !== "area" && !fileMap && (
             <>
               <MarkChoices choice={marks} onChange={setMarks} roads={detail === "all"} />
-              {canFetch || !loaded ? (
+              {bigArea && fresh ? (
+                <>
+                  <button className="text-button mountain-fetch" onClick={getMarks} disabled={marksBusy}>
+                    {marksBusy ? (lochPieces ? `Getting the lochs: ${lochPieces[0]} of ${lochPieces[1]} pieces…` : "Getting the lochs…") : needsFetch ? "Get the lochs from OpenStreetMap" : "Get the lochs again"}
+                  </button>
+                  {marksBusy && (
+                    <button className="text-button" onClick={() => lochStops.current?.abort()}>
+                      Stop
+                    </button>
+                  )}
+                  <p className="muted small">
+                    An area this big gets only its lochs, lakes and reservoirs from OpenStreetMap — the big ones, at least {LEAST_BIG_LOCH} mm² on the puzzle
+                    {puzzle ? ` (${formatArea(LEAST_BIG_LOCH / (puzzle.k * puzzle.k))} on the ground)` : ""} — fetched in pieces, each kept in this browser for next time; paths and roads would be far too many.
+                    Sea lochs come with the coastline.{bigLochsHere ? ` ${bigLochsHere.length} lochs fetched.` : ""}
+                  </p>
+                </>
+              ) : canFetch || !loaded ? (
                 <button className="text-button mountain-fetch" onClick={getMarks} disabled={!loaded || !fresh || marksBusy}>
                   {marksBusy ? "Getting the map…" : needsFetch ? "Get them from OpenStreetMap" : "Get them again from OpenStreetMap"}
                 </button>
@@ -1117,6 +1236,25 @@ export function IslandPuzzleDialog() {
               The sea follows the coast's shape, flat and a little below the land, and is cut into pieces with it (so narrow bits of land get more to hold on to). Where two coasts are close, the sea between them is printed too; sea lochs and inlets come out as sea. In colour it prints in the water's colour.
             </p>
           )}
+          {hasSea && (
+            <div className="mountain-row">
+              <span>Sit in a base</span>
+              <span>
+                <label className="mountain-check">
+                  <input type="checkbox" checked={flush} onChange={(e) => setFlush(e.target.checked)} /> The sea's top
+                </label>{" "}
+                {numberBox(seaTop, (v) => setSeaTop(v), 0.5, 1.5, 25, "mm", !flush)}
+                <span className="muted small"> above the bed, so it sits flush in a base board that thick</span>
+              </span>
+            </div>
+          )}
+          {hasSea && flush && flushTop !== null && (
+            <p className="muted small">
+              The sea's flat top comes out {fmt2(flushTop)} mm above the bed{Math.abs(flushTop - seaTop) > 1e-6 ? ` — the print layer nearest ${fmt2(seaTop)} mm` : ", on a print layer"}
+              {fullSpec.base > spec.base + 1e-6 ? `, so the base is ${fmt2(fullSpec.base)} mm at the coast (the land stands ${fmt2(fullSpec.base - flushTop)} mm above the sea)` : ""}. Drop the
+              puzzle into a frame board {fmt2(flushTop)} mm thick (JuraCUT's “Base for a printed puzzle”, below) and the sea is level with the frame.
+            </p>
+          )}
           <div className="mountain-row">
             <span>Hills</span>
             <span>
@@ -1195,6 +1333,22 @@ export function IslandPuzzleDialog() {
               ))}
               {buildError && <p className="error-text small">{buildError}</p>}
               {working && <p className="muted small">Working…</p>}
+              {puzzle && (
+                <div className="island-finished">
+                  <p>
+                    <strong>
+                      The finished puzzle: {fmt1(finished[0])} × {fmt1(finished[1])} mm
+                    </strong>{" "}
+                    <span className="muted small">
+                      — its outside edge put together{fullSpec.seaTop !== undefined && flushTop !== null ? `, the sea's top ${fmt2(flushTop)} mm above the bed` : ""}.
+                    </span>
+                  </p>
+                  <button className="text-button" onClick={makeBase} title="Opens JuraCUT's “Base for a printed puzzle” with this size filled in">
+                    Make a base in JuraCUT
+                  </button>
+                  <span className="muted small"> A laser-cut board with a window this size (and a backing under it), engraved round the edge.</span>
+                </div>
+              )}
               {puzzle && (
                 <div className="mountain-summary small">
                   <p>
@@ -1334,6 +1488,9 @@ class IslandBuilder {
 }
 
 /** "120 m", "2.5 km". */
+const fmt1 = (v: number) => String(Math.round(v * 10) / 10);
+const fmt2 = (v: number) => String(Math.round(v * 100) / 100);
+const formatArea = (m2: number) => (m2 < 1e6 ? `${Math.round(m2 / 1e4)} hectares` : `${(m2 / 1e6).toFixed(m2 < 1e7 ? 1 : 0)} km²`);
 const formatDistance = (m: number) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`);
 
 /**

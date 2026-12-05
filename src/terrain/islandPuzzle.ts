@@ -75,6 +75,12 @@ export interface IslandSpec {
    * printed put together the whole area (not just the land) fills the bed.
    */
   seaFill?: boolean;
+  /**
+   * The sea's top this high above the bed (mm; with a border or a rectangle of sea), so the puzzle sits flush in a base
+   * board of that thickness (JuraCUT's "Base for a printed puzzle"): the sea goes on the print layer boundary nearest it
+   * (`seaTopOn`) whatever the base, which must stand at least a layer above it. Missing: as before.
+   */
+  seaTop?: number;
 }
 
 /**
@@ -249,8 +255,28 @@ export function islandChecks(spec: IslandSpec): string[] {
   if (!spec.onePiece && !(spec.fit >= 0 && spec.fit <= 0.5)) out.push("The fit gap should be between 0 and 0.5 mm.");
   if (spec.seaMargin !== undefined && !(spec.seaMargin >= 0 && spec.seaMargin <= MOST_SEA_MARGIN)) out.push(`The border of sea should be between 0 and ${MOST_SEA_MARGIN} mm.`);
   if ((spec.seaMargin || spec.seaFill) && spec.base < SEA_LEAST_BASE) out.push(`With a border of sea, the base should be at least ${SEA_LEAST_BASE} mm thick, so the sea can sit a layer below the coast.`);
+  if (spec.seaTop !== undefined) {
+    if (!spec.seaMargin && !spec.seaFill) out.push("The sea's height is for a puzzle with sea round it: choose a border of sea or fill the whole rectangle.");
+    else if (!(spec.seaTop >= LEAST_BASE && spec.seaTop <= 25)) out.push(`The sea's height should be between ${LEAST_BASE} and 25 mm.`);
+    else {
+      const top = seaTopOn(spec.seaTop, spec.printLayer);
+      if (spec.base < top + (spec.printLayer?.layer ?? PRINT_LAYER) - 1e-9) out.push(`With the sea ${round2(top)} mm high, the base should be at least ${round2(top + (spec.printLayer?.layer ?? PRINT_LAYER))} mm thick, so the coast stands above the sea.`);
+    }
+  }
   if (spec.inPlace && !(spec.scale <= 1 + 1e-9)) out.push("Printed put together, the whole island has to fit on the bed — the scale can be at most 100%.");
   return out;
+}
+
+const round2 = (v: number) => Math.round(v * 100) / 100;
+
+/** Where the sea's top goes for `seaTop` (mm): the print layer boundary nearest it (the colour panel's layers, else 0.2 mm). */
+export function seaTopOn(seaTop: number, layers?: PrintLayers): number {
+  return Math.round(onPrintLayer(seaTop, 0, layers?.layer, layers?.first ?? layers?.layer) * 1e6) / 1e6;
+}
+
+/** The base that puts the sea `seaTop` high with the coast `SEA_BELOW` above it, as a border of sea usually has it (mm). */
+export function baseForSeaTop(seaTop: number, layers?: PrintLayers): number {
+  return Math.round((seaTopOn(seaTop, layers) + SEA_BELOW) * 1e6) / 1e6;
 }
 
 /** A small seeded random number maker (mulberry32). */
@@ -443,7 +469,7 @@ export function leaveOutLand(isLand: Uint8Array, nx: number, ny: number, outline
           }
     }
   }
-  if (gone) warnings.push("Land this map leaves out (the coast of the continent, or islands left unticked) is printed as sea or left off.");
+  if (gone) warnings.push("Land this map leaves out (a neighbouring country's coast, or islands left unticked) is printed as sea or left off.");
 }
 
 export interface Sides {
@@ -1322,6 +1348,8 @@ function buildIsland(
       const [i, j] = [Math.floor(x / cell), Math.floor(y / cell)];
       const isBand = w++ === bandWater || (!!band && i >= 0 && j >= 0 && i < nx && j < ny && band[j * nx + i] === 1);
       if (!isBand) return up;
+      // A sea height asked for: exactly there (the base was checked to stand above it).
+      if (spec.seaTop !== undefined) return seaTopOn(spec.seaTop, pl);
       const step = pl?.layer ?? PRINT_LAYER;
       let sea = up;
       // At least `SEA_BELOW` under it, so the coast stands clear of the sea as a real step in one colour too.
@@ -1439,7 +1467,7 @@ function buildIsland(
  * The map's features worth pressing into an island at `k` mm per metre: lines at least `LEAST_MARK_LINE` long, lochs
  * at least `LEAST_MARK_WATER` mm², buildings at least half `BUILDING_LEAST` across (groundMarks draws those a little
  * bigger so they print; smaller ones at an island's scale would be specks) — or bigger, a feature's own `least` (hill
- * routes, lochs and reservoirs when only those are kept).
+ * routes, lochs and reservoirs when only those are kept; smaller for a very big area's lochs, `LEAST_BIG_LOCH`).
  */
 export function featuresForIsland(raw: MapFeatures, k: number): { features: MapFeatures; tooSmall: number } {
   // Paths, tracks and roads smoothed to what prints at this scale (smoothLines.ts).
@@ -1461,7 +1489,8 @@ export function featuresForIsland(raw: MapFeatures, k: number): { features: MapF
         const [p, q] = [ring[i], ring[(i + 1) % ring.length]];
         a += p[0] * q[1] - q[0] * p[1];
       }
-      ok = (Math.abs(a) / 2) * k * k >= Math.max(LEAST_MARK_WATER, s.least ?? 0);
+      // A loch's own `least` when it has one (bigger for tidy marks; smaller for the lochs of a very big area, lochTiles.ts).
+      ok = (Math.abs(a) / 2) * k * k >= (s.least ?? LEAST_MARK_WATER);
     } else {
       const xs = ring.map((p) => p[0]);
       const ys = ring.map((p) => p[1]);

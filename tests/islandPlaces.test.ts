@@ -254,7 +254,7 @@ describe("an island with an islet joined across a bay (Arran and Holy Isle)", ()
 
 describe("the list of islands", () => {
   it("has the new islands in their places", () => {
-    expect(ISLANDS.map((i) => i.id)).toEqual(["great-britain", "arran", "ailsa-craig", "wight", "man", "anglesey", "mull", "islay", "jura", "skye", "lewis-harris", "orkney", "shetland"]);
+    expect(ISLANDS.map((i) => i.id)).toEqual(["great-britain", "scotland", "arran", "ailsa-craig", "wight", "man", "anglesey", "mull", "islay", "jura", "skye", "lewis-harris", "orkney", "shetland"]);
     for (const id of ["arran", "ailsa-craig", "wight", "anglesey", "mull", "islay", "jura", "skye", "lewis-harris"]) expect(ISLANDS.find((i) => i.id === id)?.only, id).toBeDefined();
   });
 
@@ -490,8 +490,8 @@ describe("the Isle of Man", () => {
     for (const k of only.keep) expect(near(only.apart![0], k)).toBeGreaterThan(5000);
     expect(only.nearby!.map((n) => n.id)).toEqual(["calf-of-man"]);
     expect([...nearbyAtFirst(only)]).toEqual(["calf-of-man"]);
-    // No other list island has one ticked at first (but Britain and Ireland: Ireland, see islandSeaRectangle).
-    for (const i of ISLANDS) if (i.id !== "man" && i.id !== "great-britain") expect(nearbyAtFirst(i.only).size, i.id).toBe(0);
+    // No other list island has one ticked at first (but Britain and Ireland: Ireland, see islandSeaRectangle; Scotland: St Kilda, see islandScotland).
+    for (const i of ISLANDS) if (i.id !== "man" && i.id !== "great-britain" && i.id !== "scotland") expect(nearbyAtFirst(i.only).size, i.id).toBe(0);
     const ticked = withNearby(only, nearbyAtFirst(only))!;
     expect(ticked.apart).toEqual([]);
     expect(ticked.keep.length).toBe(only.keep.length + 2);

@@ -165,7 +165,7 @@ describe("Tidy marks", () => {
 });
 
 describe("Fetching tidy marks", () => {
-  const arran = ISLANDS[1];
+  const arran = ISLANDS.find((i) => i.id === "arran")!;
   it("asks for no rivers or minor roads unless they're wanted, with walking routes and towns", () => {
     const q = marksQuery(arran.sw, arran.width, arran.height, "all")!;
     expect(q).not.toContain('"waterway"');
@@ -197,7 +197,7 @@ describe("Fetching tidy marks", () => {
 });
 
 describe("Lochs, lakes and reservoirs only", () => {
-  const arran = ISLANDS[1];
+  const arran = ISLANDS.find((i) => i.id === "arran")!;
   it("puts on the lochs and reservoirs and nothing else: no paths, tracks, roads, rivers or buildings", () => {
     expect(waterOnly(WATER_ONLY)).toBe(true);
     expect(waterOnly(TIDY_MARKS)).toBe(false);

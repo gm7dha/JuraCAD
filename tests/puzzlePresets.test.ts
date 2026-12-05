@@ -93,7 +93,7 @@ describe("preset values", () => {
     if (!withNearby) return;
     const id = withNearby.only!.nearby![0].id;
     expect(readIslandValues({ islandId: withNearby.id, nearby: [id, "nowhere"] }).nearby).toEqual([id]);
-    const other = ISLANDS.find((i) => i.id !== withNearby.id && !i.only?.nearby?.some((n) => n.id === id))!;
+    const other = ISLANDS.find((i) => i.id !== withNearby.id && !i.only?.nearby?.some((n) => n.id === id || n.ticked))!;
     expect(readIslandValues({ islandId: other.id, nearby: [id] }).nearby).toEqual([]);
   });
 

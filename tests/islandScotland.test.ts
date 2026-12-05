@@ -1,0 +1,247 @@
+/**
+ * Scotland and its isles (the owner's wish): the list entry's rectangle and the outlines that cut England and Ireland away;
+ * a very big area's lochs fetched in pieces (lochTiles.ts); the sea's top at a set height so the puzzle sits flush in a
+ * base board; what goes to JuraCUT to make that base (juraLink.ts's puzzle-base parcel).
+ */
+import { describe, expect, it } from "vitest";
+import { gridFrom, zoomFor, areaProblem, tilesFor, MAX_TILES } from "../src/terrain/elevation";
+import { baseForSeaTop, featuresForIsland, ISLAND_DEFAULTS, islandChecks, makeIslandPuzzle, seaTopOn, type IslandSpec } from "../src/terrain/islandPuzzle";
+import { nearbyAtFirst, SEA_BELOW, withNearby } from "../src/terrain/islandSea";
+import { ISLANDS, MARKS_MOST, SCOTLAND } from "../src/terrain/islands";
+import { latLonToGrid } from "../src/terrain/osGrid";
+import { coastTiles, coastTolerance, needsTiles } from "../src/terrain/coastTiles";
+import { LEAST_BIG_LOCH, lochFeatures, lochLeastArea, lochPerimeter, lochsFrom, lochTileQuery, readLochTile, stitchLochs } from "../src/terrain/lochTiles";
+import { OverpassError } from "../src/terrain/overpass";
+import { ISLAND_MOST } from "../src/terrain/islandArea";
+import { MOST_OUTLINE_POINTS, puzzleBaseText, readMessage, readPuzzleBase } from "../src/link/juraLink";
+import { baseDetails } from "../src/terrain/baseDetails";
+import { ISLAND_PRESET_USUAL, readIslandValues } from "../src/terrain/puzzlePresets";
+
+const inside = (r: { e: number; n: number }[], p: { e: number; n: number }) => {
+  let a = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++)
+    if (r[i].n > p.n !== r[j].n > p.n && p.e < r[i].e + ((p.n - r[i].n) * (r[j].e - r[i].e)) / (r[j].n - r[i].n)) a = !a;
+  return a;
+};
+const S = SCOTLAND;
+
+describe("Scotland and its isles", () => {
+  const where = (lat: number, lon: number) => S.only!.leaveOut!.map((r) => inside(r, latLonToGrid({ lat, lon })));
+  const inBox = (lat: number, lon: number) => {
+    const g = latLonToGrid({ lat, lon });
+    return g.e > S.sw.e && g.n > S.sw.n && g.e < S.sw.e + S.width && g.n < S.sw.n + S.height;
+  };
+
+  it("is in the list, after Britain and Ireland, and its area can be fetched", () => {
+    expect(ISLANDS[1]).toBe(S);
+    expect(S.start).toEqual({ seaFill: true, lochs: true });
+    const z = zoomFor(S.sw, S.width, S.height);
+    expect(areaProblem(S.sw, S.width, S.height, ISLAND_MOST, z)).toBeNull();
+    expect(tilesFor(S.sw, S.width, S.height, z).length).toBeLessThanOrEqual(MAX_TILES);
+    expect(needsTiles(S.width, S.height)).toBe(true);
+    expect(Math.max(S.width, S.height)).toBeGreaterThan(MARKS_MOST);
+    // Its coastline is kept to within 50 m (a fifth of a millimetre's worth on the puzzle is ~14 times that).
+    expect(coastTolerance(S.width, S.height)).toBe(50);
+    expect(coastTiles(S.sw, S.width, S.height).length).toBeLessThan(60);
+  });
+
+  it("reaches every corner of Scotland's isles, and not Rockall or the Isle of Man", () => {
+    for (const [name, lat, lon] of [
+      ["Mull of Galloway", 54.6346, -4.857],
+      ["Out Stack", 60.8596, -0.8746],
+      ["Bound Skerry", 60.4239, -0.7194],
+      ["Soay, St Kilda", 57.818, -8.633],
+      ["North Rona", 59.12, -5.82],
+      ["Sula Sgeir", 59.097, -6.16],
+      ["Fair Isle", 59.53, -1.63],
+      ["Foula", 60.13, -2.07],
+      ["Barra Head", 56.78, -7.65],
+      ["Buchan Ness", 57.47, -1.77],
+    ] as const)
+      expect(inBox(lat, lon), name).toBe(true);
+    expect(inBox(57.596, -13.687)).toBe(false); // Rockall
+    expect(inBox(54.416, -4.368)).toBe(false); // Point of Ayre, Isle of Man
+  });
+
+  it("cuts England away along the Border, Ireland across the North Channel, St Kilda only when unticked", () => {
+    // [England, Ireland, St Kilda]
+    expect(where(54.89, -2.93)).toEqual([true, false, false]); // Carlisle
+    expect(where(55.77, -2.0)).toEqual([true, false, false]); // Berwick-upon-Tweed
+    expect(where(55.67, -1.8)).toEqual([true, false, false]); // Lindisfarne
+    expect(where(54.71, -3.5)).toEqual([true, false, false]); // Maryport
+    expect(where(55.3, -2.1)).toEqual([true, false, false]); // Otterburn (Northumberland)
+    expect(where(54.9937, -3.0656)).toEqual([false, false, false]); // Gretna
+    expect(where(55.0016, -3.0614)).toEqual([false, false, false]); // Gretna Green
+    expect(where(54.99, -2.98)).toEqual([true, false, false]); // Longtown side of the Esk
+    expect(where(55.86, -2.08)).toEqual([false, false, false]); // Eyemouth
+    expect(where(55.6, -2.43)).toEqual([false, false, false]); // Kelso
+    expect(where(55.33, -2.6)).toEqual([false, false, false]); // Hawick moors, north of the Cheviots
+    expect(where(54.97, -3.26)).toEqual([false, false, false]); // Annan
+    expect(where(54.9, -3.6)).toEqual([false, false, false]); // Southerness
+    expect(where(54.65, -4.86)).toEqual([false, false, false]); // Mull of Galloway
+    expect(where(55.2, -6.2)).toEqual([false, true, false]); // Ballycastle (Antrim)
+    expect(where(55.38, -7.37)).toEqual([false, true, false]); // Malin Head (Donegal)
+    expect(where(54.6, -5.93)).toEqual([false, true, false]); // Belfast
+    expect(where(55.31, -5.8)).toEqual([false, false, false]); // Mull of Kintyre
+    expect(where(55.25, -5.11)).toEqual([false, false, false]); // Ailsa Craig
+    expect(where(56.5, -6.88)).toEqual([false, false, false]); // Tiree
+    expect(where(57.81, -8.58)).toEqual([false, false, true]); // Hirta
+    // St Kilda is in at first; unticked it goes too. England and Ireland always go.
+    expect([...nearbyAtFirst(S.only)]).toEqual(["st-kilda"]);
+    expect(withNearby(S.only, nearbyAtFirst(S.only))!.leaveOut!.length).toBe(2);
+    expect(withNearby(S.only, new Set())!.leaveOut!.length).toBe(3);
+  });
+});
+
+describe("a very big area's lochs, in pieces", () => {
+  it("fetches only lochs big enough to show, by their outline's length", () => {
+    const least = lochLeastArea(S.width, S.height);
+    // A quarter of LEAST_BIG_LOCH mm² on a 250 mm print of Scotland: about a square kilometre.
+    expect(least).toBeGreaterThan(0.8e6);
+    expect(least).toBeLessThan(1.2e6);
+    const p = lochPerimeter(least);
+    expect(p).toBeLessThanOrEqual(2 * Math.sqrt(Math.PI * least));
+    expect(p % 500).toBe(0);
+    const q = lochTileQuery({ i: -3, j: 56, box: "56,-6,57,-4" }, p);
+    expect(q).toContain(`(if:length()>${p})`);
+    expect(q).toContain('way["natural"="water"](56,-6,57,-4)');
+    expect(q).toContain('relation["type"="multipolygon"]["landuse"="reservoir"]');
+    expect(q).toContain("(._;>;);out qt;");
+  });
+
+  // A pretend tile: a big loch (with an island), a small one, a river's water, all in the Great Glen.
+  const box = (lat: number, lon: number, dLat: number, dLon: number) => [
+    [lat, lon],
+    [lat, lon + dLon],
+    [lat + dLat, lon + dLon],
+    [lat + dLat, lon],
+  ];
+  const osm = (shapes: { id: number; tags: string; pts: number[][]; holes?: number[][][] }[]) => {
+    let nid = 1;
+    const nodes: string[] = [];
+    const way = (wid: number, pts: number[][], tags: string) => {
+      const ids = pts.map(([la, lo]) => {
+        nodes.push(`<node id="${nid}" lat="${la}" lon="${lo}"/>`);
+        return nid++;
+      });
+      return `<way id="${wid}">${[...ids, ids[0]].map((r) => `<nd ref="${r}"/>`).join("")}${tags}</way>`;
+    };
+    const ways: string[] = [];
+    const rels: string[] = [];
+    for (const s of shapes) {
+      if (!s.holes) ways.push(way(s.id, s.pts, s.tags));
+      else {
+        ways.push(way(s.id * 10, s.pts, ""));
+        s.holes.forEach((h, k) => ways.push(way(s.id * 10 + k + 1, h, "")));
+        rels.push(`<relation id="${s.id}"><member type="way" ref="${s.id * 10}" role="outer"/>${s.holes.map((_, k) => `<member type="way" ref="${s.id * 10 + k + 1}" role="inner"/>`).join("")}<tag k="type" v="multipolygon"/>${s.tags}</relation>`);
+      }
+    }
+    return `<?xml version="1.0"?><osm version="0.6">${nodes.join("")}${ways.join("")}${rels.join("")}</osm>`;
+  };
+  const water = '<tag k="natural" v="water"/>';
+  const text = osm([
+    { id: 1, tags: water, pts: box(57.2, -4.6, 0.04, 0.1), holes: [box(57.215, -4.56, 0.01, 0.02)] },
+    { id: 2, tags: water, pts: box(57.3, -4.5, 0.002, 0.003) },
+    { id: 3, tags: water + '<tag k="water" v="river"/>', pts: box(57.1, -4.4, 0.03, 0.08) },
+  ]);
+
+  it("reads a tile's lochs onto the grid, the small ones and rivers left out, islands kept", () => {
+    const lines = readLochTile(200, text, 50, 1e6);
+    const lochs = lochsFrom(lines);
+    expect(lochs.length).toBe(1);
+    expect(lochs[0].length).toBe(2);
+    // The second time through (two tiles both holding it) it's kept once.
+    expect(stitchLochs([lines, lines]).length).toBe(1);
+    expect(readLochTile(200, '<?xml version="1.0"?><osm version="0.6"></osm>', 50, 1e6)).toEqual([]);
+    expect(() => readLochTile(504, "", 50, 1e6)).toThrow(/busy/);
+    // A server that can't read the query ends only its own lane of the race.
+    let err: unknown = null;
+    try {
+      readLochTile(400, "", 50, 1e6);
+    } catch (e) {
+      err = e;
+    }
+    expect(err instanceof OverpassError).toBe(true);
+    expect((err as OverpassError).everyServer).toBe(false);
+  });
+
+  it("presses lochs of half a square millimetre in, smaller than other maps' lochs", () => {
+    const lochs = stitchLochs([readLochTile(200, text, 50, 1e4)]);
+    expect(lochs.length).toBe(2);
+    const f = lochFeatures(lochs);
+    expect(f.shapes.every((s) => s.kind === "water" && s.least === LEAST_BIG_LOCH)).toBe(true);
+    // The big loch: ~4.4 × 6 km ≈ 26 km²; the small one ~0.04 km². At Scotland's scale (1 mm ≈ 2.8 km) the big one shows.
+    const k = 1 / 2800;
+    expect(featuresForIsland(f, k).features.shapes.length).toBe(1);
+    // A loch of 2 mm² is kept here (the usual floor would drop it).
+    const k2 = Math.sqrt(2 / 26e6);
+    expect(featuresForIsland(f, k2).features.shapes.length).toBe(1);
+  });
+});
+
+describe("a sea that sits flush in a base board", () => {
+  const sw = { e: 300000, n: 700000 };
+  const [W, H] = [6000, 4000];
+  const SPEC: IslandSpec = { ...ISLAND_DEFAULTS, bed: [200, 200, 200] };
+  const bump = (x: number, y: number, cx: number, cy: number, r: number, h = 200) => Math.max(0, h * (1 - Math.hypot(x - cx, y - cy) / r));
+  const grid = gridFrom(sw, W, H, 25, (e, n) => {
+    const [x, y] = [(e - sw.e) / W - 0.5, (n - sw.n) / H - 0.5];
+    return Math.max(bump(x, y, -0.15, 0, 0.2), bump(x, y, 0.3, 0.25, 0.06, 80));
+  });
+
+  it("puts the sea's top on the print layer nearest the height asked, the base a millimetre above it", () => {
+    expect(seaTopOn(3)).toBeCloseTo(3, 9);
+    expect(seaTopOn(3.05)).toBeCloseTo(3, 9);
+    expect(seaTopOn(3.13)).toBeCloseTo(3.2, 9);
+    expect(seaTopOn(3, { layer: 0.28, first: 0.2 })).toBeCloseTo(3.0, 9);
+    expect(seaTopOn(3, { layer: 0.12 })).toBeCloseTo(3.0, 9);
+    expect(baseForSeaTop(3)).toBeCloseTo(3 + SEA_BELOW, 9);
+  });
+
+  it("prints the sea's flat top exactly there", () => {
+    const p = makeIslandPuzzle(grid, sw, W, H, { ...SPEC, seaFill: true, seaTop: 3, base: baseForSeaTop(3) });
+    expect(p.seaLevel).toBeCloseTo(3, 6);
+    expect(p.groundAt(p.width * 0.95, p.height * 0.5)).toBeCloseTo(3, 6);
+    // Each piece's highest point over the open sea is the sea's top: nothing pokes above the frame there.
+    expect(p.groundAt(p.width * 0.35, p.height * 0.5)).toBeGreaterThan(4);
+    // With a border of sea too.
+    const b = makeIslandPuzzle(grid, sw, W, H, { ...SPEC, seaMargin: 6, seaTop: 4.55, base: baseForSeaTop(4.55) });
+    expect(b.seaLevel).toBeCloseTo(4.6, 6);
+    // Without it: as before.
+    const usual = makeIslandPuzzle(grid, sw, W, H, { ...SPEC, seaFill: true });
+    expect(usual.seaLevel).toBeLessThanOrEqual(SPEC.base - SEA_BELOW + 1e-9);
+  });
+
+  it("asks for sea round it and a base standing above it", () => {
+    expect(islandChecks({ ...SPEC, seaTop: 3, base: 4 })[0]).toMatch(/sea round it/);
+    expect(islandChecks({ ...SPEC, seaFill: true, seaTop: 3, base: 3 })[0]).toMatch(/at least 3.2 mm/);
+    expect(islandChecks({ ...SPEC, seaFill: true, seaTop: 3, base: 4 })).toEqual([]);
+    expect(islandChecks({ ...SPEC, seaFill: true, seaTop: 40, base: 41 })[0]).toMatch(/between/);
+  });
+
+  it("is kept in presets, and old presets have none", () => {
+    expect(readIslandValues({ ...ISLAND_PRESET_USUAL, seaTop: 3 }).seaTop).toBe(3);
+    expect("seaTop" in readIslandValues({ ...ISLAND_PRESET_USUAL })).toBe(false);
+    expect("seaTop" in readIslandValues({ ...ISLAND_PRESET_USUAL, seaTop: "3" })).toBe(false);
+  });
+});
+
+describe("the base JuraCUT makes", () => {
+  it("goes as a puzzle-base parcel, checked on the way in", () => {
+    const text = puzzleBaseText({ width: 168.2, height: 246, seaTop: 3, name: "Scotland", details: "57°00' N 4°00' W", islandId: "scotland", outline: [[[0, 0], [10, 0], [10, 10]]] });
+    const b = readPuzzleBase(text)!;
+    expect(b).toEqual({ width: 168.2, height: 246, seaTop: 3, name: "Scotland", details: "57°00' N 4°00' W", islandId: "scotland", outline: [[[0, 0], [10, 0], [10, 10]]] });
+    expect(readPuzzleBase("{}")).toBeNull();
+    expect(readPuzzleBase("not json")).toBeNull();
+    expect(readPuzzleBase(puzzleBaseText({ width: -1, height: 5, name: "x" }))).toBeNull();
+    expect(readPuzzleBase(puzzleBaseText({ width: 10, height: 5, name: "x", islandId: "../evil" }))!.islandId).toBeUndefined();
+    const many = Array.from({ length: MOST_OUTLINE_POINTS + 5 }, (_, i): [number, number] => [i % 100, i / 100]);
+    expect(readPuzzleBase(puzzleBaseText({ width: 10, height: 5, name: "x", outline: [many] }))!.outline).toBeUndefined();
+    const m = readMessage({ type: "parcel", tab: "t", parcel: { id: "p", from: "juracad", to: "juracut", name: "Scotland", kind: "puzzle-base", content: text } });
+    expect(m && m.type === "parcel" && m.parcel.kind).toBe("puzzle-base");
+  });
+
+  it("names where it is, its highest ground and its scale", () => {
+    expect(baseDetails(56.82, -4.2, 1344.6, 1 / 2840)).toBe("56°49' N  4°12' W · Highest point 1,345 m · Scale 1:2,800,000");
+  });
+});

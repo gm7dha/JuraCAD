@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { weld } from "../src/geometry/threeMf";
 import { areaProblem, gridFrom, MAX_TILES, tilesFor, zoomFor } from "../src/terrain/elevation";
 import { BOUNDARY_LEVELS, boundaryQuery, ISLANDS, marksQuery } from "../src/terrain/islands";
+const ARRAN = ISLANDS.find((i) => i.id === "arran")!;
 import { ALL_MARKS } from "../src/terrain/mapMarks";
 import { boundariesOnGrid, boundaryLevels, readOsm } from "../src/terrain/osm";
 import { distanceTransform, ISLAND_DEFAULTS, islandChecks, makeIslandPuzzle, MIN_JOINTS, type IslandPuzzle, type IslandSpec } from "../src/terrain/islandPuzzle";
@@ -242,13 +243,13 @@ describe("islands and boundaries", () => {
       expect(tilesFor(i.sw, i.width, i.height, z).length).toBeLessThanOrEqual(MAX_TILES);
     }
     // Small islands get the finest heights; Great Britain coarser ones.
-    expect(zoomFor(ISLANDS[1].sw, ISLANDS[1].width, ISLANDS[1].height)).toBe(12);
+    expect(zoomFor(ARRAN.sw, ARRAN.width, ARRAN.height)).toBe(12);
     expect(zoomFor(ISLANDS[0].sw, ISLANDS[0].width, ISLANDS[0].height)).toBeLessThan(9);
     // Mountains keep their own limit.
     expect(areaProblem({ e: 200000, n: 700000 }, 50000, 1000)).toMatch(/40 km/);
   });
   it("asks OpenStreetMap for one level of boundaries round the area", () => {
-    const q = boundaryQuery(ISLANDS[1].sw, ISLANDS[1].width, ISLANDS[1].height, 6);
+    const q = boundaryQuery(ARRAN.sw, ARRAN.width, ARRAN.height, 6);
     expect(q).toContain('["admin_level"="6"]');
     const [s, w, n, e] = q.match(/\(([-\d.,]+)\)/)![1].split(",").map(Number);
     expect(s).toBeGreaterThan(55.3);
@@ -258,7 +259,7 @@ describe("islands and boundaries", () => {
     expect(BOUNDARY_LEVELS.map(([l]) => l)).toEqual([4, 6, 8, 10]);
   });
   it("asks OpenStreetMap for paths, rivers and lochs (roads too for everything), and not for Great Britain", () => {
-    const [arran, gb] = [ISLANDS[1], ISLANDS[0]];
+    const [arran, gb] = [ARRAN, ISLANDS[0]];
     // Everything chosen (the tidy choice leaves rivers out: tests/mapMarks).
     const water = marksQuery(arran.sw, arran.width, arran.height, "water", ALL_MARKS)!;
     expect(water).toContain('way["waterway"');
@@ -266,7 +267,9 @@ describe("islands and boundaries", () => {
     expect(water).not.toContain("motorway");
     expect(marksQuery(arran.sw, arran.width, arran.height, "all")).toContain("motorway");
     expect(marksQuery(gb.sw, gb.width, gb.height, "water")).toBeNull();
-    for (const i of ISLANDS.slice(1)) expect(marksQuery(i.sw, i.width, i.height, "water"), i.name).not.toBeNull();
+    for (const i of ISLANDS.slice(2)) expect(marksQuery(i.sw, i.width, i.height, "water"), i.name).not.toBeNull();
+    // Scotland is too big too: its lochs come in pieces (tests/islandScotland).
+    expect(marksQuery(ISLANDS[1].sw, ISLANDS[1].width, ISLANDS[1].height, "water")).toBeNull();
   });
   it("reads boundaries and their names from a map file", () => {
     const osm = `<?xml version="1.0"?><osm version="0.6">

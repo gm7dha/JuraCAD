@@ -8,6 +8,12 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.141 — Scotland and its isles, and a base to sit the puzzle in
+- Island puzzle: "Scotland and its isles" — from the Mull of Galloway to Shetland and out to St Kilda, England cut away along the Border and Ireland across the North Channel; it starts as a rectangle of sea with the lochs pressed in.
+- Very big areas get their big lochs from OpenStreetMap in pieces (paths and roads would be far too many).
+- New "Sit in a base": the sea's top printed at a set height (3 mm to start), so the puzzle sits flush in a laser-cut frame.
+- The finished puzzle's size is shown plainly, with "Make a base in JuraCUT" to make that frame.
+
 ## v0.140 — A rectangle of sea, and all of Britain and Ireland
 - Island puzzle: a new Sea choice, "Fill the whole rectangle" — the whole area is printed with flat sea round every island, so even the smallest islands (Shetland's, Orkney's) are held in one rectangular puzzle.
 - "Great Britain" is now "Britain and Ireland": all of Ireland is in (untick it for Great Britain alone), France is always cut away, and the Channel Islands can be ticked in.

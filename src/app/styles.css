@@ -4704,6 +4704,15 @@ kbd {
   margin: 6px 0;
   color: var(--ink-2);
 }
+.island-finished {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--accent, #3b82f6);
+  border-radius: 8px;
+}
+.island-finished p {
+  margin: 0 0 6px;
+}
 .mountain-summary p {
   margin: 4px 0;
 }
