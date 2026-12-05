@@ -2686,11 +2686,12 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   (the side under the ground in its own colour), `water`, `layer` (0.2). Plain = exactly the old files (`plate3mf` untouched; its
   hash is pinned in tests/puzzleColour). In bands/full the mountain is built with `snowline: null` (the snow band replaces it).
   `HeightScale` (z = z0 + (h − h0)·mmPerM: island base / 0 / relief÷high; mountain `baseFor` / low / k·exaggeration). Defaults (the owner's choice, all PLA Matte): base
-  `GROUND_BROWN` Dark Brown, bands Lowland `LOWLAND_GREEN` Dark Green, Upland `UPLAND_GREY` Nardo Gray, Snow `SNOW_IVORY` Ivory
-  White (`USUAL_SPOOLS` names its spool, as Jade White shares #ffffff) — `islandBands(high)` (Upland 0.45, Snow 0.75 of the
-  highest) and `mountainBands(low, high, snowline)` (Upland 0.3 of the range, Snow from the snow line, `snow: true`). Both
-  windows START in colour bands: `usualColour(bands, water)` (+ water — island SEA_BLUE, mountain WATER_BLUE —, red paths,
-  black roads: 7 filaments) via `useUsualColour`; `useBandsFollow` keeps the bands following the ground as it loads until
+  `USUAL_BASE` = SEA_BLUE Marine Blue, bands Lowland `LOWLAND_GREEN` Dark Green, Midland `MIDLAND_BROWN` (= `GROUND_BROWN`) Dark
+  Brown, Upland `UPLAND_GREY` Nardo Gray, Snow `SNOW_IVORY` Ivory White (`USUAL_SPOOLS` names its spool, as Jade White shares
+  #ffffff) — `islandBands(high)` (Midland 0.26, Upland 0.43, Snow 0.49 of the highest: the owner's Arran, 230/380/430 m of 874)
+  and `mountainBands(low, high, snowline)` (the same shares of the range; Snow from the snow line when given, `snow: true`). Both
+  windows START in colour bands: `usualColour(bands, water)` (+ water — island SEA_BLUE, sharing the base's filament (filaments()
+  merges equal colours: "Base+Water"), mountain WATER_BLUE —, red paths, black roads: island 7 filaments, mountain 8) via `useUsualColour`; `useBandsFollow` keeps the bands following the ground as it loads until
   they're changed by hand (pure `followedBands`: still equal to the last usual set — so "Usual colours and heights", which puts the
   bands and base back, starts the following again; the island's from its last built `high`, the mountain's from `layout`). Bands: `bandLevels` (with a base colour, levels clamped to ≥ z0;
   sorted lowest first, stably) → per piece `snappedCuts` (sorted again; each edge on a layer boundary of the piece AS PRINTED, from its
