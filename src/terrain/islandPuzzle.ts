@@ -125,6 +125,11 @@ export interface NearbyIsland {
   leaveOut?: number[];
   /** Ticked at first in the window (`nearbyAtFirst`). */
   ticked?: true;
+  /**
+   * Where the area's sides come in to when it's left out (OS grid, metres; `placeArea` in islands.ts): Scotland without
+   * Shetland ends just north of Orkney, so the rest prints bigger. Missing: the area stays as it is.
+   */
+  edges?: { n?: number; e?: number; s?: number; w?: number };
 }
 
 /** Land (m², or share of what's kept) the cut may give to the other side, beyond its own shaved coast, before saying so. */
