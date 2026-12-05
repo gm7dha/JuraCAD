@@ -154,7 +154,9 @@ export const BRITAIN_AND_IRELAND: IslandPlace = {
  * Marshall Meadows (Berwick-upon-Tweed is England's) — and Ireland's as in BRITAIN_AND_IRELAND. The Isle of Man lies
  * just south of the rectangle. St Kilda (`leaveOut` 2), far out in the Atlantic, is ticked at first: it's Scottish, and the
  * rectangle is as tall as the bed allows either way (Scotland is taller than it is wide), so it costs nothing in scale.
- * It starts as a rectangle of sea with the lochs pressed in (`start`).
+ * It starts as a rectangle of sea with the lochs pressed in (`start`). Shetland (3, with Fair Isle and Foula) is ticked at
+ * first too; unticked, the area ends just north of Orkney and east of Peterhead (`edges`, `placeArea`), so the rest of
+ * Scotland prints about 30% bigger; St Kilda unticked brings the west side in to the Outer Hebrides the same way.
  */
 export const SCOTLAND: IslandPlace = {
   id: "scotland",
@@ -209,10 +211,43 @@ export const SCOTLAND: IslandPlace = {
         [30, 920],
         [-10, 920],
       ]),
+      // Shetland (with Fair Isle and Foula): north of Orkney (North Ronaldsay ends at 1056.4 km, Fair Isle starts at 1068)
+      // and east of North Rona and Sula Sgeir. Left out only when unticked — and then the area ends below it anyway.
+      km([
+        [300, 1062],
+        [600, 1062],
+        [600, 1300],
+        [300, 1300],
+      ]),
     ],
-    nearby: [{ id: "st-kilda", name: "St Kilda", leaveOut: [2], ticked: true }],
+    nearby: [
+      // Unticked, the west side comes in to 5 km past the next most westerly land: Barra Head and Mingulay (54.7 km),
+      // then the Monach Isles and Haskeir (59 km).
+      { id: "st-kilda", name: "St Kilda", leaveOut: [2], ticked: true, edges: { w: 49000 } },
+      // Unticked, the north side comes down to 4.6 km past North Ronaldsay (1056.4 km; North Rona and Sula Sgeir are
+      // further south), and the east side in to 5.3 km past Peterhead's Keith Inch (413.7 km), Scotland's most easterly
+      // point once Shetland's Out Skerries are gone: the rest of Scotland prints about 30% bigger.
+      { id: "shetland", name: "Shetland (with Fair Isle and Foula)", leaveOut: [3], ticked: true, edges: { n: 1061000, e: 419000 } },
+    ],
   },
 };
+
+/**
+ * A list island's area with the nearby islands chosen: each one left out whose `edges` say so brings the area's sides in
+ * (Scotland without Shetland, or St Kilda). Nothing to bring in: the place's own `sw` (the very same object), width and height.
+ */
+export function placeArea(place: IslandPlace, chosen: ReadonlySet<string>): { sw: GridPoint; width: number; height: number } {
+  let [w, s, e, n] = [place.sw.e, place.sw.n, place.sw.e + place.width, place.sw.n + place.height];
+  for (const x of place.only?.nearby ?? []) {
+    if (!x.edges || chosen.has(x.id)) continue;
+    if (x.edges.w !== undefined) w = Math.max(w, x.edges.w);
+    if (x.edges.s !== undefined) s = Math.max(s, x.edges.s);
+    if (x.edges.e !== undefined) e = Math.min(e, x.edges.e);
+    if (x.edges.n !== undefined) n = Math.min(n, x.edges.n);
+  }
+  if (w === place.sw.e && s === place.sw.n && e - w === place.width && n - s === place.height) return { sw: place.sw, width: place.width, height: place.height };
+  return { sw: { e: w, n: s }, width: e - w, height: n - s };
+}
 
 export const ISLANDS: IslandPlace[] = [
   // Britain and Ireland (the owner's wish; it was Great Britain alone, on the grid's own square, with Ireland and France

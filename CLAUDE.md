@@ -2389,6 +2389,13 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   and "Make a base in JuraCUT" → `sendPuzzleBase` (juraLinkApp) → a "puzzle-base" parcel (juraLink.ts `PuzzleBaseInfo`:
   width, height, seaTop, name, details from pure `src/terrain/baseDetails.ts`, islandId; `puzzleBaseText`/`readPuzzleBase`,
   checked; `outline` supported but not sent yet). Tests: tests/islandScotland.
+  Shetland (with Fair Isle and Foula): nearby "shetland", ticked, leaveOut 3 (e ≥ 300, n ≥ 1062 km). `NearbyIsland.edges`
+  ({n,e,s,w} grid m) = where the area's sides come in when it's unticked; pure `placeArea(place, chosen)` (islands.ts; nothing
+  to bring in = the place's own `sw` object) feeds the dialog's `areaFrom`, so heights, coast and lochs are fetched for the
+  smaller box (coast tiles are fixed lat/lon tiles at the same tolerance, so kept pieces serve; lochs ask a smaller
+  perimeter). Shetland off: n 1061 (North Ronaldsay 1056.4), e 419 (Keith Inch 413.7) → 421 × 535 km, ~30% bigger; St Kilda
+  off: w 49 (Barra Head ~54.3). A tick by hand that changes the area while heights are in gets them again at once
+  (`tickRefetch`); nearby is set by `chooseIsland` and `loadPreset` (not an islandId effect), so a preset's box comes first.
   Plugs and pinholes (v0.75): a hole in a piece's outline is given to it whole — thin cells of others, a bit of another
   piece cut off from its body (`mainBody`), sea that isn't kept (`FilledHoles.keptCells`), a pinhole — unless it's kept
   sea, holds another piece's body (an islet piece) or a live tab's knob. A dovetail whose knob is no longer in its piece's

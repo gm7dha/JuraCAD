@@ -5,9 +5,9 @@
  */
 import { describe, expect, it } from "vitest";
 import { gridFrom, zoomFor, areaProblem, tilesFor, MAX_TILES } from "../src/terrain/elevation";
-import { baseForSeaTop, featuresForIsland, ISLAND_DEFAULTS, islandChecks, makeIslandPuzzle, seaTopOn, type IslandSpec } from "../src/terrain/islandPuzzle";
+import { baseForSeaTop, featuresForIsland, ISLAND_DEFAULTS, islandChecks, keepLand, makeIslandPuzzle, onlyCells, seaTopOn, type IslandSpec } from "../src/terrain/islandPuzzle";
 import { nearbyAtFirst, SEA_BELOW, withNearby } from "../src/terrain/islandSea";
-import { ISLANDS, MARKS_MOST, SCOTLAND } from "../src/terrain/islands";
+import { ISLANDS, MARKS_MOST, placeArea, SCOTLAND } from "../src/terrain/islands";
 import { latLonToGrid } from "../src/terrain/osGrid";
 import { coastTiles, coastTolerance, needsTiles } from "../src/terrain/coastTiles";
 import { LEAST_BIG_LOCH, lochFeatures, lochLeastArea, lochPerimeter, lochsFrom, lochTileQuery, readLochTile, stitchLochs } from "../src/terrain/lochTiles";
@@ -26,7 +26,8 @@ const inside = (r: { e: number; n: number }[], p: { e: number; n: number }) => {
 const S = SCOTLAND;
 
 describe("Scotland and its isles", () => {
-  const where = (lat: number, lon: number) => S.only!.leaveOut!.map((r) => inside(r, latLonToGrid({ lat, lon })));
+  // [England, Ireland, St Kilda] (Shetland's outline is tested below).
+  const where = (lat: number, lon: number) => S.only!.leaveOut!.slice(0, 3).map((r) => inside(r, latLonToGrid({ lat, lon })));
   const inBox = (lat: number, lon: number) => {
     const g = latLonToGrid({ lat, lon });
     return g.e > S.sw.e && g.n > S.sw.n && g.e < S.sw.e + S.width && g.n < S.sw.n + S.height;
@@ -87,9 +88,170 @@ describe("Scotland and its isles", () => {
     expect(where(56.5, -6.88)).toEqual([false, false, false]); // Tiree
     expect(where(57.81, -8.58)).toEqual([false, false, true]); // Hirta
     // St Kilda is in at first; unticked it goes too. England and Ireland always go.
-    expect([...nearbyAtFirst(S.only)]).toEqual(["st-kilda"]);
+    expect([...nearbyAtFirst(S.only)]).toEqual(["st-kilda", "shetland"]);
     expect(withNearby(S.only, nearbyAtFirst(S.only))!.leaveOut!.length).toBe(2);
-    expect(withNearby(S.only, new Set())!.leaveOut!.length).toBe(3);
+    expect(withNearby(S.only, new Set(["shetland"]))!.leaveOut!.length).toBe(3);
+    expect(withNearby(S.only, new Set())!.leaveOut!.length).toBe(4);
+  });
+});
+
+describe("Scotland with or without Shetland (and St Kilda)", () => {
+  const g = (lat: number, lon: number) => latLonToGrid({ lat, lon });
+  const inArea = (a: { sw: { e: number; n: number }; width: number; height: number }, lat: number, lon: number) => {
+    const p = g(lat, lon);
+    return p.e > a.sw.e && p.n > a.sw.n && p.e < a.sw.e + a.width && p.n < a.sw.n + a.height;
+  };
+  const SHETLAND: [string, number, number][] = [
+    ["Out Stack", 60.8596, -0.8746],
+    ["Bound Skerry", 60.4239, -0.7194],
+    ["Lerwick", 60.155, -1.145],
+    ["Sumburgh Head", 59.855, -1.275],
+    ["Fair Isle", 59.53, -1.63],
+    ["Fair Isle's south end", 59.505, -1.65],
+    ["Foula", 60.13, -2.07],
+  ];
+  const REST: [string, number, number][] = [
+    ["North Ronaldsay's north end", 59.393, -2.42],
+    ["Dennis Head", 59.389, -2.374],
+    ["Kirkwall", 58.98, -2.96],
+    ["Copinsay", 58.9, -2.67],
+    ["North Rona", 59.124, -5.82],
+    ["Sula Sgeir", 59.098, -6.161],
+    ["Sule Skerry", 59.084, -4.406],
+    ["Cape Wrath", 58.625, -5.0],
+    ["Keith Inch (Peterhead)", 57.4964, -1.7738],
+    ["Buchan Ness", 57.47, -1.77],
+    ["Mull of Galloway", 54.6346, -4.857],
+    ["Eyemouth", 55.87, -2.09],
+    ["Barra Head", 56.787, -7.663],
+    ["Haskeir", 57.693, -7.708],
+    ["Monach Isles' Shillay", 57.525, -7.698],
+    ["Flannan Isles", 58.289, -7.643],
+  ];
+
+  it("is in at first, and then the area is just as before", () => {
+    const first = nearbyAtFirst(S.only);
+    expect(first.has("shetland")).toBe(true);
+    const a = placeArea(S, first);
+    expect(a.sw).toBe(S.sw);
+    expect([a.width, a.height]).toEqual([478000, 698000]);
+    expect(S.sw).toEqual({ e: -2000, n: 526000 });
+    // What the puzzle is made with: England and Ireland left out, as before (the very same outlines).
+    const only = withNearby(S.only, first)!;
+    expect(only.leaveOut).toEqual([S.only!.leaveOut![0], S.only!.leaveOut![1]]);
+    expect(only.leaveOut![0]).toBe(S.only!.leaveOut![0]);
+    expect(only.keep).toEqual([]);
+    expect(only.apart).toEqual([]);
+    expect(only.sea).toBeUndefined();
+  });
+
+  it("no other island's area changes with its ticks", () => {
+    for (const isl of ISLANDS.filter((i) => i !== S)) {
+      for (const chosen of [new Set<string>(), nearbyAtFirst(isl.only), new Set((isl.only?.nearby ?? []).map((n) => n.id))]) {
+        const a = placeArea(isl, chosen);
+        expect(a.sw, isl.id).toBe(isl.sw);
+        expect([a.width, a.height], isl.id).toEqual([isl.width, isl.height]);
+      }
+    }
+  });
+
+  it("left out, the area ends just north of Orkney and east of Peterhead, and the rest prints bigger", () => {
+    const a = placeArea(S, new Set(["st-kilda"]));
+    expect(a.sw).toEqual(S.sw);
+    expect(a.sw.n + a.height).toBe(1061000);
+    expect(a.sw.e + a.width).toBe(419000);
+    for (const [name, lat, lon] of SHETLAND) expect(inArea(a, lat, lon), name).toBe(false);
+    for (const [name, lat, lon] of [...REST, ["Soay, St Kilda", 57.818, -8.633] as [string, number, number]]) expect(inArea(a, lat, lon), name).toBe(true);
+    // Every remaining extreme at least 4 km inside the edges.
+    for (const [name, lat, lon] of REST) {
+      const p = g(lat, lon);
+      expect(a.sw.n + a.height - p.n, name).toBeGreaterThan(4000);
+      expect(a.sw.e + a.width - p.e, name).toBeGreaterThan(4000);
+    }
+    // Still taller than wide, so the scale goes up by the heights' ratio: about 30%.
+    expect(a.height).toBeGreaterThan(a.width);
+    expect(S.height / a.height).toBeGreaterThan(1.28);
+    // Its heights and coastline are fetched for the smaller box; coastline pieces kept for the whole of Scotland serve.
+    const z = zoomFor(a.sw, a.width, a.height);
+    expect(areaProblem(a.sw, a.width, a.height, ISLAND_MOST, z)).toBeNull();
+    expect(tilesFor(a.sw, a.width, a.height, z).length).toBeLessThanOrEqual(MAX_TILES);
+    expect(coastTolerance(a.width, a.height)).toBe(coastTolerance(S.width, S.height));
+    const all = new Set(coastTiles(S.sw, S.width, S.height).map((t) => t.box));
+    expect(coastTiles(a.sw, a.width, a.height).every((t) => all.has(t.box))).toBe(true);
+    // Shetland is in the outline left out too (Fair Isle and Foula with it), not Orkney, North Rona or the mainland.
+    const only = withNearby(S.only, new Set(["st-kilda"]))!;
+    const ring = only.leaveOut![2];
+    for (const [name, lat, lon] of SHETLAND) expect(inside(ring, g(lat, lon)), name).toBe(true);
+    for (const [name, lat, lon] of REST) expect(inside(ring, g(lat, lon)), name).toBe(false);
+  });
+
+  it("St Kilda left out brings the west side in to the Outer Hebrides", () => {
+    const a = placeArea(S, new Set(["shetland"]));
+    expect(a.sw).toEqual({ e: 49000, n: 526000 });
+    expect(a.sw.e + a.width).toBe(476000);
+    expect(a.sw.n + a.height).toBe(1224000);
+    expect(inArea(a, 57.818, -8.633)).toBe(false); // Soay
+    expect(inArea(a, 57.815, -8.57)).toBe(false); // Hirta
+    for (const [name, lat, lon] of REST) {
+      expect(inArea(a, lat, lon), name).toBe(true);
+      expect(g(lat, lon).e - a.sw.e, name).toBeGreaterThan(4000);
+    }
+    // Both left out.
+    const b = placeArea(S, new Set());
+    expect([b.sw.e, b.sw.n, b.sw.e + b.width, b.sw.n + b.height]).toEqual([49000, 526000, 419000, 1061000]);
+  });
+
+  it("keeps Orkney and the rest when Shetland's land is in the area loaded", () => {
+    // Land on a 2 km grid over the north (the area as it was): Orkney, North Ronaldsay, Shetland, Fair Isle, Foula.
+    const sw = { e: 300000, n: 980000 };
+    const cell = 2000;
+    const [nx, ny] = [90, 120];
+    const spots: [string, number, number, boolean][] = [
+      ["Kirkwall", 58.98, -2.96, true],
+      ["North Ronaldsay", 59.37, -2.43, true],
+      ["Lerwick", 60.155, -1.145, false],
+      ["Fair Isle", 59.535, -1.62, false],
+      ["Foula", 60.13, -2.07, false],
+    ];
+    const at = (lat: number, lon: number) => {
+      const p = g(lat, lon);
+      return [Math.floor((p.e - sw.e) / cell), Math.floor((p.n - sw.n) / cell)];
+    };
+    const make = () => {
+      const m = new Uint8Array(nx * ny);
+      for (const [, lat, lon] of spots) {
+        const [i, j] = at(lat, lon);
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) m[(j + dj) * nx + i + di] = 1;
+      }
+      return m;
+    };
+    const kept = (m: Uint8Array) => spots.map(([, lat, lon]) => {
+      const [i, j] = at(lat, lon);
+      return m[j * nx + i] === 1;
+    });
+    const without = make();
+    keepLand(without, nx, ny, "all", [], onlyCells(withNearby(S.only, new Set(["st-kilda"]))!, sw, cell));
+    expect(kept(without)).toEqual(spots.map((s) => s[3]));
+    const withIt = make();
+    keepLand(withIt, nx, ny, "all", [], onlyCells(withNearby(S.only, nearbyAtFirst(S.only))!, sw, cell));
+    expect(kept(withIt)).toEqual([true, true, true, true, true]);
+  });
+
+  it("presets keep it left out, and older ones have it in", () => {
+    const off = readIslandValues({ ...ISLAND_PRESET_USUAL, islandId: "scotland", nearby: ["st-kilda"], nearbyOff: ["shetland"] });
+    expect(off.nearby).toEqual(["st-kilda"]);
+    expect(off.nearbyOff).toEqual(["shetland"]);
+    const a = placeArea(S, new Set(off.nearby));
+    expect(a.sw.n + a.height).toBe(1061000);
+    // Saved with St Kilda left out before Shetland was offered: Shetland comes in, as it always was.
+    const old = readIslandValues({ ...ISLAND_PRESET_USUAL, islandId: "scotland", nearby: [], nearbyOff: ["st-kilda"] });
+    expect(old.nearby).toEqual(["shetland"]);
+    expect(placeArea(S, new Set(old.nearby)).sw.e).toBe(49000);
+    expect(placeArea(S, new Set(old.nearby)).height).toBe(698000);
+    // Round trip through a file's JSON.
+    const back = readIslandValues(JSON.parse(JSON.stringify(off)));
+    expect(back.nearby).toEqual(["st-kilda"]);
+    expect(back.nearbyOff).toEqual(["shetland"]);
   });
 });
 
