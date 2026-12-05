@@ -8,6 +8,11 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.142 — The usual puzzle colours: a Marine Blue base and a Midland band
+- The Island and Mountain puzzles start in your colours: a Marine Blue base, then Lowland (Dark Green), a new Midland (Dark Brown), Upland (Nardo Gray) and Snow (Ivory White), all PLA Matte.
+- Band heights follow the ground: Midland from 26% of the highest point, Upland 43%, Snow 49% (Arran: 230, 380, 430 m); the mountain's snow still starts at the snow line.
+- On the island the base and the sea are the same Marine Blue, so they share one filament: seven filaments in all with paths and roads.
+
 ## v0.141 — Scotland and its isles, and a base to sit the puzzle in
 - Island puzzle: "Scotland and its isles" — from the Mull of Galloway to Shetland and out to St Kilda, England cut away along the Border and Ireland across the North Channel; it starts as a rectangle of sea with the lochs pressed in.
 - Very big areas get their big lochs from OpenStreetMap in pieces (paths and roads would be far too many).
