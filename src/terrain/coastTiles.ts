@@ -147,15 +147,7 @@ export const tileKeepBox = (tile: CoastTile, tolerance: number) => `tile:${tile.
  * OverpassError (as overpassAnswer's). No ways (all sea, or all inland): an empty list.
  */
 export function readCoastWays(status: number, text: string, what = "coastline"): LatLon[][] {
-  if (status === 429 || status === 504 || status === 502 || status === 503)
-    throw new OverpassError(`OpenStreetMap's map service is busy — try again in a minute.`, true);
-  if (status === 400) throw new OverpassError(`OpenStreetMap's map service couldn't make sense of the request for the ${what}.`, false, true);
-  if (status < 200 || status >= 300) throw new OverpassError(`OpenStreetMap's map service didn't answer properly (error ${status}). Try again later.`, status >= 500);
-  const remark = /<remark>([\s\S]*?)<\/remark>/.exec(text)?.[1] ?? "";
-  if (/out of memory|memory/i.test(remark)) throw new OverpassError(`There's too much ${what} in one piece for OpenStreetMap's map service to send.`, false);
-  if (/timed out|timeout/i.test(remark)) throw new OverpassError(`OpenStreetMap's map service ran out of time sending the ${what}.`, true);
-  if (remark) throw new OverpassError(`OpenStreetMap's map service couldn't send the ${what} (${remark.trim().slice(0, 120)}).`, true);
-  if (!/<osm\b/.test(text)) throw new OverpassError(`OpenStreetMap's map service sent an error page instead of the ${what}. Try again in a minute.`, true);
+  checkTileAnswer(status, text, what);
   const ways: LatLon[][] = [];
   const wayRe = /<way\b[^>]*>([\s\S]*?)<\/way>/g;
   const ndRe = /<nd\b[^>]*?\blat="([-\d.eE+]+)"[^>]*?\blon="([-\d.eE+]+)"/g;
@@ -168,6 +160,19 @@ export function readCoastWays(status: number, text: string, what = "coastline"):
     if (pts.length >= 2 && pts.length === nds && pts.every((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon))) ways.push(pts);
   }
   return ways;
+}
+
+/** Throws an OverpassError (as overpassAnswer's) when an answer isn't a map: busy, refused, too big, cut short, an error page. */
+export function checkTileAnswer(status: number, text: string, what: string): void {
+  if (status === 429 || status === 504 || status === 502 || status === 503)
+    throw new OverpassError(`OpenStreetMap's map service is busy — try again in a minute.`, true);
+  if (status === 400) throw new OverpassError(`OpenStreetMap's map service couldn't make sense of the request for the ${what}.`, false, true);
+  if (status < 200 || status >= 300) throw new OverpassError(`OpenStreetMap's map service didn't answer properly (error ${status}). Try again later.`, status >= 500);
+  const remark = /<remark>([\s\S]*?)<\/remark>/.exec(text)?.[1] ?? "";
+  if (/out of memory|memory/i.test(remark)) throw new OverpassError(`There's too much ${what} in one piece for OpenStreetMap's map service to send.`, false);
+  if (/timed out|timeout/i.test(remark)) throw new OverpassError(`OpenStreetMap's map service ran out of time sending the ${what}.`, true);
+  if (remark) throw new OverpassError(`OpenStreetMap's map service couldn't send the ${what} (${remark.trim().slice(0, 120)}).`, true);
+  if (!/<osm\b/.test(text)) throw new OverpassError(`OpenStreetMap's map service sent an error page instead of the ${what}. Try again in a minute.`, true);
 }
 
 /** Douglas–Peucker: the line kept within `tol` m, its ends (and, for a closed line, its far point) always kept. */
@@ -257,14 +262,21 @@ export interface TileFetch {
   sleep?: (ms: number) => Promise<void>;
 }
 
+/** As TileFetch, but `fetch` gives the tile's lines ready to keep (on the grid, made simpler): any map of tiles (lochTiles.ts). */
+export type TileLinesFetch = Omit<TileFetch, "fetch"> & { fetch: (tile: CoastTile) => Promise<XY[][]> };
+
 /**
  * The coastline of a big area, tile by tile (see the file's note): kept tiles first, then the rest fetched a few at a
  * time; a tile that fails is tried again; if one still fails, the whole fetch fails with a plain reason (a coastline
  * with a tile missing would have a gap there).
  */
 export async function fetchCoastTiles(sw: GridPoint, width: number, height: number, f: TileFetch): Promise<XY[][]> {
-  const tiles = coastTiles(sw, width, height);
   const tol = coastTolerance(width, height);
+  return stitchTiles(await fetchTilesOf(coastTiles(sw, width, height), { ...f, fetch: async (t) => tileLines(await f.fetch(t), tol) }, "the coastline"));
+}
+
+/** Every tile's lines (in the tiles' order): kept ones first, the rest fetched; any still missing after every round = an OverpassError naming `what`. */
+export async function fetchTilesOf(tiles: CoastTile[], f: TileLinesFetch, what: string): Promise<XY[][][]> {
   const got: (XY[][] | null)[] = tiles.map(() => null);
   let done = 0;
   f.progress?.(0, tiles.length);
@@ -294,7 +306,7 @@ export async function fetchCoastTiles(sw: GridPoint, width: number, height: numb
         if (stopped()) return;
         const q = todo[next++];
         try {
-          const lines = tileLines(await f.fetch(tiles[q]), tol);
+          const lines = await f.fetch(tiles[q]);
           got[q] = lines;
           if (lines.length) f.keep(tiles[q], lines);
           f.progress?.(++done, tiles.length);
@@ -306,15 +318,15 @@ export async function fetchCoastTiles(sw: GridPoint, width: number, height: numb
       }
     };
     await Promise.all(Array.from({ length: Math.max(1, f.atOnce ?? TILES_AT_ONCE) }, worker));
-    if (stopped()) throw new OverpassError("OpenStreetMap's map service took too long to send the coastline.", true);
+    if (stopped()) throw new OverpassError(`OpenStreetMap's map service took too long to send ${what}.`, true);
   }
   const missing = got.filter((g) => !g).length;
   if (missing) {
     const why = last instanceof Error ? ` (${last.message})` : "";
     throw new OverpassError(
-      `${missing} of the ${tiles.length} pieces of the coastline couldn't be fetched${why}. Try again — the pieces already fetched are kept, so it carries on where it stopped.`,
+      `${missing} of the ${tiles.length} pieces of ${what} couldn't be fetched${why}. Try again — the pieces already fetched are kept, so it carries on where it stopped.`,
       true,
     );
   }
-  return stitchTiles(got as XY[][][]);
+  return got as XY[][][];
 }

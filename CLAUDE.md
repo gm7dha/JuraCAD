@@ -2367,6 +2367,28 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   way fetched with two tiles (same ends, length and middle), then coastRings as usual. The dialog shows "n of N pieces" and
   "Stop and use the heights". A synthetic Britain-and-Ireland build (663 × 1001 heights, 145k coast points, put together):
   coastFits 0.3 s, border 6 s, rectangle 8 s, ~500 MB. Tests: tests/islandSeaRectangle, coastTiles.
+  Scotland and its isles (`SCOTLAND`, id "scotland", ISLANDS[1] — the window's first island is chosen by id "arran"):
+  sw (−2, 526) km, 478 × 698 km (Soay of St Kilda to Bound Skerry, the Mull of Galloway to Out Stack; Rockall out, the Isle
+  of Man just south); leaveOut 0 England (along the Border: mid-Solway, Sark, Scots' Dike, Liddel, Cheviot ridge, Tweed from
+  the Redden Burn to Paxton, Marshall Meadows), 1 Ireland (BRITAIN_AND_IRELAND's), 2 St Kilda (nearby, ticked). `IslandPlace.start`
+  {seaFill, lochs} is applied only when it's picked from the list by hand (`chooseIsland`, so presets aren't overridden):
+  a rectangle of sea, From the map = lochs only (WATER_ONLY); `title` "Scotland" names the base. At 256 mm it's 168.5 × 246 mm,
+  1 mm ≈ 2.84 km, cells 0.25 mm (the floor), heights every ~700 m, coast to 50 m (`coastTolerance`); a pretend Scotland
+  (mainland + 300 islands, no map) builds in ~10 s, ~310 MB. Big areas' lochs: pure `src/terrain/lochTiles.ts` — over
+  MARKS_MOST, getMarks fetches only lochs/lakes/reservoirs, on coastTiles' tiles (`fetchTilesOf`, the generic part of
+  fetchCoastTiles; `checkTileAnswer`), the query filtered by outline length `(if:length()>P)` (`lochPerimeter` of
+  `lochLeastArea` = LEAST_BIG_LOCH mm² on a BIG_LOCH_BED print ÷ 4: ~1 km², P 3.5 km for Scotland), `out qt` read by readOsm
+  (`readLochTile`: flowing water out, rings on the grid simplified, outlines anticlockwise then islands clockwise so they keep as
+  coastKeep lines, `lochKeepBox`; a 400 ends only that server's lane), `stitchLochs` (one copy per loch), `lochFeatures`:
+  water shapes with `least` LEAST_BIG_LOCH 0.5 mm² (featuresForIsland now uses a loch's own `least` when it has one, else
+  LEAST_MARK_WATER — same for every older feature). Loch Ness is ~0.5 mm wide on Scotland: a groove of 2 cells.
+  Flush in a base (JuraCUT's "Base for a printed puzzle" — a JuraCUT-only tool, not a shared laser-library design): `IslandSpec.seaTop` (mm; with seaMargin/seaFill; missing = as
+  before): the sea band's level is `seaTopOn` (onPrintLayer, nearest boundary of the colour panel's layers), islandChecks wants
+  sea and base ≥ top + a layer; the window's "Sit in a base" (off; 3 mm when ticked, `FLUSH_USUAL`, presets `seaTop`) sets the
+  base to max(base, `baseForSeaTop` = top + SEA_BELOW). The window shows "The finished puzzle: W × H mm" (puzzle.width/height)
+  and "Make a base in JuraCUT" → `sendPuzzleBase` (juraLinkApp) → a "puzzle-base" parcel (juraLink.ts `PuzzleBaseInfo`:
+  width, height, seaTop, name, details from pure `src/terrain/baseDetails.ts`, islandId; `puzzleBaseText`/`readPuzzleBase`,
+  checked; `outline` supported but not sent yet). Tests: tests/islandScotland.
   Plugs and pinholes (v0.75): a hole in a piece's outline is given to it whole — thin cells of others, a bit of another
   piece cut off from its body (`mainBody`), sea that isn't kept (`FilledHoles.keptCells`), a pinhole — unless it's kept
   sea, holds another piece's body (an islet piece) or a live tab's knob. A dovetail whose knob is no longer in its piece's

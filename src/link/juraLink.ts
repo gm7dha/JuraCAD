@@ -30,8 +30,11 @@ export interface Parcel {
   to: AppName;
   /** The design's name. */
   name: string;
-  /** JuraCAD sends SVG (laser layers as colours); JuraCUT sends DXF (for a sketch). */
-  kind: "svg" | "dxf";
+  /**
+   * JuraCAD sends SVG (laser layers as colours); JuraCUT sends DXF (for a sketch). "puzzle-base": JuraCAD's Island
+   * puzzle asks JuraCUT for a base board to sit in — the content is `puzzleBaseText` (read with `readPuzzleBase`).
+   */
+  kind: "svg" | "dxf" | "puzzle-base";
   content: string;
 }
 
@@ -67,12 +70,69 @@ export function readMessage(data: unknown): LinkMessage | null {
       const p = m.parcel as Record<string, unknown> | undefined;
       if (!isText(m.tab) || !p || typeof p !== "object") return null;
       if (!isText(p.id) || !isApp(p.from) || !isApp(p.to) || typeof p.name !== "string" || p.name.length > 200) return null;
-      if ((p.kind !== "svg" && p.kind !== "dxf") || typeof p.content !== "string" || p.content.length > MAX_CONTENT) return null;
+      if ((p.kind !== "svg" && p.kind !== "dxf" && p.kind !== "puzzle-base") || typeof p.content !== "string" || p.content.length > MAX_CONTENT) return null;
       return { type: "parcel", tab: m.tab, parcel: { id: p.id, from: p.from, to: p.to, name: p.name, kind: p.kind, content: p.content } };
     }
     default:
       return null;
   }
+}
+
+/**
+ * What JuraCUT needs to make a base for a printed puzzle (all lengths mm): the finished puzzle's rectangle as it's put
+ * together, the height of its sea above the bed when it's printed to sit flush in a board of that thickness, its name and
+ * details line (engraved round it), the list island it came from (for Coast & Contour's artwork) and its coast, small.
+ */
+export interface PuzzleBaseInfo {
+  width: number;
+  height: number;
+  /** The sea's top above the bed (missing: not printed for a flush fit). */
+  seaTop?: number;
+  name: string;
+  details?: string;
+  islandId?: string;
+  /** The coast as rings (puzzle mm, y up, 0,0 the puzzle's lower-left corner), made simple. */
+  outline?: [number, number][][];
+}
+
+/** The most coast points sent (they're for a small engraved outline). */
+export const MOST_OUTLINE_POINTS = 20_000;
+
+/** A puzzle base's details as a parcel's content. */
+export function puzzleBaseText(b: PuzzleBaseInfo): string {
+  return JSON.stringify({ format: "jura-puzzle-base", version: 1, ...b });
+}
+
+/** A parcel's content as a puzzle base's details, checked (sizes within reason, text short); null when it isn't one. */
+export function readPuzzleBase(text: string): PuzzleBaseInfo | null {
+  let v: unknown;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!v || typeof v !== "object") return null;
+  const r = v as Record<string, unknown>;
+  if (r.format !== "jura-puzzle-base" || r.version !== 1) return null;
+  const size = (x: unknown) => typeof x === "number" && Number.isFinite(x) && x > 0 && x <= 2000;
+  if (!size(r.width) || !size(r.height)) return null;
+  const out: PuzzleBaseInfo = { width: r.width as number, height: r.height as number, name: typeof r.name === "string" ? r.name.slice(0, 200) : "" };
+  if (typeof r.seaTop === "number" && Number.isFinite(r.seaTop) && r.seaTop > 0 && r.seaTop <= 100) out.seaTop = r.seaTop;
+  if (typeof r.details === "string" && r.details.length <= 300) out.details = r.details;
+  if (typeof r.islandId === "string" && /^[a-z0-9-]{1,60}$/.test(r.islandId)) out.islandId = r.islandId;
+  if (Array.isArray(r.outline)) {
+    const rings: [number, number][][] = [];
+    let n = 0;
+    for (const ring of r.outline) {
+      if (!Array.isArray(ring)) continue;
+      const pts = ring.filter((p): p is [number, number] => Array.isArray(p) && p.length === 2 && p.every((q) => typeof q === "number" && Number.isFinite(q) && Math.abs(q) <= 10000));
+      if (pts.length < 3 || n + pts.length > MOST_OUTLINE_POINTS) continue;
+      n += pts.length;
+      rings.push(pts.map(([x, y]) => [x, y]));
+    }
+    if (rings.length) out.outline = rings;
+  }
+  return out;
 }
 
 export interface ChannelLike {

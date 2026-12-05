@@ -148,6 +148,8 @@ export interface IslandPresetValues {
   seaMm: number;
   /** A rectangle of sea (the whole area printed) instead of a border; missing: no. */
   seaFill?: boolean;
+  /** The sea's top at this height (mm) to sit flush in a base board (missing: off). */
+  seaTop?: number;
   /** A list island's nearby small islands taken in. */
   nearby: string[];
   /**
@@ -171,7 +173,7 @@ export interface IslandPresetValues {
 /** The Island puzzle window's own starting choices. */
 export const ISLAND_PRESET_USUAL: IslandPresetValues = {
   source: "island",
-  islandId: ISLANDS[1].id,
+  islandId: "arran",
   ref: "NR 95 36",
   km: [30, 40],
   trim: NO_TRIM,
@@ -236,6 +238,7 @@ export function readIslandValues(v: unknown): IslandPresetValues {
     seaOn: bool(r.seaOn, u.seaOn),
     seaMm: num(r.seaMm, u.seaMm, 0, MOST_SEA_MARGIN),
     ...(r.seaFill === true ? { seaFill: true } : {}),
+    ...(typeof r.seaTop === "number" && r.seaTop >= 1.5 && r.seaTop <= 25 ? { seaTop: r.seaTop } : {}),
     nearby: withFirstNearby(strings(r.nearby, 50).filter((id) => nearbyKnown.has(id)), islandId, Array.isArray(r.nearbyOff) ? strings(r.nearbyOff, 50) : null),
     ...(Array.isArray(r.nearbyOff) ? { nearbyOff: strings(r.nearbyOff, 50).filter((id) => nearbyKnown.has(id)) } : {}),
     detail: oneOf(r.detail, DETAILS, u.detail),

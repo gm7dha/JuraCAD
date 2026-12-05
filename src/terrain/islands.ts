@@ -17,6 +17,10 @@ export interface IslandPlace {
   height: number;
   /** Just this island: points on it (and on land it may be joined to in the height data), on the OS grid. */
   only?: IslandOnly;
+  /** Its name on things made for it (a base's engraving), when shorter than `name`. */
+  title?: string;
+  /** How the window starts when it's chosen from the list: a rectangle of sea, the lochs pressed in (missing: as usual). */
+  start?: { seaFill?: true; lochs?: true };
 }
 
 type LatLon = [number, number];
@@ -139,10 +143,82 @@ export const BRITAIN_AND_IRELAND: IslandPlace = {
   },
 };
 
+/**
+ * Scotland and all its isles (the owner's wish): from the Mull of Galloway to Out Stack (Shetland's northern tip), from
+ * St Kilda's Soay to Shetland's Out Skerries (Bound Skerry), on the OS grid. North Rona, Sula Sgeir, Fair Isle and Foula
+ * are in; Rockall isn't (300 km further west, it would halve the scale). The rectangle reaches England (Cumbria across
+ * the Solway, Northumberland up to the Tweed) and the north of Ireland (Antrim and Donegal across the North Channel); both
+ * are cut away by outlines whatever the Land choice: England's along the Border — the middle of the Solway Firth, the
+ * Sark, Scots' Dike, Liddel Water and Kershope Burn, the Cheviot ridge (Peel Fell, Carter Bar, Windy Gyle, Auchope
+ * Cairn), down to the Tweed at the Redden Burn and along it past Coldstream and Norham to Paxton, then to the coast at
+ * Marshall Meadows (Berwick-upon-Tweed is England's) — and Ireland's as in BRITAIN_AND_IRELAND. The Isle of Man lies
+ * just south of the rectangle. St Kilda (`leaveOut` 2), far out in the Atlantic, is ticked at first: it's Scottish, and the
+ * rectangle is as tall as the bed allows either way (Scotland is taller than it is wide), so it costs nothing in scale.
+ * It starts as a rectangle of sea with the lochs pressed in (`start`).
+ */
+export const SCOTLAND: IslandPlace = {
+  id: "scotland",
+  name: "Scotland and its isles",
+  title: "Scotland",
+  sw: { e: -2000, n: 526000 },
+  width: 478000,
+  height: 698000,
+  start: { seaFill: true, lochs: true },
+  only: {
+    keep: [],
+    leaveOut: [
+      // England: south-east of the Border (km on the OS grid), out into the Irish Sea and the North Sea.
+      km([
+        [200, 400],
+        [270, 515],
+        [284, 530],
+        [300, 548],
+        [307, 555],
+        [316.4, 562],
+        [323, 564.6],
+        [330.5, 565.3],
+        [333, 566.5],
+        [333.2, 568.5],
+        [334, 570.5],
+        [338, 574],
+        [343, 577],
+        [347, 582],
+        [355, 588],
+        [362.6, 599.7],
+        [369.8, 606.8],
+        [378, 610],
+        [385.5, 615.2],
+        [389, 619],
+        [385, 626],
+        [380, 632],
+        [377, 637],
+        [384.3, 639.8],
+        [389.7, 647.3],
+        [393, 653],
+        [398, 657.4],
+        [405, 660],
+        [700, 660],
+        [700, 400],
+      ]),
+      // The island of Ireland (Northern Ireland and Donegal reach into the rectangle): as in BRITAIN_AND_IRELAND.
+      BRITAIN_AND_IRELAND.only!.leaveOut![2],
+      // St Kilda (Hirta, Soay, Boreray and the stacs): left out only when unticked.
+      km([
+        [-10, 880],
+        [30, 880],
+        [30, 920],
+        [-10, 920],
+      ]),
+    ],
+    nearby: [{ id: "st-kilda", name: "St Kilda", leaveOut: [2], ticked: true }],
+  },
+};
+
 export const ISLANDS: IslandPlace[] = [
   // Britain and Ireland (the owner's wish; it was Great Britain alone, on the grid's own square, with Ireland and France
   // running off its edges): see BRITAIN_AND_IRELAND. The id stays, so presets saved with it still load.
   BRITAIN_AND_IRELAND,
+  SCOTLAND,
   // Arran without Holy Isle or Pladda, which the height data can join to it across the narrow sounds at Lamlash and
   // Kildonan (and Lamlash Bay, closed in between, would then be filled as land): points on Goatfell, Beinn Bharrain and
   // the southern moors; others on Holy Isle's top and on Pladda.

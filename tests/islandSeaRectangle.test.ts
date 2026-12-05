@@ -115,7 +115,7 @@ describe("which land a rectangle keeps", () => {
     const leaveOut = [[{ e: 2500, n: -100 }, { e: 3100, n: -100 }, { e: 3100, n: 2100 }, { e: 2500, n: 2100 }]];
     keepLand(m, nx, ny, "all", warnings, onlyCells({ keep: [], leaveOut }, { e: 0, n: 0 }, cell));
     expect([count(m, 5, 5), count(m, 14, 4), count(m, 14, 14), count(m, 28, 10)]).toEqual([1, 1, 1, 0]);
-    expect(warnings.some((w) => /continent/.test(w))).toBe(true);
+    expect(warnings.some((w) => /neighbouring country/.test(w))).toBe(true);
   });
 });
 
