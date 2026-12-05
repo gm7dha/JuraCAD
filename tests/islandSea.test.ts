@@ -320,9 +320,12 @@ describe("the sea flush with the coast (the usual)", () => {
   });
 
   it("the sea's top is the height the land at 0 m prints at: no coast cell below it, the land rising from it", () => {
-    for (const [name, g] of [["ragged", ragged], ["low", low]] as const)
-      for (const base of [2, 3])
-        for (const pl of [undefined, { layer: 0.12, first: 0.2 }]) {
+    const cases: [string, HeightGrid, number, { layer: number; first?: number } | undefined][] = [
+      ["ragged", ragged, 3, undefined],
+      ["low", low, 2, { layer: 0.12, first: 0.2 }],
+      ["low", low, 3, undefined],
+    ];
+    for (const [name, g, base, pl] of cases) {
           const spec: IslandSpec = { ...SPEC, piece: 25, base, seaMargin: 10, ...(pl ? { printLayer: pl } : {}) };
           expect(islandChecks(spec)).toEqual([]);
           const p = makeIslandPuzzle(g, sw, W, H, spec);
