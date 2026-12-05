@@ -93,27 +93,35 @@ const hasOf = (h: MapHas) => (typeof h === "boolean" ? { water: h, paths: h, roa
 /** A mountain's lochs: PLA Basic Cyan. */
 export const WATER_BLUE = bambu("PLA Basic", "Cyan");
 
-/** The usual ground (the base and sides under the land): PLA Matte Dark Brown (the owner's choice). */
+/** PLA Matte Dark Brown: the usual Midland band (it was the usual base until the base became Marine Blue). */
 export const GROUND_BROWN = bambu("PLA Matte", "Dark Brown");
-/** The usual land bands (the owner's choice): Lowland Dark Green, Upland Nardo Grey, Snow Ivory White — all PLA Matte. */
+/** The usual base (the sides under the land): PLA Matte Marine Blue, as the sea (the owner's choice) — one filament for both. */
+export const USUAL_BASE = SEA_BLUE;
+/** The usual land bands (the owner's choice): Lowland Dark Green, Midland Dark Brown, Upland Nardo Grey, Snow Ivory White — all PLA Matte. */
 export const LOWLAND_GREEN = bambu("PLA Matte", "Dark Green");
+export const MIDLAND_BROWN = GROUND_BROWN;
 export const UPLAND_GREY = bambu("PLA Matte", "Nardo Gray");
 export const SNOW_IVORY = bambu("PLA Matte", "Ivory White");
 /** Ivory White shares #ffffff with PLA Basic Jade White, so the usual colours name its spool. */
 export const USUAL_SPOOLS: Record<string, string> = { [SNOW_IVORY]: bambuCode("PLA Matte", "Ivory White") };
 
-/** The usual island bands: Lowland from the coast, Upland from 45% of the highest ground, Snow from 75%. */
+/**
+ * The usual island bands (the owner's, set up on Arran — Goat Fell 874 m: Midland 230 m, Upland 380 m, Snow 430 m): Lowland
+ * from the coast, Midland from 26% of the highest ground, Upland from 43%, Snow from 49%.
+ */
 export const ISLAND_COLOURS: [string, string, number][] = [
   ["Lowland", LOWLAND_GREEN, 0],
-  ["Upland", UPLAND_GREY, 0.45],
-  ["Snow", SNOW_IVORY, 0.75],
+  ["Midland", MIDLAND_BROWN, 0.26],
+  ["Upland", UPLAND_GREY, 0.43],
+  ["Snow", SNOW_IVORY, 0.49],
 ];
 
-/** The usual mountain bands: Lowland from the lowest ground, Upland from 30% of the way up, Snow from the snow line. */
+/** The usual mountain bands: the island's shares of the way from the lowest ground up; Snow from the snow line when there is one. */
 export const MOUNTAIN_COLOURS: [string, string, number][] = [
   ["Lowland", LOWLAND_GREEN, 0],
-  ["Upland", UPLAND_GREY, 0.3],
-  ["Snow", SNOW_IVORY, 0.8],
+  ["Midland", MIDLAND_BROWN, 0.26],
+  ["Upland", UPLAND_GREY, 0.43],
+  ["Snow", SNOW_IVORY, 0.49],
 ];
 
 /** More colours offered when bands are added: the next unused one (Bambu Lab PLA). */
@@ -163,10 +171,10 @@ export function followedBands(bands: ColourBand[], before: ColourBand[], usual: 
 
 /**
  * The colours a puzzle window starts with (the owner's wish): colour bands, the usual land bands, the base and sides in
- * Dark Brown, water in its own blue, paths red and roads black.
+ * Marine Blue (`USUAL_BASE`; on the island the same filament as the sea), water in its own blue, paths red and roads black.
  */
 export function usualColour(bands: ColourBand[], water: string): ColourSpec {
-  return { mode: "bands", bands, base: GROUND_BROWN, water, paths: PATH_RED, roads: ROAD_BLACK, layer: LAYER_DEFAULT, spools: { ...USUAL_SPOOLS } };
+  return { mode: "bands", bands, base: USUAL_BASE, water, paths: PATH_RED, roads: ROAD_BLACK, layer: LAYER_DEFAULT, spools: { ...USUAL_SPOOLS } };
 }
 
 export const PLAIN_COLOUR: ColourSpec = { mode: "plain", bands: [], base: null, water: null, layer: LAYER_DEFAULT };

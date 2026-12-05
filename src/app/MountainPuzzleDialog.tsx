@@ -35,7 +35,7 @@ import { breakawayParts, breakawaySwaps, FIRST_LAYER, nozzleSwitches, stackedPar
 import { breakawayAdvice, materialName } from "../terrain/puzzleMaterial";
 import { bandsIn, MaterialSelect, useMaterialFollow, usePuzzleMaterial } from "./PuzzleMaterial";
 import { weld, zipStored } from "../geometry/threeMf";
-import { filamentSwaps, filaments as filamentsOf, GROUND_BROWN, mapOnPuzzle, mapRaster, MOST_FILAMENTS, mountainBands, NO_MAP, WATER_BLUE, type ColourSpec, type HeightScale, type PreviewMesh } from "../terrain/colour";
+import { filamentSwaps, filaments as filamentsOf, mapOnPuzzle, mapRaster, MOST_FILAMENTS, mountainBands, NO_MAP, USUAL_BASE, WATER_BLUE, type ColourSpec, type HeightScale, type PreviewMesh } from "../terrain/colour";
 import { ColourDownloads, ColourPanel, useBandsFollow, useColoured, useUsualColour } from "./PuzzleColour";
 import { lochLayers } from "../terrain/groundMarks";
 import { downloadFile, safeFileName } from "./download";
@@ -588,7 +588,7 @@ export function MountainPuzzleDialog() {
   const plaBands = () => (layout ? mountainBands(layout.low, layout.high, snowline) : mountainBands(0, 1000, snowline));
   const usualBands = () => bandsIn(plaBands(), material);
   useBandsFollow(colour, setColour, autoBands, usualBands());
-  useMaterialFollow(colour, setColour, material, { bands: plaBands(), base: GROUND_BROWN, water: WATER_BLUE });
+  useMaterialFollow(colour, setColour, material, { bands: plaBands(), base: USUAL_BASE, water: WATER_BLUE });
   // A preset's colours go in after the material has changed, and count as chosen by hand (the bands stop following).
   const [presetColour, setPresetColour] = useState<ColourSpec | null>(null);
   useEffect(() => {
@@ -1113,7 +1113,7 @@ export function MountainPuzzleDialog() {
             usual={usualBands}
             slots={amsSlotsOf(printer)}
             setSlots={(n) => setPrinter(savePrinter({ amsSlots: n }))}
-            usualBase={GROUND_BROWN}
+            usualBase={USUAL_BASE}
             usualWater={WATER_BLUE}
             has={paintMap}
             roadsAsked={detail === "all"}

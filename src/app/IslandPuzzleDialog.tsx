@@ -16,7 +16,7 @@ import { TIDY_MARKS, WATER_ONLY, type MarkChoice } from "../terrain/mapMarks";
 import { formatGridRef, parseGridRef, type GridPoint } from "../terrain/osGrid";
 import { boundariesOnGrid, boundaryLevels, featuresOnGrid, featureSummary, levelName, MAX_OSM_BYTES, NO_FEATURES, OsmError, readOsm, type MapFeatures, type OsmData, type OsmDetail } from "../terrain/osm";
 import { allPlatesZip, IN_PLACE_SETTINGS, plate3mf, platesByLevel, platesFor, platesInPlace, TOWER_ROOM, towerWhere, type BedRect } from "../terrain/puzzle3mf";
-import { GROUND_BROWN, islandBands, mapOnPuzzle, mapRaster, NO_MAP, SEA_BLUE, type HeightScale } from "../terrain/colour";
+import { islandBands, mapOnPuzzle, mapRaster, NO_MAP, SEA_BLUE, USUAL_BASE, type HeightScale } from "../terrain/colour";
 import { undersideLoops } from "../terrain/topOutline";
 import { MOST_SEA_MARGIN, nearbyAtFirst, SEA_MARGIN, seaPreview, withNearby, withSea } from "../terrain/islandSea";
 import { ColourDownloads, ColourPanel, useBandsFollow, useColoured, useUsualColour } from "./PuzzleColour";
@@ -273,7 +273,7 @@ export function IslandPuzzleDialog() {
   const usualBands = bandsIn(islandBands(lastHigh.current), material);
   const [colour, setColour, autoBands] = useUsualColour(usualBands, SEA_BLUE);
   useBandsFollow(colour, setColour, autoBands, usualBands);
-  useMaterialFollow(colour, setColour, material, { bands: islandBands(lastHigh.current), base: GROUND_BROWN, water: SEA_BLUE });
+  useMaterialFollow(colour, setColour, material, { bands: islandBands(lastHigh.current), base: USUAL_BASE, water: SEA_BLUE });
   // A preset's colours go in after the material has changed (so they aren't swapped for the new material's usual ones),
   // and count as chosen by hand: the bands no longer follow the ground.
   const [presetColour, setPresetColour] = useState<ColourSpec | null>(null);
@@ -1295,7 +1295,7 @@ export function IslandPuzzleDialog() {
             usual={() => bandsIn(islandBands(lastHigh.current), material)}
             slots={amsSlotsOf(printer)}
             setSlots={(n) => setPrinter(savePrinter({ amsSlots: n }))}
-            usualBase={GROUND_BROWN}
+            usualBase={USUAL_BASE}
             usualWater={SEA_BLUE}
             has={paintMap}
             roadsAsked={detail === "all"}

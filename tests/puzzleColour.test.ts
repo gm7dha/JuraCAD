@@ -156,11 +156,11 @@ describe("band edges", () => {
   });
 
   it("offers the usual colours", () => {
-    expect(islandBands(500).map((b) => b.name)).toEqual(["Lowland", "Upland", "Snow"]);
-    expect(mountainBands(300, 1300, 1000).map((b) => b.name)).toEqual(["Lowland", "Upland", "Snow"]);
-    expect(mountainBands(300, 1300, 1000)[2]).toMatchObject({ from: 1000, snow: true });
+    expect(islandBands(500).map((b) => b.name)).toEqual(["Lowland", "Midland", "Upland", "Snow"]);
+    expect(mountainBands(300, 1300, 1000).map((b) => b.name)).toEqual(["Lowland", "Midland", "Upland", "Snow"]);
+    expect(mountainBands(300, 1300, 1000)[3]).toMatchObject({ from: 1000, snow: true });
     // Base and water the same colour here, so one filament.
-    expect(filaments(islandSpec("bands")).map((f) => f.uses.join("+"))).toEqual(["Base+Water", "Lowland", "Upland", "Snow"]);
+    expect(filaments(islandSpec("bands")).map((f) => f.uses.join("+"))).toEqual(["Base+Water", "Lowland", "Midland", "Upland", "Snow"]);
     expect(colourProblems(islandSpec("bands"))).toEqual([]);
     expect(colourProblems({ ...islandSpec("bands"), bands: islandBands(500).slice(0, 1) })[0]).toMatch(/between 2 and 8/);
     const many = { ...islandSpec("bands"), bands: Array.from({ length: 8 }, (_, i) => ({ name: `Band ${i + 1}`, colour: `#00000${i}`, from: i * 50 })), water: "#123456" };
@@ -564,10 +564,10 @@ describe("red paths and black roads", () => {
     expect(raster.roads).toBe(true);
     expect(raster.water).toBe(false);
     const fs = filaments(spec("bands"), raster);
-    expect(fs.map((f) => f.uses.join("+"))).toEqual(["Base", "Lowland", "Upland", "Snow", "Paths", "Roads"]);
+    expect(fs.map((f) => f.uses.join("+"))).toEqual(["Base", "Lowland", "Midland", "Upland", "Snow", "Paths", "Roads"]);
     expect(filaments(spec("bands"), { water: true, paths: false, roads: false }).some((f) => f.uses.includes("Paths"))).toBe(false);
     expect(filaments({ ...spec("bands"), paths: null }, raster).some((f) => f.uses.includes("Paths"))).toBe(false);
-    expect(colourWarnings(spec("bands"), raster).some((w) => /6 filaments/.test(w))).toBe(true);
+    expect(colourWarnings(spec("bands"), raster).some((w) => /7 filaments/.test(w))).toBe(true);
   });
 
   it("paints only the grooves: path triangles on the footpath and track, road triangles on the road", () => {

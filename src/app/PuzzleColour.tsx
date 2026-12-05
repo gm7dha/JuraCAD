@@ -73,7 +73,7 @@ export function ColourPanel({
   material?: PuzzleMaterial;
   spec: ColourSpec;
   setSpec: (s: ColourSpec) => void;
-  /** The usual bands for the ground loaded now (Lowland, Upland, Snow). */
+  /** The usual bands for the ground loaded now (Lowland, Midland, Upland, Snow). */
   usual: () => ColourBand[];
   usualBase: string | null;
   usualWater: string;
