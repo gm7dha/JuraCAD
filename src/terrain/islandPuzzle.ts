@@ -20,7 +20,7 @@ import { coastAgrees, coastMask, LEFT_OUT_BELOW } from "./coastline";
 import { BUILDING_LEAST, groundMarks, onPrintLayer, PRINT_LAYER, type GroundMarks, type PrintLayers } from "./groundMarks";
 import { cutGrooves, type GrooveIndex } from "./grooveCut";
 import { smoothedFeatures } from "./smoothLines";
-import { maskRings, MOST_SEA_MARGIN, SEA_BELOW, seaBand } from "./islandSea";
+import { maskRings, MOST_SEA_MARGIN, seaBand } from "./islandSea";
 import type { Body, PuzzlePiece } from "./mountainPuzzle";
 import { NO_FEATURES, type MapFeatures, type OsmLineKind } from "./osm";
 import { bestRoom, centredRooms, platesInPlace, roomScale, towerCorner, towerSpot, type BedRect } from "./puzzle3mf";
@@ -66,7 +66,7 @@ export interface IslandSpec {
   onePiece?: boolean;
   /**
    * A border of sea round the coast (mm on the puzzle; missing or 0: none, the puzzle is the land alone): every cell that
-   * isn't land within this of the kept land is printed as flat sea a little below the base, cut into pieces with the land.
+   * isn't land within this of the kept land is printed as flat sea level with the coast (or `seaStep` below it), cut into pieces with the land.
    */
   seaMargin?: number;
   /**
@@ -78,9 +78,15 @@ export interface IslandSpec {
   /**
    * The sea's top this high above the bed (mm; with a border or a rectangle of sea), so the puzzle sits flush in a base
    * board of that thickness (JuraCUT's "Base for a printed puzzle"): the sea goes on the print layer boundary nearest it
-   * (`seaTopOn`) whatever the base, which must stand at least a layer above it. Missing: as before.
+   * (`seaTopOn`) whatever the base, which must stand at least a layer above it (with `seaStep`) or as high (flush). Missing: as before.
    */
   seaTop?: number;
+  /**
+   * The sea a step below the coast (mm; with a border or a rectangle of sea): its top at least this far — and at least a
+   * print layer — under the land's base, so a low coast shows in one colour (v0.137–v0.141's way, `SEA_BELOW`). Missing:
+   * the sea is flush with the coast — its top the print layer at or just under the base, the land at 0 m `FLUSH_RISE` above it.
+   */
+  seaStep?: number;
 }
 
 /**
@@ -254,13 +260,17 @@ export function islandChecks(spec: IslandSpec): string[] {
   if (!(spec.relief >= 0 && spec.relief <= 150)) out.push("The highest ground should be between 0 and 150 mm above the base.");
   if (!spec.onePiece && !(spec.fit >= 0 && spec.fit <= 0.5)) out.push("The fit gap should be between 0 and 0.5 mm.");
   if (spec.seaMargin !== undefined && !(spec.seaMargin >= 0 && spec.seaMargin <= MOST_SEA_MARGIN)) out.push(`The border of sea should be between 0 and ${MOST_SEA_MARGIN} mm.`);
-  if ((spec.seaMargin || spec.seaFill) && spec.base < SEA_LEAST_BASE) out.push(`With a border of sea, the base should be at least ${SEA_LEAST_BASE} mm thick, so the sea can sit a layer below the coast.`);
+  const stepped = spec.seaStep !== undefined;
+  if (stepped && !(spec.seaStep! >= 0.2 && spec.seaStep! <= MOST_SEA_STEP)) out.push(`The sea's step below the coast should be between 0.2 and ${MOST_SEA_STEP} mm.`);
+  if (stepped && (spec.seaMargin || spec.seaFill) && spec.base < SEA_LEAST_BASE) out.push(`With a border of sea, the base should be at least ${SEA_LEAST_BASE} mm thick, so the sea can sit a layer below the coast.`);
   if (spec.seaTop !== undefined) {
     if (!spec.seaMargin && !spec.seaFill) out.push("The sea's height is for a puzzle with sea round it: choose a border of sea or fill the whole rectangle.");
     else if (!(spec.seaTop >= LEAST_BASE && spec.seaTop <= 25)) out.push(`The sea's height should be between ${LEAST_BASE} and 25 mm.`);
     else {
       const top = seaTopOn(spec.seaTop, spec.printLayer);
-      if (spec.base < top + (spec.printLayer?.layer ?? PRINT_LAYER) - 1e-9) out.push(`With the sea ${round2(top)} mm high, the base should be at least ${round2(top + (spec.printLayer?.layer ?? PRINT_LAYER))} mm thick, so the coast stands above the sea.`);
+      if (!stepped) {
+        if (spec.base < top - 1e-9) out.push(`With the sea ${round2(top)} mm high, the base should be at least ${round2(top)} mm thick, so the coast is level with the sea.`);
+      } else if (spec.base < top + (spec.printLayer?.layer ?? PRINT_LAYER) - 1e-9) out.push(`With the sea ${round2(top)} mm high, the base should be at least ${round2(top + (spec.printLayer?.layer ?? PRINT_LAYER))} mm thick, so the coast stands above the sea.`);
     }
   }
   if (spec.inPlace && !(spec.scale <= 1 + 1e-9)) out.push("Printed put together, the whole island has to fit on the bed — the scale can be at most 100%.");
@@ -274,9 +284,30 @@ export function seaTopOn(seaTop: number, layers?: PrintLayers): number {
   return Math.round(onPrintLayer(seaTop, 0, layers?.layer, layers?.first ?? layers?.layer) * 1e6) / 1e6;
 }
 
-/** The base that puts the sea `seaTop` high with the coast `SEA_BELOW` above it, as a border of sea usually has it (mm). */
-export function baseForSeaTop(seaTop: number, layers?: PrintLayers): number {
-  return Math.round((seaTopOn(seaTop, layers) + SEA_BELOW) * 1e6) / 1e6;
+/**
+ * The base that puts the sea `seaTop` high with the coast `step` above it (mm): 0 = flush (the usual), the sea level with
+ * the land at 0 m; else the step a border of sea is asked to keep below the coast (`IslandSpec.seaStep`).
+ */
+export function baseForSeaTop(seaTop: number, layers?: PrintLayers, step = 0): number {
+  return Math.round((seaTopOn(seaTop, layers) + step) * 1e6) / 1e6;
+}
+
+/** The step below the coast when the sea's is ticked (mm): `SEA_BELOW`, as v0.137 made it; at most this much. */
+export const MOST_SEA_STEP = 5;
+/**
+ * With the sea flush with the coast, the land at 0 m (and the lowest ground) stands this far (mm) above the sea's top: far
+ * less than a print layer, so the slicer prints both on the same layer, but the sea's flat top is never one surface with
+ * flat land at the base's height (colour bands would take that land into the water's part, and the preview paint it blue).
+ */
+export const FLUSH_RISE = 0.02;
+
+/** The sea's top flush with a base `base` mm thick: the print layer boundary at or just under it (never above the coast). */
+export function flushSeaTop(base: number, layers?: PrintLayers): number {
+  const layer = layers?.layer ?? PRINT_LAYER;
+  const first = layers?.first ?? layer;
+  let z = onPrintLayer(base, 0, layer, first);
+  if (z > base + 1e-9 && z - layer >= first - 1e-9) z -= layer;
+  return Math.round(z * 1e6) / 1e6;
 }
 
 /** A small seeded random number maker (mulberry32). */
@@ -1315,9 +1346,13 @@ function buildIsland(
 
   // Each piece's mesh.
   const lift = spec.relief / Math.max(high, 1);
+  // With sea flush with the coast, the lowest land stands a hair above it (`FLUSH_RISE`), as in one piece.
+  const flushSea = !!band && spec.seaStep === undefined;
   const plainTop = one
     ? (x: number, y: number) => spec.base + Math.max(ONE_PIECE_RISE, Math.max(0, ground(x, y)) * lift)
-    : (x: number, y: number) => spec.base + Math.max(0, ground(x, y)) * lift;
+    : flushSea
+      ? (x: number, y: number) => spec.base + Math.max(FLUSH_RISE, Math.max(0, ground(x, y)) * lift)
+      : (x: number, y: number) => spec.base + Math.max(0, ground(x, y)) * lift;
   let top = plainTop;
   let meshTop = plainTop;
   let fine: ((x: number, y: number) => number) | undefined;
@@ -1343,19 +1378,22 @@ function buildIsland(
     m.water?.snap((level, x, y) => {
       const z = onPrintLayer(Math.max(level, LEAST_BASE), 0, pl?.layer, pl?.first ?? pl?.layer);
       const up = z < LEAST_BASE - 1e-9 ? z + (pl?.layer ?? PRINT_LAYER) : z;
-      // The border of sea stays at least a print layer — and `SEA_BELOW` — below the land's base at the coast (rounding up
+      // The border of sea stays at least a print layer — and `seaStep`, when asked — below the land's base at the coast (rounding up
       // to the base's least height must never lift it level with the coast).
       const [i, j] = [Math.floor(x / cell), Math.floor(y / cell)];
       const isBand = w++ === bandWater || (!!band && i >= 0 && j >= 0 && i < nx && j < ny && band[j * nx + i] === 1);
       if (!isBand) return up;
       // A sea height asked for: exactly there (the base was checked to stand above it).
       if (spec.seaTop !== undefined) return seaTopOn(spec.seaTop, pl);
+      // Flush with the coast (the usual): the print layer at or just under the base, the land at 0 m a hair above it.
+      if (spec.seaStep === undefined) return flushSeaTop(spec.base, pl);
+      const below = spec.seaStep;
       const step = pl?.layer ?? PRINT_LAYER;
       let sea = up;
-      // At least `SEA_BELOW` under it, so the coast stands clear of the sea as a real step in one colour too.
+      // At least `seaStep` under it, so the coast stands clear of the sea as a real step in one colour too.
       // (Only the print layer is a must; the rest only down to the thinnest base.)
       while (sea > spec.base - step + 1e-9 && sea - step > 0) sea -= step;
-      while (sea > spec.base - SEA_BELOW + 1e-9 && sea - step >= LEAST_BASE - 1e-9) sea -= step;
+      while (sea > spec.base - below + 1e-9 && sea - step >= LEAST_BASE - 1e-9) sea -= step;
       return sea;
     });
     if (band && m.water) {

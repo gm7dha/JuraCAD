@@ -189,32 +189,45 @@ describe("a sea that sits flush in a base board", () => {
     return Math.max(bump(x, y, -0.15, 0, 0.2), bump(x, y, 0.3, 0.25, 0.06, 80));
   });
 
-  it("puts the sea's top on the print layer nearest the height asked, the base a millimetre above it", () => {
+  it("puts the sea's top on the print layer nearest the height asked, the base level with it (or a step above)", () => {
     expect(seaTopOn(3)).toBeCloseTo(3, 9);
     expect(seaTopOn(3.05)).toBeCloseTo(3, 9);
     expect(seaTopOn(3.13)).toBeCloseTo(3.2, 9);
     expect(seaTopOn(3, { layer: 0.28, first: 0.2 })).toBeCloseTo(3.0, 9);
     expect(seaTopOn(3, { layer: 0.12 })).toBeCloseTo(3.0, 9);
-    expect(baseForSeaTop(3)).toBeCloseTo(3 + SEA_BELOW, 9);
+    expect(baseForSeaTop(3)).toBeCloseTo(3, 9);
+    expect(baseForSeaTop(3.05)).toBeCloseTo(3, 9);
+    expect(baseForSeaTop(3, undefined, SEA_BELOW)).toBeCloseTo(3 + SEA_BELOW, 9);
   });
 
   it("prints the sea's flat top exactly there", () => {
     const p = makeIslandPuzzle(grid, sw, W, H, { ...SPEC, seaFill: true, seaTop: 3, base: baseForSeaTop(3) });
     expect(p.seaLevel).toBeCloseTo(3, 6);
     expect(p.groundAt(p.width * 0.95, p.height * 0.5)).toBeCloseTo(3, 6);
-    // Each piece's highest point over the open sea is the sea's top: nothing pokes above the frame there.
+    // The land stands on its own heights, from the sea's level up (flush: the base is the sea's height).
     expect(p.groundAt(p.width * 0.35, p.height * 0.5)).toBeGreaterThan(4);
+    for (const q of p.pieces) {
+      const v = q.bodies[0].vertices;
+      for (let i = 2; i < v.length; i += 3) if (v[i] > 0.5) expect(v[i]).toBeGreaterThanOrEqual(3 - 1e-9);
+    }
     // With a border of sea too.
     const b = makeIslandPuzzle(grid, sw, W, H, { ...SPEC, seaMargin: 6, seaTop: 4.55, base: baseForSeaTop(4.55) });
     expect(b.seaLevel).toBeCloseTo(4.6, 6);
-    // Without it: as before.
+    // A step below the coast, as v0.141 had it.
+    const st = makeIslandPuzzle(grid, sw, W, H, { ...SPEC, seaFill: true, seaStep: SEA_BELOW, seaTop: 3, base: baseForSeaTop(3, undefined, SEA_BELOW) });
+    expect(st.seaLevel).toBeCloseTo(3, 6);
+    // Without it: flush with the coast.
     const usual = makeIslandPuzzle(grid, sw, W, H, { ...SPEC, seaFill: true });
-    expect(usual.seaLevel).toBeLessThanOrEqual(SPEC.base - SEA_BELOW + 1e-9);
+    expect(usual.seaLevel).toBeCloseTo(SPEC.base, 9);
+    const usualStep = makeIslandPuzzle(grid, sw, W, H, { ...SPEC, seaFill: true, seaStep: SEA_BELOW });
+    expect(usualStep.seaLevel).toBeLessThanOrEqual(SPEC.base - SEA_BELOW + 1e-9);
   });
 
   it("asks for sea round it and a base standing above it", () => {
     expect(islandChecks({ ...SPEC, seaTop: 3, base: 4 })[0]).toMatch(/sea round it/);
-    expect(islandChecks({ ...SPEC, seaFill: true, seaTop: 3, base: 3 })[0]).toMatch(/at least 3.2 mm/);
+    expect(islandChecks({ ...SPEC, seaFill: true, seaTop: 3, base: 3, seaStep: SEA_BELOW })[0]).toMatch(/at least 3.2 mm/);
+    expect(islandChecks({ ...SPEC, seaFill: true, seaTop: 3, base: 3 })).toEqual([]);
+    expect(islandChecks({ ...SPEC, seaFill: true, seaTop: 3, base: 2.8 })[0]).toMatch(/at least 3 mm/);
     expect(islandChecks({ ...SPEC, seaFill: true, seaTop: 3, base: 4 })).toEqual([]);
     expect(islandChecks({ ...SPEC, seaFill: true, seaTop: 40, base: 41 })[0]).toMatch(/between/);
   });
@@ -223,6 +236,10 @@ describe("a sea that sits flush in a base board", () => {
     expect(readIslandValues({ ...ISLAND_PRESET_USUAL, seaTop: 3 }).seaTop).toBe(3);
     expect("seaTop" in readIslandValues({ ...ISLAND_PRESET_USUAL })).toBe(false);
     expect("seaTop" in readIslandValues({ ...ISLAND_PRESET_USUAL, seaTop: "3" })).toBe(false);
+    // The step below the coast: kept when saved; an older preset (or none saved) is flush, as the owner asked.
+    expect(readIslandValues({ ...ISLAND_PRESET_USUAL, seaStep: 1 }).seaStep).toBe(1);
+    expect("seaStep" in readIslandValues({ ...ISLAND_PRESET_USUAL })).toBe(false);
+    expect("seaStep" in readIslandValues({ ...ISLAND_PRESET_USUAL, seaStep: 9 })).toBe(false);
   });
 });
 

@@ -1,7 +1,7 @@
 /**
  * A border of sea round an island puzzle's coast (pure): every cell that isn't land within `margin` mm of the kept land —
  * following the coast's shape, filling a strait narrower than twice the margin and the inlets — is printed too, as flat
- * sea a little below the land's base. Land is never turned to sea; land left out (other islands, the mainland) inside the
+ * sea level with the land's base (or a step below it, `IslandSpec.seaStep`). Land is never turned to sea; land left out (other islands, the mainland) inside the
  * border is printed as sea. Also the nearby small islands a list island may take in (`withNearby`).
  */
 import { distanceTransform, type IslandOnly } from "./islandPuzzle";
