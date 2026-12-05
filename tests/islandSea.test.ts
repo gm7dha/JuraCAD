@@ -5,10 +5,11 @@
  * with every dovetail catching, colour bands put the sea on the water filament with every part closed, and nearby small
  * islands of a list island come in only when ticked.
  */
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { bandParts, filaments, GROUND_BROWN, islandBands, mapOnPuzzle, mapRaster, meshCheck, SEA_BLUE, type ColourSpec } from "../src/terrain/colour";
 import { gridFrom, heightAt, type HeightGrid } from "../src/terrain/elevation";
-import { borderShrinkNote, distanceTransform, featuresForIsland, ISLAND_DEFAULTS, LEAST_BASE, makeIslandPuzzle, type IslandPuzzle, type IslandSpec } from "../src/terrain/islandPuzzle";
+import { borderShrinkNote, distanceTransform, featuresForIsland, FLUSH_RISE, flushSeaTop, ISLAND_DEFAULTS, islandChecks, LEAST_BASE, makeIslandPuzzle, type IslandPuzzle, type IslandSpec } from "../src/terrain/islandPuzzle";
 import { maskRings, SEA_BELOW, seaBand, seaPreview, withNearby, withSea } from "../src/terrain/islandSea";
 import { ISLANDS } from "../src/terrain/islands";
 import { closedMesh } from "../src/terrain/waterPart";
@@ -124,11 +125,11 @@ describe("the sea band (pure)", () => {
 
 describe("a border of sea round the coast", () => {
   it("is at least the margin wide all round a ragged coast, the land keeping its ground", () => {
-    const p = makeIslandPuzzle(ragged, sw, W, H, { ...SPEC, piece: 25, seaMargin: 10 });
+    const p = makeIslandPuzzle(ragged, sw, W, H, { ...SPEC, piece: 25, seaMargin: 10, seaStep: SEA_BELOW });
     const plain = makeIslandPuzzle(ragged, sw, W, H, { ...SPEC, piece: 25 });
     expect(p.sea?.length).toBeGreaterThan(0);
     expect(p.seaLevel).toBeDefined();
-    // The sea's top: below the base at the coast, on a print layer.
+    // The sea's top (a step asked for): below the base at the coast, on a print layer.
     expect(p.seaLevel!).toBeLessThan(SPEC.base);
     // A clear step: at least SEA_BELOW under the coast (a 0.6 mm step was hardly there on a low coast).
     expect(p.seaLevel!).toBeLessThanOrEqual(SPEC.base - SEA_BELOW + 1e-9);
@@ -266,11 +267,11 @@ describe("a border of sea round the coast", () => {
       for (const piece of [15, 35]) for (const seed of [1, 2]) oneSolidEach(makeIslandPuzzle(g, sw, W, H, { ...SPEC, piece, seed, seaMargin: 10 }), `${name} ${piece} mm pattern ${seed}`);
   });
 
-  it("the sea stays a print layer below the coast, however thin the base", () => {
-    expect(() => makeIslandPuzzle(ragged, sw, W, H, { ...SPEC, piece: 35, base: 1.5, seaMargin: 10 })).toThrow(/at least 2 mm/);
+  it("with a step asked for, the sea stays a print layer below the coast, however thin the base", () => {
+    expect(() => makeIslandPuzzle(ragged, sw, W, H, { ...SPEC, piece: 35, base: 1.5, seaMargin: 10, seaStep: SEA_BELOW })).toThrow(/at least 2 mm/);
     for (const base of [2, 2.1, 3])
       for (const pl of [undefined, { layer: 0.28 }, { layer: 0.12 }, { layer: 0.2, first: 0.24 }]) {
-        const p = makeIslandPuzzle(ragged, sw, W, H, { ...SPEC, piece: 35, base, seaMargin: 10, ...(pl ? { printLayer: pl } : {}) });
+        const p = makeIslandPuzzle(ragged, sw, W, H, { ...SPEC, piece: 35, base, seaMargin: 10, seaStep: SEA_BELOW, ...(pl ? { printLayer: pl } : {}) });
         const layer = pl?.layer ?? 0.2;
         expect(p.seaLevel!, `base ${base} layer ${layer}`).toBeLessThanOrEqual(base - layer + 1e-9);
         expect(p.seaLevel!).toBeGreaterThan(0.9);
@@ -294,6 +295,122 @@ describe("a border of sea round the coast", () => {
     const b = makeIslandPuzzle(ragged, sw, W, H, { ...SPEC, piece: 30, seaMargin: 0 });
     expect(b.pieces.map((q) => Array.from(q.bodies[0].vertices))).toEqual(a.pieces.map((q) => Array.from(q.bodies[0].vertices)));
     expect(b.sea).toBeUndefined();
+  });
+});
+
+describe("the sea flush with the coast (the usual)", () => {
+  /** Everything a puzzle's meshes hold, as a short hash. */
+  const meshHash = (p: IslandPuzzle) => {
+    const h = createHash("sha256");
+    for (const q of p.pieces)
+      for (const b of q.bodies) {
+        h.update(new Float64Array(Array.from(b.vertices)));
+        h.update(new Int32Array(Array.from(b.triangles)));
+      }
+    return h.digest("hex").slice(0, 16);
+  };
+  const low = grid((x, y, a, e, n) => Math.max(0, (1 - (Math.hypot(x / 0.33, y / 0.31) + 0.12 * Math.sin(a * 9) + 0.07 * Math.sin(a * 23 + 1) + 0.04 * Math.sin(e / 70) * Math.cos(n / 80))) * 25));
+
+  it("puts the sea's top on the print layer at or just under the base, never above the coast", () => {
+    expect(flushSeaTop(3)).toBeCloseTo(3, 9);
+    expect(flushSeaTop(3.1)).toBeCloseTo(3, 9);
+    expect(flushSeaTop(2.5, { layer: 0.12 })).toBeCloseTo(2.4, 9);
+    expect(flushSeaTop(3, { layer: 0.12, first: 0.2 })).toBeCloseTo(2.96, 9);
+    expect(flushSeaTop(3, { layer: 0.28, first: 0.2 })).toBeCloseTo(3, 9);
+  });
+
+  it("the sea's top is the height the land at 0 m prints at: no coast cell below it, the land rising from it", () => {
+    const cases: [string, HeightGrid, number, { layer: number; first?: number } | undefined][] = [
+      ["ragged", ragged, 3, undefined],
+      ["low", low, 2, { layer: 0.12, first: 0.2 }],
+      ["low", low, 3, undefined],
+    ];
+    for (const [name, g, base, pl] of cases) {
+          const spec: IslandSpec = { ...SPEC, piece: 25, base, seaMargin: 10, ...(pl ? { printLayer: pl } : {}) };
+          expect(islandChecks(spec)).toEqual([]);
+          const p = makeIslandPuzzle(g, sw, W, H, spec);
+          const what = `${name} base ${base} layers ${pl?.layer ?? 0.2}`;
+          expect(p.seaLevel!, what).toBeCloseTo(flushSeaTop(base, pl), 9);
+          // Less than a print layer under the base (none at all when the base is on one), never above it.
+          expect(p.seaLevel!, what).toBeLessThanOrEqual(base + 1e-9);
+          expect(p.seaLevel!, what).toBeGreaterThan(base - (pl?.layer ?? 0.2));
+          if (base === 3 && !pl) expect(p.seaLevel!).toBeCloseTo(3, 9);
+          // Every corner of every piece above the bed: at the sea's level or above (the land at 0 m a hair above it, the
+          // same print layer), so there's no step down at the coast.
+          let atSea = 0;
+          for (const q of p.pieces) {
+            const v = q.bodies[0].vertices;
+            for (let i = 2; i < v.length; i += 3) {
+              if (v[i] < 1e-9) continue;
+              expect(v[i], what).toBeGreaterThanOrEqual(p.seaLevel! - 1e-9);
+              if (Math.abs(v[i] - p.seaLevel!) < 1e-6) atSea++;
+            }
+          }
+          expect(atSea).toBeGreaterThan(100);
+          // On a raster: land a little in from the coast is at least the base, and as high as without the border
+          // wherever it's higher than the hair; sea is exactly the sea's level.
+          const plain = makeIslandPuzzle(g, sw, W, H, { ...spec, seaMargin: undefined });
+          const r = 0.5;
+          for (let y = 2; y < p.height - 2; y += r)
+            for (let x = 2; x < p.width - 2; x += r) {
+              const land = [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].every(([dx, dy]) => isLandAt(g, p, x + dx, y + dy));
+              if (!land) continue;
+              const z = p.groundAt(x, y);
+              expect(z, what).toBeGreaterThanOrEqual(base + FLUSH_RISE - 1e-9);
+              expect(z, what).toBeGreaterThan(p.seaLevel!);
+              if (plain.groundAt(x, y) > base + FLUSH_RISE + 1e-6) expect(z).toBeCloseTo(plain.groundAt(x, y), 6);
+            }
+          oneSolidEach(p, what);
+        }
+  });
+
+  it("colour bands on a low coast: the sea its own water part, the coast still showing, every part closed and adding up", () => {
+    for (const fill of [false, true]) {
+      const spec: IslandSpec = { ...SPEC, piece: 35, ...(fill ? { seaFill: true } : { seaMargin: 10 }) };
+      const p = makeIslandPuzzle(low, sw, W, H, spec);
+      const map = mapRaster(mapOnPuzzle(withSea(featuresForIsland({ lines: [], shapes: [], names: [] }, p.k).features, p.sea), p.origin.e, p.origin.n, p.k), p.width, p.height);
+      const scale = { z0: spec.base, h0: 0, mmPerM: spec.relief / Math.max(p.high, 1) };
+      const cspec: ColourSpec = { mode: "bands", bands: islandBands(p.high), base: GROUND_BROWN, water: SEA_BLUE, layer: 0.2 };
+      const waterN = filaments(cspec, map).find((f) => f.colour === SEA_BLUE.toLowerCase())!.n;
+      let water = 0;
+      let land = 0;
+      for (const q of p.pieces) {
+        const parts = bandParts(q.bodies, q.z0, { spec: cspec, scale, map });
+        const whole = meshCheck(q.bodies[0].vertices, q.bodies[0].triangles).volume;
+        let sum = 0;
+        for (const part of parts) {
+          expect(closedMesh(part), `${fill ? "rectangle" : "border"} piece ${q.name} filament ${part.filament}`).toBe(true);
+          const vol = meshCheck(part.vertices, part.triangles).volume;
+          sum += vol;
+          // The sea's water part reaches the sea's top; the land's parts above it are another filament.
+          if (part.filament === waterN && !part.paint) water += vol;
+          else if (part.filament !== waterN && part.high > p.seaLevel! - 1e-6) land += vol;
+        }
+        expect(Math.abs(sum - whole) / whole).toBeLessThan(1e-8);
+      }
+      expect(water).toBeGreaterThan(0);
+      expect(land).toBeGreaterThan(0);
+      // The plain preview paints only the sea blue: no land at the sea's level.
+      for (const q of p.pieces) {
+        const pv = seaPreview(q.bodies, p.seaLevel!);
+        for (let t = 0; t < pv.pos.length; t += 9)
+          if (pv.col[t] < 0.4) for (let k = 0; k < 3; k++) expect(Math.abs(pv.pos[t + k * 3 + 2] - p.seaLevel!)).toBeLessThan(1e-6);
+      }
+    }
+  });
+
+  it("a step below the coast, when asked, is exactly as v0.141 made it", () => {
+    const pinned: [Partial<IslandSpec>, number, string][] = [
+      [{ seaMargin: 10 }, 2, "19b9dfa9730253aa"],
+      [{ seaFill: true }, 2, "00d1c63b7d6a7fe0"],
+      [{ seaFill: true, seaTop: 3, base: 4 }, 3, "7495c7b83f18feed"],
+      [{ seaMargin: 8, printLayer: { layer: 0.12 } }, 1.92, "a69fdee5eb38edc1"],
+    ];
+    for (const [s, level, hash] of pinned) {
+      const p = makeIslandPuzzle(ragged, sw, W, H, { ...SPEC, piece: 30, ...s, seaStep: SEA_BELOW } as IslandSpec);
+      expect(p.seaLevel!).toBeCloseTo(level, 9);
+      expect(meshHash(p), JSON.stringify(s)).toBe(hash);
+    }
   });
 });
 

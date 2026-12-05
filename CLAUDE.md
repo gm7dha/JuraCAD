@@ -2330,7 +2330,12 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   under `SEA_LEAST_BASE` 2 with a border is refused by islandChecks; no marks in it; marks' lines clipped to the land (`isLand`). `IslandPuzzle.sea` (rings, OS m) + `seaLevel`; the
   dialog adds the sea to the colour map (`withSea`) so bands' splitWater makes it the water filament and full colour paints it;
   `lochLayers(…, moreWater)`; plain 3D preview `seaPreview` (faces at seaLevel blue); the top view draws it as a water mark (not
-  counted). Put together, the box grows by margin/k (settled in a few rounds), so the island is printed smaller; a warning says
+  counted). Flush (the owner's wish, now the usual): with no `IslandSpec.seaStep` the sea band's level is `flushSeaTop(base)`
+  (the print layer at or just under the base, never above it) and the land stands ≥ base + `FLUSH_RISE` 0.02 (plainTop, as
+  ONE_PIECE_RISE: the same print layer, but never one flat surface with the sea — splitWater would take flat 0 m land into the
+  water's part, seaPreview paint it blue); SEA_LEAST_BASE only with a step. `seaStep` (mm, 0.2…`MOST_SEA_STEP` 5; the window's
+  "Sea a step below the coast", off, 1 mm = SEA_BELOW; presets `seaStep`, missing = flush) = the stepped way above, byte for byte
+  v0.141 (tests/islandSea pins hashes). Put together, the box grows by margin/k (settled in a few rounds), so the island is printed smaller; a warning says
   how much (`borderShrinkNote`: % and both scales, ≥ 1%; the land itself is the same, only scaled). Laid out the scale is the
   whole area's, so the border costs nothing. Lone islets are dropped only under `LEAST_ISLET` 4 mm² (was 20; warned).
   Nearby small islands: `IslandOnly.nearby`
@@ -2384,8 +2389,8 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   LEAST_MARK_WATER — same for every older feature). Loch Ness is ~0.5 mm wide on Scotland: a groove of 2 cells.
   Flush in a base (JuraCUT's "Base for a printed puzzle" — a JuraCUT-only tool, not a shared laser-library design): `IslandSpec.seaTop` (mm; with seaMargin/seaFill; missing = as
   before): the sea band's level is `seaTopOn` (onPrintLayer, nearest boundary of the colour panel's layers), islandChecks wants
-  sea and base ≥ top + a layer; the window's "Sit in a base" (off; 3 mm when ticked, `FLUSH_USUAL`, presets `seaTop`) sets the
-  base to max(base, `baseForSeaTop` = top + SEA_BELOW). The window shows "The finished puzzle: W × H mm" (puzzle.width/height)
+  sea and base ≥ top + a layer (stepped) or ≥ top (flush); the window's "Sit in a base" (off; 3 mm when ticked, `FLUSH_USUAL`, presets `seaTop`) sets the
+  base to `baseForSeaTop(top, layers)` = the sea's top (flush), or max(base, `baseForSeaTop(…, seaStep)`) with a step. The window shows "The finished puzzle: W × H mm" (puzzle.width/height)
   and "Make a base in JuraCUT" → `sendPuzzleBase` (juraLinkApp) → a "puzzle-base" parcel (juraLink.ts `PuzzleBaseInfo`:
   width, height, seaTop, name, details from pure `src/terrain/baseDetails.ts`, islandId; `puzzleBaseText`/`readPuzzleBase`,
   checked; `outline` supported but not sent yet). Tests: tests/islandScotland.

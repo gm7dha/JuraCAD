@@ -38,11 +38,14 @@ describe("a rectangle of sea", () => {
     for (const q of p.pieces) expect(q.joints, `piece ${q.name}`).toBeGreaterThanOrEqual(1);
   });
 
-  it("sits the sea flat below the coast, as the border's", () => {
+  it("sits the sea flat and flush with the coast, as the border's; a step below it when asked", () => {
     expect(p.sea?.length).toBeGreaterThan(0);
     expect(p.seaLevel).toBeDefined();
-    expect(p.seaLevel!).toBeLessThanOrEqual(SPEC.base - SEA_BELOW + 1e-9);
-    expect(p.seaLevel!).toBeGreaterThanOrEqual(LEAST_BASE - 1e-9);
+    expect(p.seaLevel!).toBeCloseTo(SPEC.base, 9);
+    const stepped = makeIslandPuzzle(three, sw, W, H, { ...SPEC, seaFill: true, seaStep: SEA_BELOW });
+    expect(stepped.seaLevel!).toBeLessThanOrEqual(SPEC.base - SEA_BELOW + 1e-9);
+    expect(stepped.seaLevel!).toBeGreaterThanOrEqual(LEAST_BASE - 1e-9);
+    expect(stepped.groundAt(stepped.width * 0.95, stepped.height * 0.5)).toBeCloseTo(stepped.seaLevel!, 6);
     // A point far out at sea, between the small islands, prints at the sea's level.
     expect(p.groundAt(p.width * 0.95, p.height * 0.5)).toBeCloseTo(p.seaLevel!, 6);
     // The big island's top stands on its own heights.
@@ -67,9 +70,13 @@ describe("a rectangle of sea", () => {
     expect(border.width / border.height).not.toBeCloseTo(W / H, 2);
   });
 
-  it("asks for a base thick enough for the sea to sit below the coast", () => {
-    expect(islandChecks({ ...SPEC, seaFill: true, base: 1.5 }).length).toBe(1);
+  it("asks for a base thick enough for the sea to sit below the coast (with a step)", () => {
+    expect(islandChecks({ ...SPEC, seaFill: true, base: 1.5, seaStep: SEA_BELOW }).length).toBe(1);
+    expect(islandChecks({ ...SPEC, seaFill: true, seaStep: SEA_BELOW })).toEqual([]);
+    // Flush, the thinnest base will do.
+    expect(islandChecks({ ...SPEC, seaFill: true, base: 1.5 })).toEqual([]);
     expect(islandChecks({ ...SPEC, seaFill: true })).toEqual([]);
+    expect(islandChecks({ ...SPEC, seaFill: true, seaStep: 0.1 }).length).toBe(1);
   });
 
   it("leaves a plain build alone (no sea)", () => {

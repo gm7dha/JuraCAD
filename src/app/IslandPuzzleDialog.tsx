@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CUSTOM_PRINTER, printerOf, PRINTERS } from "../model/printBed";
 import { areaProblem, readHeights, zoomFor, type HeightGrid } from "../terrain/elevation";
-import { baseForSeaTop, coastFits, COAST_UNUSED, featuresForIsland, seaTopOn, IN_PLACE_FIT, ISLAND_DEFAULTS, islandChecks, type Coast, type IslandBuilt, type IslandCuts, type IslandLand, type IslandOnly, type IslandSpec } from "../terrain/islandPuzzle";
+import { baseForSeaTop, coastFits, COAST_UNUSED, featuresForIsland, MOST_SEA_STEP, seaTopOn, IN_PLACE_FIT, ISLAND_DEFAULTS, islandChecks, type Coast, type IslandBuilt, type IslandCuts, type IslandLand, type IslandOnly, type IslandSpec } from "../terrain/islandPuzzle";
 import { BOUNDARY_LEVELS, boundaryQuery, fetchCovers, ISLANDS, MARKS_MOST, marksQuery, placeArea, type MarksFetched } from "../terrain/islands";
 import { askOverpass, type OverpassAsk } from "../terrain/overpass";
 import { TIDY_MARKS, WATER_ONLY, type MarkChoice } from "../terrain/mapMarks";
@@ -18,7 +18,7 @@ import { boundariesOnGrid, boundaryLevels, featuresOnGrid, featureSummary, level
 import { allPlatesZip, IN_PLACE_SETTINGS, plate3mf, platesByLevel, platesFor, platesInPlace, TOWER_ROOM, towerWhere, type BedRect } from "../terrain/puzzle3mf";
 import { islandBands, mapOnPuzzle, mapRaster, NO_MAP, SEA_BLUE, USUAL_BASE, type HeightScale } from "../terrain/colour";
 import { undersideLoops } from "../terrain/topOutline";
-import { MOST_SEA_MARGIN, nearbyAtFirst, SEA_MARGIN, seaPreview, withNearby, withSea } from "../terrain/islandSea";
+import { MOST_SEA_MARGIN, nearbyAtFirst, SEA_BELOW, SEA_MARGIN, seaPreview, withNearby, withSea } from "../terrain/islandSea";
 import { ColourDownloads, ColourPanel, useBandsFollow, useColoured, useUsualColour } from "./PuzzleColour";
 import { bandsIn, MaterialSelect, useMaterialFollow, usePuzzleMaterial } from "./PuzzleMaterial";
 import { lochLayers } from "../terrain/groundMarks";
@@ -196,6 +196,10 @@ export function IslandPuzzleDialog() {
   // The sea's top at a set height, so the puzzle sits flush in a base board that thick (JuraCUT's base): off, or the height (mm).
   const [flush, setFlush] = useState(false);
   const [seaTop, setSeaTop] = useState(FLUSH_USUAL);
+  // The sea a step below the coast (v0.137–v0.141's way, so a low coast shows in one colour): off — flush with the coast,
+  // the owner's wish — or the step (mm).
+  const [stepOn, setStepOn] = useState(false);
+  const [seaStep, setSeaStep] = useState(SEA_BELOW);
   // How the island is cut: into pieces, along boundaries, or not at all — one solid model ("one").
   const [cutBy, setCutBy] = useState<"pieces" | "boundaries" | "one">("pieces");
   const onePiece = cutBy === "one";
@@ -654,6 +658,7 @@ export function IslandPuzzleDialog() {
     seaMm,
     ...(seaFill ? { seaFill: true } : {}),
     ...(flush ? { seaTop } : {}),
+    ...(stepOn ? { seaStep } : {}),
     nearby: [...nearby],
     nearbyOff: [...nearbyAtFirst(ISLANDS.find((i) => i.id === islandId)?.only)].filter((id) => !nearby.has(id)),
     detail,
@@ -679,6 +684,8 @@ export function IslandPuzzleDialog() {
     setSeaFill(!!v.seaFill);
     setFlush(v.seaTop !== undefined);
     if (v.seaTop !== undefined) setSeaTop(v.seaTop);
+    setStepOn(v.seaStep !== undefined);
+    if (v.seaStep !== undefined) setSeaStep(v.seaStep);
     setDetail(v.detail);
     setMarks(v.marks);
     setTowerOff(v.towerOff);
@@ -719,7 +726,9 @@ export function IslandPuzzleDialog() {
     // Lochs' flat tops on the colour panel's layers (only with water, so other layer changes don't rebuild).
     ...layersNow,
     ...(seaFill ? { seaFill: true } : seaOn && seaMm > 0 ? { seaMargin: seaMm } : {}),
-    ...(flushTop !== null ? { seaTop, base: Math.max(spec.base, baseForSeaTop(seaTop, layersNow.printLayer)) } : {}),
+    ...(hasSea && stepOn ? { seaStep } : {}),
+    // In a base: flush, the base is the sea's height (the land at 0 m level with it); with a step, that much above it.
+    ...(flushTop !== null ? { seaTop, base: stepOn ? Math.max(spec.base, baseForSeaTop(seaTop, layersNow.printLayer, seaStep)) : baseForSeaTop(seaTop, layersNow.printLayer) } : {}),
   };
   const problems = islandChecks(fullSpec);
   const specKey = JSON.stringify(fullSpec);
@@ -1246,14 +1255,32 @@ export function IslandPuzzleDialog() {
           </div>
           {seaFill && (
             <p className="muted small">
-              The whole area (after any trims) is printed as one rectangle: the land as usual, and everything else flat sea a little below it, cut into pieces
+              The whole area (after any trims) is printed as one rectangle: the land as usual, and everything else flat sea level with the coast, cut into pieces
               with the land — so every island, however small, is held in the puzzle by the sea round it. Land left out (the mainland running off the edge,
               say) is printed as sea too. Put together, the whole rectangle fills the bed. In colour the sea prints in the water's colour.
             </p>
           )}
           {!seaFill && seaOn && (
             <p className="muted small">
-              The sea follows the coast's shape, flat and a little below the land, and is cut into pieces with it (so narrow bits of land get more to hold on to). Where two coasts are close, the sea between them is printed too; sea lochs and inlets come out as sea. In colour it prints in the water's colour.
+              The sea follows the coast's shape, flat and level with the coast, and is cut into pieces with it (so narrow bits of land get more to hold on to). Where two coasts are close, the sea between them is printed too; sea lochs and inlets come out as sea. In colour it prints in the water's colour.
+            </p>
+          )}
+          {hasSea && (
+            <div className="mountain-row">
+              <span>Sea's height</span>
+              <span>
+                <label className="mountain-check">
+                  <input type="checkbox" checked={stepOn} onChange={(e) => setStepOn(e.target.checked)} /> Sea a step below the coast:
+                </label>{" "}
+                {numberBox(seaStep, (v) => setSeaStep(v), 0.2, 0.2, MOST_SEA_STEP, "mm", !stepOn)}
+              </span>
+            </div>
+          )}
+          {hasSea && (
+            <p className="muted small">
+              {stepOn
+                ? "The sea's flat top sits this far below the coast, so the coastline stands out as a little cliff — handy for a low coast in a single colour. In colour the sea's colour already shows the coast, so you won't need it then."
+                : "The sea's flat top is level with the land at sea level, so there's no step at the coast: the land rises straight out of the sea. In colour the sea's colour shows the coast. For a low coast in a single colour, tick “Sea a step below the coast” so the coastline stands out."}
             </p>
           )}
           {hasSea && (
@@ -1271,7 +1298,9 @@ export function IslandPuzzleDialog() {
           {hasSea && flush && flushTop !== null && (
             <p className="muted small">
               The sea's flat top comes out {fmt2(flushTop)} mm above the bed{Math.abs(flushTop - seaTop) > 1e-6 ? ` — the print layer nearest ${fmt2(seaTop)} mm` : ", on a print layer"}
-              {fullSpec.base > spec.base + 1e-6 ? `, so the base is ${fmt2(fullSpec.base)} mm at the coast (the land stands ${fmt2(fullSpec.base - flushTop)} mm above the sea)` : ""}. Drop the
+              {stepOn
+                ? fullSpec.base > spec.base + 1e-6 ? `, so the base is ${fmt2(fullSpec.base)} mm at the coast (the land stands ${fmt2(fullSpec.base - flushTop)} mm above the sea)` : ""
+                : `, and the base is the same ${fmt2(fullSpec.base)} mm at the coast, so the land rises straight from the sea`}. Drop the
               puzzle into a frame board {fmt2(flushTop)} mm thick (JuraCUT's “Base for a printed puzzle”, below) and the sea is level with the frame.
             </p>
           )}

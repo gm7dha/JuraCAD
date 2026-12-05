@@ -8,6 +8,11 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.144 — The sea sits flush with the coast
+- The island puzzle's border of sea and rectangle of sea now sit level with the land at sea level — no step down at the coast.
+- New tick "Sea a step below the coast" (off; 1 mm) brings back the old step, handy for low coasts printed in one colour.
+- Sit in a base: with the sea flush, the base is the sea's height, so the land rises straight from the sea.
+
 ## v0.143 — Scotland with or without Shetland
 - Island puzzle: Scotland has a new "Shetland (with Fair Isle and Foula)" tick, on at first. Untick it and Shetland is left out and the area ends just north of Orkney, so the rest of Scotland prints about 30% bigger.
 - Unticking St Kilda now also pulls the area's west side in to the Outer Hebrides.
