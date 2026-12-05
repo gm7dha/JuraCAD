@@ -8,6 +8,11 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.143 — Scotland with or without Shetland
+- Island puzzle: Scotland has a new "Shetland (with Fair Isle and Foula)" tick, on at first. Untick it and Shetland is left out and the area ends just north of Orkney, so the rest of Scotland prints about 30% bigger.
+- Unticking St Kilda now also pulls the area's west side in to the Outer Hebrides.
+- Presets remember both ticks.
+
 ## v0.142 — The usual puzzle colours: a Marine Blue base and a Midland band
 - The Island and Mountain puzzles start in your colours: a Marine Blue base, then Lowland (Dark Green), a new Midland (Dark Brown), Upland (Nardo Gray) and Snow (Ivory White), all PLA Matte.
 - Band heights follow the ground: Midland from 26% of the highest point, Upland 43%, Snow 49% (Arran: 230, 380, 430 m); the mountain's snow still starts at the snow line.
