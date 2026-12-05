@@ -230,10 +230,10 @@ describe("Scotland with or without Shetland (and St Kilda)", () => {
       return m[j * nx + i] === 1;
     });
     const without = make();
-    keepLand(without, nx, ny, "all", [], onlyCells(withNearby(S.only, new Set(["st-kilda"])), sw, cell));
+    keepLand(without, nx, ny, "all", [], onlyCells(withNearby(S.only, new Set(["st-kilda"]))!, sw, cell));
     expect(kept(without)).toEqual(spots.map((s) => s[3]));
     const withIt = make();
-    keepLand(withIt, nx, ny, "all", [], onlyCells(withNearby(S.only, nearbyAtFirst(S.only)), sw, cell));
+    keepLand(withIt, nx, ny, "all", [], onlyCells(withNearby(S.only, nearbyAtFirst(S.only))!, sw, cell));
     expect(kept(withIt)).toEqual([true, true, true, true, true]);
   });
 
