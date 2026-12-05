@@ -12,7 +12,7 @@ import { breakawayParts, freeBreakawaySlot, layerPlates, nozzleSwitches, stacked
 import { baseFor, makeMountainPuzzle, MOUNTAIN_DEFAULTS, type MountainSpec, type PuzzlePiece } from "../src/terrain/mountainPuzzle";
 import { bandPlateFiles, FILAMENT, plateFiles, platesByLevel } from "../src/terrain/puzzle3mf";
 import { bandPuzzle, platedParts, plateSwaps } from "../src/terrain/colourFiles";
-import { filamentSwaps, filaments, GROUND_BROWN, type BandPart, mapRaster, meshCheck, mountainBands, NO_MAP, PATH_RED, ROAD_BLACK, USUAL_SPOOLS, usualColour, WATER_BLUE } from "../src/terrain/colour";
+import { filamentSwaps, filaments, GROUND_BROWN, type BandPart, mapRaster, meshCheck, mountainBands, NO_MAP, PATH_RED, ROAD_BLACK, USUAL_BASE, USUAL_SPOOLS, usualColour, WATER_BLUE } from "../src/terrain/colour";
 import { breakawayAdvice, changeMaterial, inMaterial, matchNotes, MATERIAL_CHOICES, USUAL_MATERIAL } from "../src/terrain/puzzleMaterial";
 import { PRINTERS } from "../src/model/printBed";
 
@@ -31,7 +31,14 @@ describe("the usual PLA writes what it wrote before", () => {
     const f = plateFiles(pl.plates[0], "t", undefined, FILAMENT);
     expect([h16(f.model), h16(f.config)]).toEqual(["6132ab9c40259f5c", "77dbd4ed76b4d2dd"]);
     const pz = makeMountainPuzzle(hill, W, H, { ...SPEC, snowline: null });
-    const spec = usualColour(mountainBands(pz.layout.low, pz.layout.high, 1000), WATER_BLUE);
+    // The usual colours as they were then (Dark Brown base; Lowland, Upland from 30%, Snow), so the writer is what's tested.
+    const r = Math.max(pz.layout.high - pz.layout.low, 10);
+    const nice = (m: number) => (Math.abs(m) < 50 ? Math.round(m) : Math.round(m / 10) * 10);
+    const old = mountainBands(pz.layout.low, pz.layout.high, 1000);
+    const spec = {
+      ...usualColour([old[0], { ...old[2], from: nice(pz.layout.low + 0.3 * r) }, old[3]], WATER_BLUE),
+      base: GROUND_BROWN,
+    };
     const ctx = { spec, scale: { z0: baseFor(pz.spec), h0: pz.layout.low, mmPerM: pz.layout.k * pz.spec.exaggeration }, map: mapRaster(NO_MAP, 100, 100) };
     const banded = bandPuzzle(pz.pieces, ctx);
     const plates = platesByLevel(pz.pieces, BED);
@@ -150,15 +157,18 @@ describe("the X2D's second nozzle", () => {
 
 describe("the puzzle's material", () => {
   const bands = mountainBands(0, 1000, 800);
-  const usual = { bands: bands.map((b) => b.colour), base: GROUND_BROWN, water: WATER_BLUE, paths: PATH_RED, roads: ROAD_BLACK };
+  const usual = { bands: bands.map((b) => b.colour), base: USUAL_BASE, water: WATER_BLUE, paths: PATH_RED, roads: ROAD_BLACK };
 
   it("moves the usual colours to PETG HF's nearest, named after their PETG HF spools", () => {
     const pla = usualColour(bands, WATER_BLUE);
     const petg = changeMaterial(pla, usual, USUAL_MATERIAL, "PETG HF", USUAL_SPOOLS);
     const fs = filaments(petg, true);
+    // Base (Marine Blue) and water (Cyan) both become Lake Blue in PETG HF: one filament.
     expect(fs.length).toBe(7);
-    // The base stays a brown (not Upland's grey).
-    expect(fs.find((f) => f.uses.includes("Base"))!.spool).toBe("Peanut Brown (PETG HF)");
+    expect(fs.find((f) => f.uses.includes("Base"))!.uses).toEqual(["Base", "Water"]);
+    expect(fs.find((f) => f.uses.includes("Base"))!.spool).toBe("Lake Blue (PETG HF)");
+    // Midland stays a brown (not Upland's grey).
+    expect(fs.find((f) => f.uses.includes("Midland"))!.spool).toBe("Peanut Brown (PETG HF)");
     expect(fs.find((f) => f.uses.includes("Lowland"))!.spool).toBe("Forest Green (PETG HF)");
     for (const f of fs) expect(f.spool).toMatch(/\(PETG HF\)$/);
     expect(fs.find((f) => f.uses.includes("Snow"))!.spool).toBe("White (PETG HF)");

@@ -10,13 +10,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CUSTOM_PRINTER, printerOf, PRINTERS } from "../model/printBed";
 import { areaProblem, readHeights, zoomFor, type HeightGrid } from "../terrain/elevation";
 import { baseForSeaTop, coastFits, COAST_UNUSED, featuresForIsland, MOST_SEA_STEP, seaTopOn, IN_PLACE_FIT, ISLAND_DEFAULTS, islandChecks, type Coast, type IslandBuilt, type IslandCuts, type IslandLand, type IslandOnly, type IslandSpec } from "../terrain/islandPuzzle";
-import { BOUNDARY_LEVELS, boundaryQuery, fetchCovers, ISLANDS, MARKS_MOST, marksQuery, type MarksFetched } from "../terrain/islands";
+import { BOUNDARY_LEVELS, boundaryQuery, fetchCovers, ISLANDS, MARKS_MOST, marksQuery, placeArea, type MarksFetched } from "../terrain/islands";
 import { askOverpass, type OverpassAsk } from "../terrain/overpass";
 import { TIDY_MARKS, WATER_ONLY, type MarkChoice } from "../terrain/mapMarks";
 import { formatGridRef, parseGridRef, type GridPoint } from "../terrain/osGrid";
 import { boundariesOnGrid, boundaryLevels, featuresOnGrid, featureSummary, levelName, MAX_OSM_BYTES, NO_FEATURES, OsmError, readOsm, type MapFeatures, type OsmData, type OsmDetail } from "../terrain/osm";
 import { allPlatesZip, IN_PLACE_SETTINGS, plate3mf, platesByLevel, platesFor, platesInPlace, TOWER_ROOM, towerWhere, type BedRect } from "../terrain/puzzle3mf";
-import { GROUND_BROWN, islandBands, mapOnPuzzle, mapRaster, NO_MAP, SEA_BLUE, type HeightScale } from "../terrain/colour";
+import { islandBands, mapOnPuzzle, mapRaster, NO_MAP, SEA_BLUE, USUAL_BASE, type HeightScale } from "../terrain/colour";
 import { undersideLoops } from "../terrain/topOutline";
 import { MOST_SEA_MARGIN, nearbyAtFirst, SEA_BELOW, SEA_MARGIN, seaPreview, withNearby, withSea } from "../terrain/islandSea";
 import { ColourDownloads, ColourPanel, useBandsFollow, useColoured, useUsualColour } from "./PuzzleColour";
@@ -66,7 +66,7 @@ interface Area {
 
 const blobOf = (bytes: Uint8Array, type: string) => new Blob([new Uint8Array(bytes)], { type });
 
-function areaFrom(source: Source, islandId: string, ref: string, km: [number, number], osm: { name: string; data: OsmData } | null): Area | string {
+function areaFrom(source: Source, islandId: string, ref: string, km: [number, number], osm: { name: string; data: OsmData } | null, nearby: ReadonlySet<string>): Area | string {
   if (source === "osm") {
     if (!osm) return "Choose an OpenStreetMap file (.osm): on openstreetmap.org, zoom to the island, press Export and save the file.";
     const a = osmIslandArea(osm.data, osm.name);
@@ -74,7 +74,9 @@ function areaFrom(source: Source, islandId: string, ref: string, km: [number, nu
   }
   if (source === "island") {
     const isl = ISLANDS.find((i) => i.id === islandId) ?? ISLANDS[0];
-    return areaProblem(isl.sw, isl.width, isl.height, MOST, zoomFor(isl.sw, isl.width, isl.height)) ?? { ...isl };
+    // Nearby islands left out may bring its sides in (Scotland without Shetland): the same numbers when none do.
+    const box = placeArea(isl, nearby);
+    return areaProblem(box.sw, box.width, box.height, MOST, zoomFor(box.sw, box.width, box.height)) ?? { ...isl, ...box };
   }
   const centre = parseGridRef(ref);
   const [width, height] = [km[0] * 1000, km[1] * 1000];
@@ -183,6 +185,7 @@ export function IslandPuzzleDialog() {
   // Chosen from the list by hand: a list entry may start the window its own way (Scotland: a rectangle of sea, lochs in).
   const chooseIsland = (id: string) => {
     setIslandId(id);
+    setNearby(firstNearby(id));
     const start = ISLANDS.find((i) => i.id === id)?.start;
     if (start?.seaFill) setSeaFill(true);
     if (start?.lochs) {
@@ -197,7 +200,6 @@ export function IslandPuzzleDialog() {
   // the owner's wish — or the step (mm).
   const [stepOn, setStepOn] = useState(false);
   const [seaStep, setSeaStep] = useState(SEA_BELOW);
-  useEffect(() => setNearby(firstNearby(islandId)), [islandId]);
   // How the island is cut: into pieces, along boundaries, or not at all — one solid model ("one").
   const [cutBy, setCutBy] = useState<"pieces" | "boundaries" | "one">("pieces");
   const onePiece = cutBy === "one";
@@ -277,7 +279,7 @@ export function IslandPuzzleDialog() {
   const usualBands = bandsIn(islandBands(lastHigh.current), material);
   const [colour, setColour, autoBands] = useUsualColour(usualBands, SEA_BLUE);
   useBandsFollow(colour, setColour, autoBands, usualBands);
-  useMaterialFollow(colour, setColour, material, { bands: islandBands(lastHigh.current), base: GROUND_BROWN, water: SEA_BLUE });
+  useMaterialFollow(colour, setColour, material, { bands: islandBands(lastHigh.current), base: USUAL_BASE, water: SEA_BLUE });
   // A preset's colours go in after the material has changed (so they aren't swapped for the new material's usual ones),
   // and count as chosen by hand: the bands no longer follow the ground.
   const [presetColour, setPresetColour] = useState<ColourSpec | null>(null);
@@ -292,9 +294,10 @@ export function IslandPuzzleDialog() {
   const [towerOff, setTowerOff] = useState(false);
   const colourOn = colour.mode !== "plain";
 
-  const area = areaFrom(source, islandId, ref, km, osmFile);
+  const area = areaFrom(source, islandId, ref, km, osmFile, nearby);
   const areaReady = typeof area !== "string";
   const fresh = areaReady && sameArea(loaded?.area ?? null, area);
+  const areaWordsNow = typeof area === "string" ? area : areaKey(area);
   // Too big for one request for its marks: only the big lochs, fetched in pieces (getBigLochs).
   const bigArea = !!used && Math.max(used.width, used.height) > MARKS_MOST;
 
@@ -318,6 +321,16 @@ export function IslandPuzzleDialog() {
       setLoading(false);
     }
   };
+
+  // A nearby island ticked or unticked by hand while the heights were in may change the area (Scotland without Shetland
+  // ends north of Orkney): its heights are then got again at once, as if "Get the heights" was pressed.
+  const tickRefetch = useRef(false);
+  useEffect(() => {
+    if (!tickRefetch.current || loading) return;
+    tickRefetch.current = false;
+    if (areaReady && !fresh) void getHeights();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [areaWordsNow, fresh, loading]);
 
   // The coastline: from the heights' own map file when that has one, else fetched from OpenStreetMap (once per area).
   useEffect(() => {
@@ -658,6 +671,8 @@ export function IslandPuzzleDialog() {
   const loadPreset = (v: IslandPresetValues): string | void => {
     setSource(v.source);
     setIslandId(v.islandId);
+    // Set now, not once the heights are in: a nearby island left out may change the area (Scotland without Shetland).
+    setNearby(v.nearby.length ? new Set(v.nearby) : NO_NEARBY);
     setRef(v.ref);
     setKm(v.km);
     setCutBy(v.cutBy);
@@ -982,18 +997,23 @@ export function IslandPuzzleDialog() {
                   <input
                     type="checkbox"
                     checked={nearby.has(n.id)}
-                    onChange={(e) =>
-                      setNearby((s) => {
-                        const next = new Set(s);
-                        if (e.target.checked) next.add(n.id);
-                        else next.delete(n.id);
-                        return next;
-                      })
-                    }
+                    onChange={(e) => {
+                      const next = new Set(nearby);
+                      if (e.target.checked) next.add(n.id);
+                      else next.delete(n.id);
+                      // Its area changes with this tick (Shetland left out of Scotland): the heights are got again.
+                      const isl = source === "island" ? ISLANDS.find((i) => i.id === islandId) : undefined;
+                      if (fresh && isl) {
+                        const [a, b] = [placeArea(isl, nearby), placeArea(isl, next)];
+                        if (a.sw.e !== b.sw.e || a.sw.n !== b.sw.n || a.width !== b.width || a.height !== b.height) tickRefetch.current = true;
+                      }
+                      setNearby(next);
+                    }}
                   />{" "}
                   {n.name}
                 </label>
               ))}
+              {nearbyIslands.some((n) => n.edges) && <p className="muted small">Left out, the area ends nearer the rest, so it prints bigger.</p>}
               <p className="muted small">
                 {seaFill
                   ? "In the rectangle of sea, everything left out is printed as sea."
@@ -1324,7 +1344,7 @@ export function IslandPuzzleDialog() {
             usual={() => bandsIn(islandBands(lastHigh.current), material)}
             slots={amsSlotsOf(printer)}
             setSlots={(n) => setPrinter(savePrinter({ amsSlots: n }))}
-            usualBase={GROUND_BROWN}
+            usualBase={USUAL_BASE}
             usualWater={SEA_BLUE}
             has={paintMap}
             roadsAsked={detail === "all"}

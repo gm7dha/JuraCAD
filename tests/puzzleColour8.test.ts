@@ -23,6 +23,7 @@ import {
   SEA_BLUE,
   SPARE_COLOURS,
   GROUND_BROWN,
+  USUAL_BASE,
   usualColour,
   WATER_BLUE,
   type ColourSpec,
@@ -123,17 +124,21 @@ describe("Bambu Lab's PLA colours", () => {
 });
 
 describe("Eight filaments", () => {
-  it("start with the owner's colours: Dark Brown ground, Lowland Dark Green, Upland Nardo Grey, Snow Ivory White", () => {
+  it("start with the owner's colours: Marine Blue base, Lowland Dark Green, Midland Dark Brown, Upland Nardo Grey, Snow Ivory White", () => {
+    // The owner's Arran: Goat Fell 874 m — Midland 230 m, Upland 380 m, Snow 430 m.
+    expect(islandBands(874).map((b) => [b.name, b.from])).toEqual([["Lowland", 0], ["Midland", 230], ["Upland", 380], ["Snow", 430]]);
     const usual = usualColour(islandBands(500), SEA_BLUE);
     expect(usual.mode).toBe("bands");
-    expect(usual.bands.map((b) => [b.name, b.from])).toEqual([["Lowland", 0], ["Upland", 230], ["Snow", 380]]);
+    expect(usual.base).toBe(USUAL_BASE);
+    expect(usual.bands.map((b) => [b.name, b.from])).toEqual([["Lowland", 0], ["Midland", 130], ["Upland", 220], ["Snow", 250]]);
     const fs = filaments(usual, raster);
+    // The base and the sea are both Marine Blue: one filament.
     expect(fs.map((f) => [f.uses.join("+"), f.spool])).toEqual([
-      ["Base", "Dark Brown (PLA Matte)"],
+      ["Base+Water", "Marine Blue (PLA Matte)"],
       ["Lowland", "Dark Green (PLA Matte)"],
+      ["Midland", "Dark Brown (PLA Matte)"],
       ["Upland", "Nardo Gray (PLA Matte)"],
       ["Snow", "Ivory White (PLA Matte)"],
-      ["Water", "Marine Blue (PLA Matte)"],
       ["Paths", "Red (PLA Basic)"],
       ["Roads", "Black (PLA Basic)"],
     ]);
@@ -141,15 +146,20 @@ describe("Eight filaments", () => {
     expect(colourWarnings(usual, raster, null, 8)).toEqual([]);
     expect(colourWarnings(usual, raster, null, 4).join(" ")).toMatch(/7 filaments, and one AMS holds 4/);
     const m = mountainBands(200, 1200, 1000);
-    expect(m.map((b) => [b.name, b.from])).toEqual([["Lowland", 200], ["Upland", 500], ["Snow", 1000]]);
-    expect(m[2]).toMatchObject({ snow: true });
-    expect(filaments(usualColour(m, WATER_BLUE), true).map((f) => f.colour)).toEqual([GROUND_BROWN, ...m.map((b) => b.colour), WATER_BLUE, PATH_RED, ROAD_BLACK]);
+    expect(m.map((b) => [b.name, b.from])).toEqual([["Lowland", 200], ["Midland", 460], ["Upland", 630], ["Snow", 1000]]);
+    expect(m[3]).toMatchObject({ snow: true });
+    // No snow line: Snow from 49% of the way up.
+    expect(mountainBands(200, 1200).map((b) => b.from)).toEqual([200, 460, 630, 690]);
+    // The mountain's water is its own Cyan: eight filaments, still within eight slots.
+    const mf = filaments(usualColour(m, WATER_BLUE), true);
+    expect(mf.map((f) => f.colour)).toEqual([USUAL_BASE, ...m.map((b) => b.colour), WATER_BLUE, PATH_RED, ROAD_BLACK]);
+    expect(colourWarnings(usualColour(m, WATER_BLUE), true, null, 8)).toEqual([]);
   });
 
   // The usual colours plus a sand band at the coast: eight filaments.
   const usual = usualColour(islandBands(island.high), SEA_BLUE);
   const spec: ColourSpec = { ...usual, bands: [usual.bands[0], { name: "Grass", colour: bambu("PLA Matte", "Grass Green"), from: Math.round(island.high * 0.2) }, ...usual.bands.slice(1)] };
-  it("fit in eight: four bands, brown ground, sea blue, red paths and black roads — warned about with one AMS only", () => {
+  it("fit in eight: five bands, a Marine Blue base and sea, red paths and black roads — warned about with one AMS only", () => {
     expect(raster.paths && raster.roads && raster.water).toBe(true);
     const fs = filaments(spec, raster);
     expect(fs.length).toBe(MOST_FILAMENTS);
