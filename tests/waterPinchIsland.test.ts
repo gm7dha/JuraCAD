@@ -98,8 +98,12 @@ describe("water slabs on awkward lochs", () => {
     const spec: IslandSpec = { ...ISLAND_DEFAULTS, bed: BED, piece: 25, seed: 1 };
     const isl = makeIslandPuzzle(grids.low, sw, W, H, spec);
     const scale = { z0: spec.base, h0: 0, mmPerM: spec.relief / Math.max(isl.high, 1) };
+    // The usual bands as they were then (Lowland, Upland from 45%, Snow from 75%), so the cutting is what's tested.
+    const [lowland, , upland, snow] = islandBands(isl.high);
+    const at = (f: number) => (f * isl.high < 50 ? Math.round(f * isl.high) : Math.round((f * isl.high) / 10) * 10);
+    const old = [lowland, { ...upland, from: at(0.45) }, { ...snow, from: at(0.75) }];
     const hashes = [0.2, 0.12].map((layer) => {
-      const cspec: ColourSpec = { mode: "bands", bands: islandBands(isl.high), base: GROUND_BROWN, water: SEA_BLUE, layer };
+      const cspec: ColourSpec = { mode: "bands", bands: old, base: GROUND_BROWN, water: SEA_BLUE, layer };
       const map = mapRaster(NO_MAP, isl.width, isl.height);
       const parts = isl.pieces.map((p) => bandParts(p.bodies, p.z0, { spec: cspec, scale, map }).map((q) => [q.filament, Array.from(q.vertices), Array.from(q.triangles)]));
       return createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 16);

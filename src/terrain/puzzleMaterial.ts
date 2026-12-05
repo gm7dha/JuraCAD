@@ -55,7 +55,7 @@ function lab(h: string): [number, number, number] {
 /**
  * How different colour `b` looks from `a` (the one wanted): the CIE76 ΔE*ab with the difference in colourfulness and
  * hue counted 1.5 times, and a grey for a coloured `a` counted `GREY_FOR_COLOUR` further — so a dark green becomes a
- * green and a brown base stays a brown, not a grey of the same darkness.
+ * green and a brown band stays a brown, not a grey of the same darkness.
  */
 export function colourDistance(a: string, b: string): number {
   const [l1, a1, b1] = lab(a);
