@@ -15,6 +15,7 @@
  * gap). Only land is meshed, so rivers end at the coast and the sea stays as it is; grooves fade out over thin parts
  * (dovetails, narrow strips) and never leave the ground thinner than `LEAST_BASE`.
  */
+import { outsideLoops, traceField } from "./footprint";
 import { heightAt, type HeightGrid } from "./elevation";
 import { coastAgrees, coastMask, LEFT_OUT_BELOW } from "./coastline";
 import { BUILDING_LEAST, groundMarks, onPrintLayer, PRINT_LAYER, type GroundMarks, type PrintLayers } from "./groundMarks";
@@ -234,6 +235,12 @@ export interface IslandPuzzle {
   seaLevel?: number;
   /** Dovetails left out as too thin at the neck to hold (missing: none). */
   droppedTabs?: number;
+  /**
+   * The puzzle's outside edge from above, put together (mm, puzzle coordinates; outside loops only, anticlockwise,
+   * simplified to FOOTPRINT_TOL): what a base board's window follows when it isn't a rectangle of sea (`puzzleFootprint`).
+   * Missing: a rectangle of sea.
+   */
+  footprint?: [number, number][][];
   /** The ground's height (mm) at x, y — the one field every piece's top is drawn from, marks and all. */
   groundAt(x: number, y: number): number;
 }
@@ -1503,7 +1510,7 @@ function buildIsland(
   const tabs: IslandTab[] = joined.tabs
     .filter((tb) => indexOf.has(tb.from) && indexOf.has(tb.into))
     .map((tb) => ({ from: indexOf.get(tb.from)!, into: indexOf.get(tb.into)!, at: tb.at, dir: tb.dir, neck: tb.neck, reach: tb.reach }));
-  return { width: W, height: H, origin: { e: sw.e, n: sw.n }, k, high, pieces, alongBoundaries, joins, unjoined, loose, warnings, marks, tabs, groundAt: top, ...(byCoast ? { coastline: true } : {}), ...(seaRings.length ? { sea: seaRings, ...(seaLevel !== undefined ? { seaLevel } : {}) } : {}), ...(crumbs.dropped.length ? { droppedTabs: crumbs.dropped.length } : {}) };
+  return { width: W, height: H, origin: { e: sw.e, n: sw.n }, k, high, pieces, alongBoundaries, joins, unjoined, loose, warnings, marks, tabs, groundAt: top, ...(byCoast ? { coastline: true } : {}), ...(seaRings.length ? { sea: seaRings, ...(seaLevel !== undefined ? { seaLevel } : {}) } : {}), ...(crumbs.dropped.length ? { droppedTabs: crumbs.dropped.length } : {}), ...(!spec.seaFill && pieces.length ? { footprint: puzzleFootprint(piece, nx, ny, cell, one ? ONE_PIECE_FIT : spec.fit) } : {}) };
 }
 
 /**
@@ -2192,6 +2199,31 @@ function wholePiece(piece: Int32Array, nx: number, ny: number, id: number, box: 
  * past it at tab corners, and neighbours could touch) — and, given `plain`, wherever the top differs from the plain
  * ground (map marks). A coarse square beside fine ones takes their points along the side it shares with them.
  */
+/**
+ * Every piece put together, as seen from above: the outside loops of all the cells pieces own, `fit` in from their edge —
+ * traced from the same kind of signed field, squares and crossings as `pieceMesh`, so each piece lies inside it (where
+ * pieces meet the outline runs on across the gap between them). For JuraCUT's base board (a window shaped to the coast).
+ */
+export function puzzleFootprint(piece: Int32Array, nx: number, ny: number, cell: number, fit: number): [number, number][][] {
+  const pad = 2 + Math.ceil(fit / cell);
+  const [w, h] = [nx + 2 * pad, ny + 2 * pad];
+  const inMask = new Uint8Array(w * h);
+  const outMask = new Uint8Array(w * h).fill(1);
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++)
+      if (piece[j * nx + i] >= 0) {
+        const c = (j + pad) * w + i + pad;
+        inMask[c] = 1;
+        outMask[c] = 0;
+      }
+  const dIn = distanceTransform(inMask, w, h);
+  const dOut = distanceTransform(outMask, w, h);
+  const f = new Float64Array(w * h);
+  for (let c = 0; c < w * h; c++) f[c] = (inMask[c] ? Math.sqrt(dOut[c]) - Math.SQRT1_2 : -(Math.sqrt(dIn[c]) - 0.5)) * cell - fit;
+  const X = (i: number) => (i - pad + 0.5) * cell;
+  return outsideLoops(traceField(f, w, h, X, X));
+}
+
 export function pieceMesh(piece: Int32Array, nx: number, ny: number, cell: number, id: number, fit: number, top: (x: number, y: number) => number, plain?: (x: number, y: number) => number): Body | null {
   // The piece's box, with room round it.
   let [i0, j0, i1, j1] = [nx, ny, -1, -1];

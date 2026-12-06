@@ -37,6 +37,7 @@ import { keepCoast, keptCoast } from "./coastKeep";
 import { fetchTilesOf } from "../terrain/coastTiles";
 import { lochFeatures, lochKeepBox, lochLeastArea, lochPerimeter, lochTileQuery, lochTolerance, readLochTile, stitchLochs, LEAST_BIG_LOCH } from "../terrain/lochTiles";
 import { sendPuzzleBase } from "./juraLinkApp";
+import { loopsBox } from "../terrain/footprint";
 import { gridToLatLon } from "../terrain/osGrid";
 import { baseDetails } from "../terrain/baseDetails";
 import { loadTerrainTile } from "./mountainTiles";
@@ -716,7 +717,8 @@ export function IslandPuzzleDialog() {
   const hasSea = seaFill || (seaOn && seaMm > 0);
   const layersNow = lochLayers(colourOn, colour, features, hasSea);
   // Flush in a base board: the sea's top on the print layer nearest the board's thickness, the base raised to stand above it.
-  const flushTop = flush && hasSea ? seaTopOn(seaTop, layersNow.printLayer) : null;
+  // With no sea, the land at sea level (the base) is that high instead, so the frame comes up to the coast.
+  const flushTop = flush ? seaTopOn(seaTop, layersNow.printLayer) : null;
   const fullSpec: IslandSpec = {
     ...(putTogether ? { ...spec, inPlace: true, bed: placeBed, keepOut, tower: colourOn && !towerOff } : { ...spec, bed }),
     ...(onePiece ? { onePiece: true, scale: Math.min(spec.scale, 1) } : {}),
@@ -728,7 +730,11 @@ export function IslandPuzzleDialog() {
     ...(seaFill ? { seaFill: true } : seaOn && seaMm > 0 ? { seaMargin: seaMm } : {}),
     ...(hasSea && stepOn ? { seaStep } : {}),
     // In a base: flush, the base is the sea's height (the land at 0 m level with it); with a step, that much above it.
-    ...(flushTop !== null ? { seaTop, base: stepOn ? Math.max(spec.base, baseForSeaTop(seaTop, layersNow.printLayer, seaStep)) : baseForSeaTop(seaTop, layersNow.printLayer) } : {}),
+    ...(flushTop !== null
+      ? hasSea
+        ? { seaTop, base: stepOn ? Math.max(spec.base, baseForSeaTop(seaTop, layersNow.printLayer, seaStep)) : baseForSeaTop(seaTop, layersNow.printLayer) }
+        : { base: baseForSeaTop(seaTop, layersNow.printLayer) }
+      : {}),
   };
   const problems = islandChecks(fullSpec);
   const specKey = JSON.stringify(fullSpec);
@@ -855,15 +861,21 @@ export function IslandPuzzleDialog() {
   const inPlace = putTogether;
   // Put together: one plate, every piece where it sits in the finished puzzle (it must fit the bed less its margins).
   // The finished puzzle's outside size, as it's put together (mm): what a base board's window is cut to.
-  const finished: [number, number] = puzzle ? [puzzle.width, puzzle.height] : [0, 0];
+  // Not a rectangle of sea: the window follows the puzzle's own outline (the coast, or the border of sea's edge), and the
+  // size is that outline's box.
+  const shape = !fullSpec.seaFill && puzzle?.footprint?.length ? puzzle.footprint : null;
+  const shapeBox = shape ? loopsBox(shape) : null;
+  const finished: [number, number] = shapeBox ? [shapeBox[2] - shapeBox[0], shapeBox[3] - shapeBox[1]] : puzzle ? [puzzle.width, puzzle.height] : [0, 0];
   const makeBase = () => {
     if (!puzzle) return;
+    const windows = shape && shapeBox ? shape.map((r) => r.map(([x, y]): [number, number] => [Math.round((x - shapeBox[0]) * 1000) / 1000, Math.round((y - shapeBox[1]) * 1000) / 1000])) : null;
     const o = puzzle.origin ?? used?.sw ?? loaded?.area.sw ?? { e: 0, n: 0 };
     const mid = gridToLatLon({ e: o.e + puzzle.width / 2 / puzzle.k, n: o.n + puzzle.height / 2 / puzzle.k });
     void sendPuzzleBase({
       width: Math.round(finished[0] * 100) / 100,
       height: Math.round(finished[1] * 100) / 100,
-      ...(fullSpec.seaTop !== undefined && flushTop !== null ? { seaTop: flushTop } : {}),
+      ...(flushTop !== null ? { seaTop: flushTop } : {}),
+      ...(windows ? { windows } : {}),
       name: (source === "island" ? ISLANDS.find((i) => i.id === islandId)?.title : undefined) ?? loaded?.area.name ?? "Island",
       details: baseDetails(mid.lat, mid.lon, puzzle.high, puzzle.k),
       ...(source === "island" ? { islandId } : {}),
@@ -899,8 +911,8 @@ export function IslandPuzzleDialog() {
   };
   const fileName = safeFileName(`${loaded?.area.name ?? "Island"} puzzle`, "Island puzzle");
   // How ground heights sit in the puzzle (base + height × relief / highest), and the map over it, for colouring.
-  const scaleKey = puzzle ? [spec.base, spec.relief, puzzle.high].join(",") : "";
-  const scale: HeightScale | null = useMemo(() => (puzzle ? { z0: spec.base, h0: 0, mmPerM: spec.relief / Math.max(puzzle.high, 1) } : null), [scaleKey]);
+  const scaleKey = puzzle ? [fullSpec.base, spec.relief, puzzle.high].join(",") : "";
+  const scale: HeightScale | null = useMemo(() => (puzzle ? { z0: fullSpec.base, h0: 0, mmPerM: spec.relief / Math.max(puzzle.high, 1) } : null), [scaleKey]);
   const puzzleMap = useMemo(() => (puzzle && loaded ? mapOnPuzzle(withSea(featuresForIsland(features, puzzle.k).features, puzzle.sea), (puzzle.origin ?? used?.sw ?? loaded.area.sw).e, (puzzle.origin ?? used?.sw ?? loaded.area.sw).n, puzzle.k) : NO_MAP), [puzzle, features]);
   const mapSize: [number, number] = puzzle ? [puzzle.width, puzzle.height] : [1, 1];
   const paintMap = useMemo(() => mapRaster(puzzleMap, mapSize[0], mapSize[1]), [puzzleMap]);
@@ -1228,7 +1240,7 @@ export function IslandPuzzleDialog() {
           <div className="mountain-row">
             <span>Base</span>
             <span>
-              {numberBox(spec.base, (v) => set("base", v), 0.5, 1.5, 30, "mm")}
+              {numberBox(flush && !(hasSea && stepOn) ? fullSpec.base : spec.base, (v) => set("base", v), 0.5, 1.5, 30, "mm", flush && !(hasSea && stepOn))}
               <span className="muted small"> thick at the coast</span>
             </span>
           </div>
@@ -1283,25 +1295,29 @@ export function IslandPuzzleDialog() {
                 : "The sea's flat top is level with the land at sea level, so there's no step at the coast: the land rises straight out of the sea. In colour the sea's colour shows the coast. For a low coast in a single colour, tick “Sea a step below the coast” so the coastline stands out."}
             </p>
           )}
-          {hasSea && (
-            <div className="mountain-row">
-              <span>Sit in a base</span>
-              <span>
-                <label className="mountain-check">
-                  <input type="checkbox" checked={flush} onChange={(e) => setFlush(e.target.checked)} /> The sea's top
-                </label>{" "}
-                {numberBox(seaTop, (v) => setSeaTop(v), 0.5, 1.5, 25, "mm", !flush)}
-                <span className="muted small"> above the bed, so it sits flush in a base board that thick</span>
-              </span>
-            </div>
-          )}
-          {hasSea && flush && flushTop !== null && (
+          <div className="mountain-row">
+            <span>Sit in a base</span>
+            <span>
+              <label className="mountain-check">
+                <input type="checkbox" checked={flush} onChange={(e) => setFlush(e.target.checked)} /> {hasSea ? "The sea's top" : "The coast"}
+              </label>{" "}
+              {numberBox(seaTop, (v) => setSeaTop(v), 0.5, 1.5, 25, "mm", !flush)}
+              <span className="muted small"> above the bed, so it sits flush in a base board that thick</span>
+            </span>
+          </div>
+          {flush && flushTop !== null && hasSea && (
             <p className="muted small">
               The sea's flat top comes out {fmt2(flushTop)} mm above the bed{Math.abs(flushTop - seaTop) > 1e-6 ? ` — the print layer nearest ${fmt2(seaTop)} mm` : ", on a print layer"}
               {stepOn
                 ? fullSpec.base > spec.base + 1e-6 ? `, so the base is ${fmt2(fullSpec.base)} mm at the coast (the land stands ${fmt2(fullSpec.base - flushTop)} mm above the sea)` : ""
                 : `, and the base is the same ${fmt2(fullSpec.base)} mm at the coast, so the land rises straight from the sea`}. Drop the
               puzzle into a frame board {fmt2(flushTop)} mm thick (JuraCUT's “Base for a printed puzzle”, below) and the sea is level with the frame.
+            </p>
+          )}
+          {flush && flushTop !== null && !hasSea && (
+            <p className="muted small">
+              The base is {fmt2(flushTop)} mm thick at the coast{Math.abs(flushTop - seaTop) > 1e-6 ? ` (the print layer nearest ${fmt2(seaTop)} mm)` : ""}, in place of the Base above. Drop the puzzle into a frame
+              board {fmt2(flushTop)} mm thick with a window shaped to the coast (JuraCUT's “Base for a printed puzzle”, below): the frame comes up level with the land at the shore, as if it were the sea.
             </p>
           )}
           <div className="mountain-row">
@@ -1389,13 +1405,18 @@ export function IslandPuzzleDialog() {
                       The finished puzzle: {fmt1(finished[0])} × {fmt1(finished[1])} mm
                     </strong>{" "}
                     <span className="muted small">
-                      — its outside edge put together{fullSpec.seaTop !== undefined && flushTop !== null ? `, the sea's top ${fmt2(flushTop)} mm above the bed` : ""}.
+                      — {shape ? `the box round its outline put together (${shape.length === 1 ? "one shape" : `${shape.length} shapes`})` : "its outside edge put together"}
+                      {flushTop !== null ? `, ${hasSea ? "the sea's top" : "the coast"} ${fmt2(flushTop)} mm above the bed` : ""}.
                     </span>
                   </p>
                   <button className="text-button" onClick={makeBase} title="Opens JuraCUT's “Base for a printed puzzle” with this size filled in">
                     Make a base in JuraCUT
                   </button>
-                  <span className="muted small"> A laser-cut board with a window this size (and a backing under it), engraved round the edge.</span>
+                  <span className="muted small">
+                    {shape
+                      ? ` A laser-cut board with a window shaped to the ${hasSea ? "border of sea's edge" : "coast"} (and a backing under it), engraved round the edge.`
+                      : " A laser-cut board with a window this size (and a backing under it), engraved round the edge."}
+                  </span>
                 </div>
               )}
               {puzzle && (
@@ -1403,7 +1424,7 @@ export function IslandPuzzleDialog() {
                   <p>
                     <strong>{onePiece ? (puzzle.pieces.length === 1 ? "Printed as one piece" : `Printed as one piece, with ${puzzle.pieces.length - 1} other ${puzzle.pieces.length === 2 ? "island" : "islands"} beside it`) : `${puzzle.pieces.length} pieces`}</strong>
                     {puzzle.alongBoundaries ? ` cut along ${levelName(usedLevel).toLowerCase()}${named ? ` (${named} named)` : ""}` : ""} — finished{" "}
-                    {placed ? `${Math.round(placed.size[0])} × ${Math.round(placed.size[1])}` : `${Math.round(puzzle.width)} × ${Math.round(puzzle.height)}`} mm, {spec.base} mm thick at the coast and {Math.round(spec.base + spec.relief)} mm
+                    {placed ? `${Math.round(placed.size[0])} × ${Math.round(placed.size[1])}` : `${Math.round(puzzle.width)} × ${Math.round(puzzle.height)}`} mm, {fmt2(fullSpec.base)} mm thick at the coast and {Math.round(fullSpec.base + spec.relief)} mm
                     on the highest ground ({Math.round(puzzle.high)} m){puzzle.sea ? (fullSpec.seaFill ? ", in a rectangle of sea" : `, with ${fullSpec.seaMargin ?? seaMm} mm of sea round the coast`) : ""}. 1 mm is {formatDistance(1 / puzzle.k)} across.
                   </p>
                   <p className="muted">

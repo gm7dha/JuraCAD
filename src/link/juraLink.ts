@@ -93,10 +93,19 @@ export interface PuzzleBaseInfo {
   islandId?: string;
   /** The coast as rings (puzzle mm, y up, 0,0 the puzzle's lower-left corner), made simple. */
   outline?: [number, number][][];
+  /**
+   * The puzzle's outside edge from above, put together, when it isn't a rectangle (it follows the coast, with or without a
+   * border of sea): outside loops, anticlockwise, mm, y up, moved so their box's lower-left corner is (0, 0) — `width` ×
+   * `height` are then that box. The base's window is cut to these, grown by its room. Missing: a rectangle `width` × `height`.
+   */
+  windows?: [number, number][][];
 }
 
 /** The most coast points sent (they're for a small engraved outline). */
 export const MOST_OUTLINE_POINTS = 20_000;
+
+/** The most window-outline points sent (a whole coast, simplified to 0.05 mm). */
+export const MOST_WINDOW_POINTS = 200_000;
 
 /** A puzzle base's details as a parcel's content. */
 export function puzzleBaseText(b: PuzzleBaseInfo): string {
@@ -131,6 +140,18 @@ export function readPuzzleBase(text: string): PuzzleBaseInfo | null {
       rings.push(pts.map(([x, y]) => [x, y]));
     }
     if (rings.length) out.outline = rings;
+  }
+  if (Array.isArray(r.windows)) {
+    // A loop with anything odd in it is left out whole (a window shaped wrongly is worse than none).
+    const rings: [number, number][][] = [];
+    let n = 0;
+    for (const ring of r.windows) {
+      if (!Array.isArray(ring) || ring.length < 3 || n + ring.length > MOST_WINDOW_POINTS) continue;
+      if (!ring.every((p) => Array.isArray(p) && p.length === 2 && p.every((q) => typeof q === "number" && Number.isFinite(q) && Math.abs(q) <= 10000))) continue;
+      n += ring.length;
+      rings.push((ring as [number, number][]).map(([x, y]) => [x, y]));
+    }
+    if (rings.length) out.windows = rings;
   }
   return out;
 }
