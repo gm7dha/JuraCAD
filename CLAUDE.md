@@ -2394,6 +2394,15 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   and "Make a base in JuraCUT" → `sendPuzzleBase` (juraLinkApp) → a "puzzle-base" parcel (juraLink.ts `PuzzleBaseInfo`:
   width, height, seaTop, name, details from pure `src/terrain/baseDetails.ts`, islandId; `puzzleBaseText`/`readPuzzleBase`,
   checked; `outline` supported but not sent yet). Tests: tests/islandScotland.
+  Base shaped to the coast (the owner's wish): every non-rectangle puzzle (no sea, or a border of sea) carries
+  `IslandPuzzle.footprint` (buildIsland's `puzzleFootprint`: all cells pieces own, signed field less the fit as `pieceMesh`
+  makes it, traced by pure `src/terrain/footprint.ts` `traceField` (pieceMesh's squares/saddle rule), outside loops only,
+  Douglas–Peucker `FOOTPRINT_TOL` 0.05; each piece lies inside it; an islet in a lagoon is its own loop). The dialog's
+  "finished" size is then the footprint's box (`loopsBox`) and the parcel carries `windows` (loops moved so their box starts
+  at 0, 0; juraLink `MOST_WINDOW_POINTS`; a ring with any bad point is dropped whole; missing = the rectangle). "Sit in a base"
+  is offered with no sea too ("The coast"): base = `baseForSeaTop` (the land at 0 m at the frame's thickness), no `seaTop` in
+  the spec; the parcel's `seaTop` is that height. The colour scale's z0 and the summary use fullSpec.base. Tests:
+  tests/islandFootprint.
   Shetland (with Fair Isle and Foula): nearby "shetland", ticked, leaveOut 3 (e ≥ 300, n ≥ 1062 km). `NearbyIsland.edges`
   ({n,e,s,w} grid m) = where the area's sides come in when it's unticked; pure `placeArea(place, chosen)` (islands.ts; nothing
   to bring in = the place's own `sw` object) feeds the dialog's `areaFrom`, so heights, coast and lochs are fetched for the

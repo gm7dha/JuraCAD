@@ -8,6 +8,11 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.145 — A base shaped to the coast
+- "Make a base in JuraCUT" now works for island puzzles that follow the coast (no sea, or a border of sea): JuraCUT gets the puzzle's own outline, so the base's window is cut to the island's shape instead of a rectangle.
+- "Sit in a base" works without any sea too: the land at sea level comes out as high as the frame board is thick.
+- The finished size shown is the box round the puzzle's outline.
+
 ## v0.144 — The sea sits flush with the coast
 - The island puzzle's border of sea and rectangle of sea now sit level with the land at sea level — no step down at the coast.
 - New tick "Sea a step below the coast" (off; 1 mm) brings back the old step, handy for low coasts printed in one colour.
