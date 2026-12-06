@@ -16,6 +16,7 @@
  * (dovetails, narrow strips) and never leave the ground thinner than `LEAST_BASE`.
  */
 import { outsideLoops, traceField } from "./footprint";
+import type { PushedTogether } from "./settle";
 import { heightAt, type HeightGrid } from "./elevation";
 import { coastAgrees, coastMask, LEFT_OUT_BELOW } from "./coastline";
 import { BUILDING_LEAST, groundMarks, onPrintLayer, PRINT_LAYER, type GroundMarks, type PrintLayers } from "./groundMarks";
@@ -241,6 +242,11 @@ export interface IslandPuzzle {
    * Missing: a rectangle of sea.
    */
   footprint?: [number, number][][];
+  /**
+   * The puzzle with its pieces pushed together (settle.ts `pushedTogether`): what a base board's window is cut to. Worked
+   * out by the window's worker, not by makeIslandPuzzle (missing there, and for a puzzle in one piece).
+   */
+  pushed?: PushedTogether;
   /** The ground's height (mm) at x, y — the one field every piece's top is drawn from, marks and all. */
   groundAt(x: number, y: number): number;
 }
