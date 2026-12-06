@@ -99,6 +99,12 @@ export interface PuzzleBaseInfo {
    * `height` are then that box. The base's window is cut to these, grown by its room. Missing: a rectangle `width` × `height`.
    */
   windows?: [number, number][][];
+  /**
+   * The puzzle with its pieces pushed together, as they close up when the base stands on a stand (each join's gap and the
+   * dovetails' play taken up): its size and, when it isn't a rectangle, its outline (as `windows`). The window is cut to
+   * this, so no gap gathers at its top. Missing (older JuraCADs): the window is cut to `width` × `height` / `windows`.
+   */
+  pushed?: { width: number; height: number; windows?: [number, number][][] };
 }
 
 /** The most coast points sent (they're for a small engraved outline). */
@@ -141,19 +147,33 @@ export function readPuzzleBase(text: string): PuzzleBaseInfo | null {
     }
     if (rings.length) out.outline = rings;
   }
-  if (Array.isArray(r.windows)) {
-    // A loop with anything odd in it is left out whole (a window shaped wrongly is worse than none).
-    const rings: [number, number][][] = [];
-    let n = 0;
-    for (const ring of r.windows) {
-      if (!Array.isArray(ring) || ring.length < 3 || n + ring.length > MOST_WINDOW_POINTS) continue;
-      if (!ring.every((p) => Array.isArray(p) && p.length === 2 && p.every((q) => typeof q === "number" && Number.isFinite(q) && Math.abs(q) <= 10000))) continue;
-      n += ring.length;
-      rings.push((ring as [number, number][]).map(([x, y]) => [x, y]));
+  const windows = readWindows(r.windows);
+  if (windows) out.windows = windows;
+  if (r.pushed && typeof r.pushed === "object") {
+    const q = r.pushed as Record<string, unknown>;
+    // Pushed together it can only be smaller than as built, and never by much.
+    const fits = (v: unknown, built: number) => size(v) && (v as number) <= built + 0.01 && (v as number) >= built * 0.8;
+    if (fits(q.width, out.width) && fits(q.height, out.height)) {
+      const pw = readWindows(q.windows);
+      // A shape only when there's one as built too (else the window is a rectangle either way).
+      out.pushed = { width: q.width as number, height: q.height as number, ...(pw && out.windows ? { windows: pw } : {}) };
     }
-    if (rings.length) out.windows = rings;
   }
   return out;
+}
+
+/** Window outlines as sent, checked: a loop with anything odd in it is left out whole (a window shaped wrongly is worse than none). */
+function readWindows(v: unknown): [number, number][][] | null {
+  if (!Array.isArray(v)) return null;
+  const rings: [number, number][][] = [];
+  let n = 0;
+  for (const ring of v) {
+    if (!Array.isArray(ring) || ring.length < 3 || n + ring.length > MOST_WINDOW_POINTS) continue;
+    if (!ring.every((p) => Array.isArray(p) && p.length === 2 && p.every((q) => typeof q === "number" && Number.isFinite(q) && Math.abs(q) <= 10000))) continue;
+    n += ring.length;
+    rings.push((ring as [number, number][]).map(([x, y]) => [x, y]));
+  }
+  return rings.length ? rings : null;
 }
 
 export interface ChannelLike {

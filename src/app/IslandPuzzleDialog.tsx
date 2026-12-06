@@ -866,9 +866,15 @@ export function IslandPuzzleDialog() {
   const shape = !fullSpec.seaFill && puzzle?.footprint?.length ? puzzle.footprint : null;
   const shapeBox = shape ? loopsBox(shape) : null;
   const finished: [number, number] = shapeBox ? [shapeBox[2] - shapeBox[0], shapeBox[3] - shapeBox[1]] : puzzle ? [puzzle.width, puzzle.height] : [0, 0];
+  // Pushed together (as the pieces close up when the base stands on a stand): the base's window is cut to this.
+  const pushedShape = shape && puzzle?.pushed?.footprint?.length ? puzzle.pushed.footprint : null;
+  const pushedBox = pushedShape ? loopsBox(pushedShape) : null;
+  const pushed: [number, number] | null = pushedBox ? [pushedBox[2] - pushedBox[0], pushedBox[3] - pushedBox[1]] : puzzle?.pushed && !shape ? [puzzle.pushed.width, puzzle.pushed.height] : null;
+  const atOrigin = (rings: [number, number][][], box: [number, number, number, number]) =>
+    rings.map((r) => r.map(([x, y]): [number, number] => [Math.round((x - box[0]) * 1000) / 1000, Math.round((y - box[1]) * 1000) / 1000]));
   const makeBase = () => {
     if (!puzzle) return;
-    const windows = shape && shapeBox ? shape.map((r) => r.map(([x, y]): [number, number] => [Math.round((x - shapeBox[0]) * 1000) / 1000, Math.round((y - shapeBox[1]) * 1000) / 1000])) : null;
+    const windows = shape && shapeBox ? atOrigin(shape, shapeBox) : null;
     const o = puzzle.origin ?? used?.sw ?? loaded?.area.sw ?? { e: 0, n: 0 };
     const mid = gridToLatLon({ e: o.e + puzzle.width / 2 / puzzle.k, n: o.n + puzzle.height / 2 / puzzle.k });
     void sendPuzzleBase({
@@ -876,6 +882,9 @@ export function IslandPuzzleDialog() {
       height: Math.round(finished[1] * 100) / 100,
       ...(flushTop !== null ? { seaTop: flushTop } : {}),
       ...(windows ? { windows } : {}),
+      ...(pushed && pushed[0] <= finished[0] + 0.01 && pushed[1] <= finished[1] + 0.01
+        ? { pushed: { width: Math.round(pushed[0] * 100) / 100, height: Math.round(pushed[1] * 100) / 100, ...(pushedShape && pushedBox ? { windows: atOrigin(pushedShape, pushedBox) } : {}) } }
+        : {}),
       name: (source === "island" ? ISLANDS.find((i) => i.id === islandId)?.title : undefined) ?? loaded?.area.name ?? "Island",
       details: baseDetails(mid.lat, mid.lon, puzzle.high, puzzle.k),
       ...(source === "island" ? { islandId } : {}),
@@ -1409,6 +1418,13 @@ export function IslandPuzzleDialog() {
                       {flushTop !== null ? `, ${hasSea ? "the sea's top" : "the coast"} ${fmt2(flushTop)} mm above the bed` : ""}.
                     </span>
                   </p>
+                  {pushed && (finished[0] - pushed[0] >= 0.05 || finished[1] - pushed[1] >= 0.05) && (
+                    <p className="small">
+                      Pushed together: {fmt1(pushed[0])} × {fmt1(pushed[1])} mm ({fmt1(Math.max(0, finished[0] - pushed[0]))} mm narrower,{" "}
+                      {fmt1(Math.max(0, finished[1] - pushed[1]))} mm shorter){" "}
+                      <span className="muted">— the pieces close up their gaps when the puzzle stands up in a base, so the base's window is cut to this size.</span>
+                    </p>
+                  )}
                   <button className="text-button" onClick={makeBase} title="Opens JuraCUT's “Base for a printed puzzle” with this size filled in">
                     Make a base in JuraCUT
                   </button>

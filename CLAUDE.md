@@ -2403,6 +2403,16 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   is offered with no sea too ("The coast"): base = `baseForSeaTop` (the land at 0 m at the frame's thickness), no `seaTop` in
   the spec; the parcel's `seaTop` is that height. The colour scale's z0 and the summary use fullSpec.base. Tests:
   tests/islandFootprint.
+  Pushed together (the owner's report: a 4 mm gap at the top of the base on its stand): pure `src/terrain/settle.ts` —
+  pieces' underside loops (`pieceLoops`) fall as under gravity (`settlePieces`: every unsupported piece falls together until
+  one more rests on the floor = the puzzle's lowest point, or on a resting piece; rooms between near pairs worked out once
+  per phase from edges facing each other along a stretch of x (`roomDown`; side-by-side edges only sliding past never stop
+  it), so dovetail knobs catch in their sockets), then the same to the left (x/y swapped), rounds until < `SETTLED`;
+  `settledFootprint` moves each footprint corner with its nearest piece; `pushedTogether` → `IslandPuzzle.pushed` (filled
+  by islandPuzzle.worker.ts only, not makeIslandPuzzle; none in one piece). The window shows "Pushed together: W × H mm"
+  and the parcel carries `pushed` {width, height, windows?} (juraLink; kept only ≤ the size as built and ≥ 0.8 of it);
+  JuraCUT cuts the window to it with `PUSHED_CLEARANCE` 0.2. Measured at fit 0.1: 35 mm pieces ~1.2 mm shorter / 0.5 narrower,
+  15 mm ~3.0 / 1.3 (~0.25–0.3 mm per row of joins). Tests: tests/puzzleSettle.
   Shetland (with Fair Isle and Foula): nearby "shetland", ticked, leaveOut 3 (e ≥ 300, n ≥ 1062 km). `NearbyIsland.edges`
   ({n,e,s,w} grid m) = where the area's sides come in when it's unticked; pure `placeArea(place, chosen)` (islands.ts; nothing
   to bring in = the place's own `sw` object) feeds the dialog's `areaFrom`, so heights, coast and lochs are fetched for the

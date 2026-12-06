@@ -8,6 +8,10 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.146 — A puzzle base without the gap at the top
+- The Island puzzle window now shows the puzzle's size with its pieces pushed together ("Pushed together: …"), as they close up when it stands in a base.
+- "Make a base in JuraCUT" sends that size (and shape), so the base's window fits the puzzle snugly and no gap gathers at the top when it's on its stand.
+
 ## v0.145 — A base shaped to the coast
 - "Make a base in JuraCUT" now works for island puzzles that follow the coast (no sea, or a border of sea): JuraCUT gets the puzzle's own outline, so the base's window is cut to the island's shape instead of a rectangle.
 - "Sit in a base" works without any sea too: the land at sea level comes out as high as the frame board is thick.
