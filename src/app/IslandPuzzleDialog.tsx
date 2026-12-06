@@ -1424,7 +1424,7 @@ export function IslandPuzzleDialog() {
                   <p>
                     <strong>{onePiece ? (puzzle.pieces.length === 1 ? "Printed as one piece" : `Printed as one piece, with ${puzzle.pieces.length - 1} other ${puzzle.pieces.length === 2 ? "island" : "islands"} beside it`) : `${puzzle.pieces.length} pieces`}</strong>
                     {puzzle.alongBoundaries ? ` cut along ${levelName(usedLevel).toLowerCase()}${named ? ` (${named} named)` : ""}` : ""} — finished{" "}
-                    {placed ? `${Math.round(placed.size[0])} × ${Math.round(placed.size[1])}` : `${Math.round(puzzle.width)} × ${Math.round(puzzle.height)}`} mm, {fmt2(fullSpec.base)} mm thick at the coast and {Math.round(fullSpec.base + spec.relief)} mm
+                    {placed ? `${Math.round(placed.size[0])} × ${Math.round(placed.size[1])}` : `${Math.round(finished[0])} × ${Math.round(finished[1])}`} mm, {fmt2(fullSpec.base)} mm thick at the coast and {Math.round(fullSpec.base + spec.relief)} mm
                     on the highest ground ({Math.round(puzzle.high)} m){puzzle.sea ? (fullSpec.seaFill ? ", in a rectangle of sea" : `, with ${fullSpec.seaMargin ?? seaMm} mm of sea round the coast`) : ""}. 1 mm is {formatDistance(1 / puzzle.k)} across.
                   </p>
                   <p className="muted">
