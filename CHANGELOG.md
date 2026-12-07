@@ -8,6 +8,15 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.149 — Everyday fixes: fillets on boxes, dialogs, drawings
+- Rounding the upright edges of a box drawn as a rectangle works again (it could fail at any radius); older designs are fixed too when opened.
+- Long feature dialogs (Linear pattern, Sweep, Frame) open with their name, ✓ and ✕ in sight, and keep them in sight as you scroll.
+- Auto dimension gives a plate rounded at every corner its overall size, and places holes from its edges.
+- A pattern or mirror of a hole that misses the part now says which copies cut nothing.
+- Boolean, Split and Loft wait for their parts or shapes before ✓ can be pressed.
+- Delete face's message no longer ends with "(at touches)".
+- Shell no longer takes a click on its own preview's inside faces (which made it fail).
+
 ## v0.148 — Wrap onto cones
 - Wrap now goes onto cones too (a lamp shade, a cup, a cone-shaped hole): the drawing is unrolled exactly onto the cone, so its sizes are kept.
 - Raised, Engraved, Marked and Surface all work on cones; Move round slides the shapes round the cone at the same height.
