@@ -124,7 +124,7 @@ export function TopBar() {
         className="text-button"
         onClick={() => void saveToFile()}
         aria-label="Save"
-        title={`Save to a .juracad file on your computer (${shortcut(platform, "S")}). ${shortcut(platform, "S", { shift: true })} saves a copy under a new name.`}
+        title={`Save to a .juracad file on your computer (${shortcut(platform, "S")}): choose the name and folder, or save over the file you had`}
       >
         <Icons.Save size={18} /> <span className="button-label early-label">Save</span>
       </button>

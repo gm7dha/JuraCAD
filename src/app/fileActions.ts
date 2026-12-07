@@ -2,14 +2,16 @@
  * Saving and opening .juracad files on the user's computer (older
  * .partsmith files, from when the app was called PartSmith, open too).
  *
- * In Chrome and Edge this uses the browser's real Save / Open windows, and
- * after the first save, Save writes straight back to the same file. Other
- * browsers (Safari, Firefox) save by downloading and open with the normal
- * file picker.
+ * In Chrome and Edge this uses the browser's real Save / Open windows: Save always
+ * shows the Save window (as JuraPDF does), starting at the file last saved or
+ * opened, so saving over it is one click and saving a new copy is just as easy.
+ * Other browsers (Safari, Firefox) ask for a name in JuraCAD's own Save window
+ * (SaveNameDialog.tsx), then download it, and open with the normal file picker.
  */
 import { DESIGN_EXTENSIONS, FILE_EXTENSION, FILE_MIME, OLD_FILE_EXTENSION, OLD_FILE_MIME, nameFromFileName, readDocumentFile, serializeDocument } from "../model/fileFormat";
 import { useStore } from "../model/store";
 import { downloadFile, safeFileName } from "./download";
+import { askFileName } from "./SaveNameDialog";
 import { IMPORT_ACCEPT, readImport, USUAL_REDUCE } from "../model/importFile";
 import { reduceStlFile } from "./stlReduce";
 import { meshExtras, meshFileToStl, meshFormatOf } from "../model/meshImport";
@@ -29,6 +31,8 @@ interface PickerOptions {
   suggestedName?: string;
   types?: { description: string; accept: Record<string, string[]> }[];
   excludeAcceptAllOption?: boolean;
+  /** Where the window starts: the folder of this file. */
+  startIn?: FileHandle;
 }
 type PickerWindow = Window & {
   showSaveFilePicker?: (o: PickerOptions) => Promise<FileHandle>;
@@ -61,8 +65,11 @@ let currentHandle: FileHandle | null = null;
 
 const isCancel = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
 
-/** Save the design. `saveAs` always asks where; otherwise the same file is reused when possible. */
-export async function saveToFile(saveAs = false): Promise<void> {
+/**
+ * Save the design: the Save window every time, starting with the file last saved or opened (its name and folder),
+ * so it can be saved over or saved as a new file. (`saveAs` is kept for callers; Save and Save as now do the same.)
+ */
+export async function saveToFile(_saveAs = false): Promise<void> {
   const s = useStore.getState();
   if (s.editing) {
     s.showToast("Finish or cancel the open feature first, then save.", "error");
@@ -75,24 +82,28 @@ export async function saveToFile(saveAs = false): Promise<void> {
   }
   const doc = useStore.getState().history.present;
   const text = serializeDocument(doc);
-  const suggested = `${safeFileName(doc.name, "JuraCAD design")}${FILE_EXTENSION}`;
+  const lastName = useStore.getState().fileName;
+  const suggested = lastName && lastName.toLowerCase().endsWith(FILE_EXTENSION) ? lastName : `${safeFileName(doc.name, "JuraCAD design")}${FILE_EXTENSION}`;
   const w = window as PickerWindow;
   try {
     if (w.showSaveFilePicker) {
-      if (!currentHandle || saveAs) currentHandle = await w.showSaveFilePicker({ suggestedName: suggested, types: FILE_TYPES });
-      const out = await currentHandle.createWritable();
+      const reuse = currentHandle && currentHandle.name.toLowerCase().endsWith(FILE_EXTENSION) ? currentHandle : null;
+      const chosen = await w.showSaveFilePicker({ suggestedName: reuse?.name ?? suggested, types: FILE_TYPES, ...(currentHandle ? { startIn: currentHandle } : {}) });
+      const out = await chosen.createWritable();
       await out.write(new Blob([text], { type: FILE_MIME }));
       await out.close();
-      useStore.getState().markSaved(currentHandle.name);
-      useStore.getState().showToast(`Saved ${currentHandle.name}`, "success");
+      currentHandle = chosen;
+      useStore.getState().markSaved(chosen.name);
+      useStore.getState().showToast(`Saved ${chosen.name}`, "success");
       return;
     }
-    downloadFile(new Blob([text], { type: FILE_MIME }), suggested);
-    useStore.getState().markSaved(suggested);
-    useStore.getState().showToast(`Saved ${suggested} to your Downloads folder`, "success");
+    const name = await askFileName(suggested, FILE_EXTENSION);
+    if (!name) return;
+    downloadFile(new Blob([text], { type: FILE_MIME }), name);
+    useStore.getState().markSaved(name);
+    useStore.getState().showToast(`Saved ${name} to your Downloads folder`, "success");
   } catch (e) {
     if (isCancel(e)) return;
-    currentHandle = null;
     useStore.getState().showToast(`Couldn't save: ${e instanceof Error ? e.message : String(e)}`, "error");
   }
 }
