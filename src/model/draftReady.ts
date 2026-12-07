@@ -56,7 +56,18 @@ export function missingPick(f: Feature): string | null {
       if (none(f)) return "Click the faces for side 1 first.";
       return !(f.blend?.side2 ?? []).length ? "Click the faces for side 2 first." : null;
     case "split":
-      return f.splitDef?.mode === "face" && !faces(f).length ? "Click the faces to split first." : null;
+      if (f.splitDef?.mode === "face") return !faces(f).length ? "Click the faces to split first." : null;
+      return !f.splitDef?.partId ? "Click the part to split first." : null;
+    case "boolean": {
+      const b = f.booleanDef;
+      if (b?.op === "subtract") {
+        if (!b.targets.length) return "Click the parts to cut first.";
+        return !b.tools.some((t) => !b.targets.includes(t)) ? "Choose “Cut with”, then click the parts to cut with first." : null;
+      }
+      return (b?.targets.length ?? 0) < 2 ? "Click two or more parts first." : null;
+    }
+    case "loft":
+      return (f.loft?.profiles ?? f.sections ?? []).length < 2 ? "Pick two or more shapes to loft between first." : null;
     case "deletePart":
       return !(f.deleteParts ?? []).length ? "Click the parts to delete first." : null;
     case "simplify":

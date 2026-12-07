@@ -1362,6 +1362,93 @@ export interface SolveResult {
   gaveUp?: "stalled" | "creeping";
 }
 
+/** Within this (mm), the ends of a horizontal or vertical line are put level exactly. */
+export const LEVEL_SNAP = 1e-6;
+
+/**
+ * The solver stops a hair short (~1e-10 mm), so a "horizontal" line's ends can differ in y by that much. OpenCascade
+ * then sees faces a hair off square, and filleting a box drawn as a rectangle fails (its result doesn't check out).
+ * Every coordinate a horizontal/vertical or coincident relation ties together is set to one value (exactly 0 where it reaches
+ * the origin): moves of ≤ LEVEL_SNAP, far below what any relation or dimension notices.
+ */
+function levelExactly(sketch: SketchData, sys: System, x: Float64Array): void {
+  levelGroups(sketch, (id, k) => {
+    const i = sys.pointVar.get(id);
+    return i === undefined ? undefined : i + k;
+  }, (i) => x[i], (i, v) => {
+    x[i] = v;
+  });
+}
+
+/**
+ * The same for a sketch as saved (older files kept the hair-off ends): the sketch itself when nothing moves.
+ * The engine reads every sketch through this, so their boxes fillet too.
+ */
+export function levelSketch(sketch: SketchData): SketchData {
+  const index = new Map(sketch.points.map((p, i) => [p.id, i]));
+  const xy = sketch.points.flatMap((p) => [p.x, p.y]);
+  let moved = false;
+  levelGroups(sketch, (id, k) => {
+    const i = index.get(id);
+    return i === undefined ? undefined : 2 * i + k;
+  }, (i) => xy[i], (i, v) => {
+    if (xy[i] !== v) moved = true;
+    xy[i] = v;
+  });
+  if (!moved) return sketch;
+  return { ...sketch, points: sketch.points.map((p, i) => (xy[2 * i] === p.x && xy[2 * i + 1] === p.y ? p : { ...p, x: xy[2 * i], y: xy[2 * i + 1] })) };
+}
+
+function levelGroups(sketch: SketchData, slotOf: (id: string, k: number) => number | undefined, get: (i: number) => number, set: (i: number, v: number) => void): void {
+  const curves = curveById(sketch);
+  const parent = new Map<number, number>();
+  const find = (i: number): number => {
+    let r = i;
+    while (parent.has(r) && parent.get(r) !== r) r = parent.get(r)!;
+    parent.set(i, r);
+    return r;
+  };
+  // The origin's x and y: fixed at 0.
+  const slot = (id: string, k: number): number | undefined => (id === ORIGIN_ID ? -1 - k : slotOf(id, k));
+  const join = (a: number | undefined, b: number | undefined) => {
+    if (a === undefined || b === undefined) return;
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent.set(ra, rb);
+  };
+  for (const c of sketch.constraints) {
+    // Two points made one (a corner on the origin): both their x and y.
+    if (c.type === "coincident" && c.refs.length === 2) {
+      for (const k of [0, 1]) join(slot(c.refs[0], k), slot(c.refs[1], k));
+      continue;
+    }
+    if (c.type !== "horizontal" && c.type !== "vertical") continue;
+    const k = c.type === "horizontal" ? 1 : 0;
+    const line = c.refs.length === 1 ? curves.get(c.refs[0]) : undefined;
+    if (line && line.type === "line") join(slot(line.p1, k), slot(line.p2, k));
+    else if (c.refs.length === 2) join(slot(c.refs[0], k), slot(c.refs[1], k));
+  }
+  const groups = new Map<number, number[]>();
+  for (const i of parent.keys()) {
+    const r = find(i);
+    const g = groups.get(r);
+    if (g) g.push(i);
+    else groups.set(r, [i]);
+  }
+  for (const g of groups.values()) {
+    const vars = g.filter((i) => i >= 0);
+    const atOrigin = g.length > vars.length;
+    if (vars.length === 0 || (vars.length < 2 && !atOrigin)) continue;
+    const values = vars.map(get);
+    if (atOrigin) values.push(0);
+    const lo = Math.min(...values);
+    const hi = Math.max(...values);
+    if (!(hi - lo <= LEVEL_SNAP) || hi === lo) continue;
+    const value = atOrigin ? 0 : values.reduce((t, v) => t + v, 0) / values.length;
+    for (const i of vars) set(i, value);
+  }
+}
+
 function writeBack(sketch: SketchData, sys: System, x: Float64Array): SketchData {
   return {
     ...sketch,
@@ -1889,6 +1976,7 @@ function solveOnce(sketch: SketchData, options: SolveOptions, stiffness: number)
     if (b.id && maxAbs(part) > SOLVE_TOLERANCE * 100) failing.add(b.id);
   }
   const maxResidual = maxAbs(r);
+  if (maxResidual <= SOLVE_TOLERANCE * 100) levelExactly(sketch, sys, x);
   return {
     sketch: writeBack(sketch, sys, x),
     ok: maxResidual <= SOLVE_TOLERANCE * 100 && sys.skipped.size === 0,

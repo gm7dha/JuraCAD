@@ -15,7 +15,7 @@ import { indexOfRef, sameRef, type TopoPick } from "../geometry/topoRef";
 import { cornersOf, indexOfVertex } from "../geometry/vertexRef";
 import { isPatternFeature, isPickFeature } from "../model/features";
 import { madeByDraft } from "../model/document";
-import { BACK_TO_PICKING, madeByOpenFeature, picksEdges } from "../model/edgePicking";
+import { BACK_TO_PICKING, madeByOpenFeature, picksEdges, shellClickProblem } from "../model/edgePicking";
 import { planeVisible, sketchVisible, usedSketches } from "../model/visibility";
 import { activeAssembly, activeDrawing, activeFeatures, activeHiddenDatums, activeStudioId, cornerPickFor, pickFor, studioParts, useLengthUnit, useStore, type PlaneName, type SelectionItem } from "../model/store";
 import { ghostParts } from "../app/versionActions";
@@ -836,6 +836,14 @@ function handlePick(target: PickTarget | null, additive: boolean) {
     if (s.editing.draft.type === "shell" && target.item.kind !== "face") {
       s.showToast("Shell removes faces — click a face (such as the top) rather than an edge.");
       return;
+    }
+    if (s.editing.draft.type === "shell") {
+      const part = s.parts.find((p) => p.id === target.item.partId);
+      const problem = part ? shellClickProblem(part, target.item, d.id) : null;
+      if (problem) {
+        s.showToast(problem, "info");
+        return;
+      }
     }
     if (showingResult) {
       const part = s.parts.find((p) => p.id === target.item.partId);

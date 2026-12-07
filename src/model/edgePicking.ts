@@ -54,3 +54,15 @@ export function madeByOpenFeature(part: FaceEdgeMesh & { faceMakers?: string[] }
 
 export const PICKING_NOTE = "Showing the part as it was before this feature, so you can click its edges (picked ones are lit).";
 export const BACK_TO_PICKING = "Showing the part as it was before this feature, so you can click the edge itself — click it again.";
+
+export const SHELL_OWN_FACE = "That face is the shell's own inside, which the part doesn't have yet. Click the part's outside faces to leave open (such as the top).";
+
+/**
+ * A Shell's preview is the hollowed part, so its inside faces can be clicked too — but they aren't on the part the
+ * shell is made from, so picking one made the shell fail ("1 of the picked faces can't be found"). Only faces known to
+ * be made by the open shell are refused; faces of unknown makers are let through, as before.
+ */
+export function shellClickProblem(part: { faceMakers?: string[] }, item: { kind: string; index: number }, featureId: string): string | null {
+  if (item.kind !== "face" || !part.faceMakers) return null;
+  return part.faceMakers[item.index] === featureId ? SHELL_OWN_FACE : null;
+}

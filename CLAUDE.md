@@ -312,6 +312,15 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   The Dimension tool makes the centreline (doubled) dimension when a point + construction line's number is put on the line's
   far side (`dimensionSpecAt(…, centreline)` → `acrossCentreline`; `placedLabelOffset` re-measures the label from the line;
   `addDimension(…, true)`; the preview shows ⌀) — only the controller passes `centreline`, so library/Claude sketches are unchanged.
+- Everyday fixes (tests/engineEveryday, solver "exactly level", autoDimension "rounded at every corner", featureDialogDefaults,
+  edgePicking "Shell's preview"): the solver stops ~1e-10 mm short, and OpenCascade refuses to fillet a box whose sides
+  are that far off square — so `levelExactly` (solver.ts, after a converged solve) sets every coordinate a horizontal/
+  vertical/coincident relation ties together to one value (0 at the origin) when they're within `LEVEL_SNAP` 1e-6, and
+  the engine reads every sketch through `levelSketch` (older files). Feature dialogs focus their first box with
+  `preventScroll` and the header is sticky (Accept stays in sight). Auto dimension's `extentPoints`: ends of straight
+  edges along the view's edge stand in for missing corners (a plate rounded all round). Feature patterns/mirrors of cuts
+  note copies whose box meets no part. `missingPick` also covers Boolean, Split part and Loft. Shell refuses clicks on
+  its preview's own faces (`shellClickProblem`).
 - Visibility (the eye in the feature list): `src/model/visibility.ts`. Sketches and Plane features have `Feature.visible`
   (missing = automatic: planes shown; a sketch shown until an unsuppressed feature uses it, `usedSketches` — as Onshape
   hides consumed sketches). The Origin and Top/Front/Right hidden per Part Studio: `doc.hiddenDatums` (first studio) /

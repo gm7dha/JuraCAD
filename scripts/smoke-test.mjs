@@ -1439,6 +1439,15 @@ try {
   await tool("Linear pattern");
   await page.waitForSelector(".feature-dialog .pick-list li", { timeout: 5_000 });
   const patternSource = await page.locator(".feature-dialog .pick-list li").first().innerText();
+  {
+    // Its first box (How many, far down) has the focus, yet the dialog's name, Accept and Cancel stay in sight.
+    const seen = await page.evaluate(() => {
+      const d = document.querySelector(".feature-dialog").getBoundingClientRect();
+      const h = document.querySelector(".feature-dialog-header").getBoundingClientRect();
+      return { focus: document.activeElement?.id, top: h.top - d.top };
+    });
+    if (seen.focus !== "param-count" || Math.abs(seen.top) > 2) throw new Error(`opening Linear pattern hid its Accept button (${JSON.stringify(seen)})`);
+  }
   await page.locator("#param-count").fill("2");
   await page.locator("#param-spacing").fill("80");
   // Skipping copy 2 of 2 would leave nothing: explained, and not kept.

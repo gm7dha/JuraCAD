@@ -354,7 +354,9 @@ function deleteLoopFaces(shape: Shape3D, picked: Face[]): Shape3D {
     // (makeSolid takes care of the faces it's given.)
     return makeSolid(rebuilt) as Shape3D;
   } catch (e) {
-    if (e instanceof Error && /deleted/.test(e.message)) e.message = `${e.message} (at ${stage})`;
+    // Where an OpenCascade object was used after being freed (embind's "deleted object"), for tracking it down; never
+    // tacked onto the plain messages above ("…can be deleted for now…" once showed "(at touches)").
+    if (e instanceof Error && /deleted object/.test(e.message)) e.message = `${e.message} (at ${stage})`;
     rebuilt.forEach((f) => {
       try {
         f.delete();

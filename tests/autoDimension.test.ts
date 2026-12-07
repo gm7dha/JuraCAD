@@ -173,4 +173,41 @@ describe("auto dimension", () => {
     const v: ViewProjection = { kind: "front", visible: [wave(5), wave(15)], hidden: [], circles: [], points: [5, 0, 5 + 2 * Math.sin(40 / 3), 20, 15, 0, 15 + 2 * Math.sin(40 / 3), 20, 7, 7, 13, 13], bounds: [3, 0, 17, 20] };
     expect(autoDimensions({ front: v }, ["front"], [], 1, id).length).toBeLessThanOrEqual(4);
   });
+
+  it("gives a plate rounded at every corner its overall sizes (it has no corners to measure from)", () => {
+    // The top view of a 60 × 40 plate with R4 corners and two holes, at (±15, ±8): straight edges end where the
+    // rounded corners start. Its depth (40) used to be left out, the holes only measured from each other.
+    const arc = (cx: number, cy: number, a0: number): number[] => [0, 1, 2, 3, 4].flatMap((k) => [cx + 4 * Math.cos(a0 + (k * Math.PI) / 8), cy + 4 * Math.sin(a0 + (k * Math.PI) / 8)]);
+    const straight = [
+      [-26, -20, 26, -20],
+      [30, -16, 30, 16],
+      [26, 20, -26, 20],
+      [-30, 16, -30, -16],
+    ];
+    const corners = [arc(26, -16, -Math.PI / 2), arc(26, 16, 0), arc(-26, 16, Math.PI / 2), arc(-26, -16, Math.PI)];
+    const top: ViewProjection = {
+      kind: "top",
+      visible: [...straight, ...corners],
+      hidden: [],
+      circles: [
+        ...[[26, -16], [26, 16], [-26, 16], [-26, -16]].map(([cx, cy]) => ({ cx, cy, r: 4, hidden: false, full: false })),
+        { cx: 15, cy: 8, r: 1.7, hidden: false, full: true },
+        { cx: -15, cy: -8, r: 1.7, hidden: false, full: true },
+      ],
+      points: straight.flat(),
+      bounds: [-30, -20, 30, 20],
+    };
+    const front = view("front", [
+      [-30, 0],
+      [30, 0],
+      [30, 10],
+      [-30, 10],
+    ]);
+    const projections = { front, top };
+    const dims = sizes(autoDimensions(projections, ["front", "top"], [], 1, id), projections);
+    expect(dims).toContain("top vertical 40");
+    expect(dims).toContain("top vertical 12"); // the nearer hole from the front edge
+    expect(dims).toContain("top horizontal 15"); // the left hole from the left edge
+    expect(dims).toContain("front horizontal 60");
+  });
 });
