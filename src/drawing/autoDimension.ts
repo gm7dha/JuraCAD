@@ -91,6 +91,26 @@ export function outlinePoints(p: ViewProjection): P2[] {
 }
 
 /**
+ * outlinePoints, plus where the outline reaches its edges across `i` (0 = left–right, 1 = up–down) when no corner
+ * does: a rounded plate's top view has no corners at all (every straight edge ends where a rounded corner starts), so
+ * its overall size went undimensioned. The ends of straight edges lying along the view's edge stand in for them.
+ */
+export function extentPoints(p: ViewProjection, i: 0 | 1): P2[] {
+  const out = outlinePoints(p);
+  if (!p.bounds) return out;
+  const lines = p.visible.filter((l) => l.length === 4);
+  for (const edge of [p.bounds[i], p.bounds[i + 2]]) {
+    if (out.some((q) => Math.abs(q[i] - edge) < 1e-4)) continue;
+    // Ends of straight edges running along that edge of the view.
+    const along = lines.filter((l) => Math.abs(l[i] - edge) < 1e-4 && Math.abs(l[i + 2] - edge) < 1e-4);
+    for (const l of along) {
+      for (const q of [[l[0], l[1]], [l[2], l[3]]] as P2[]) if (!out.some((r) => Math.abs(r[0] - q[0]) < 1e-6 && Math.abs(r[1] - q[1]) < 1e-6)) out.push(q);
+    }
+  }
+  return out;
+}
+
+/**
  * Is a point part of a modelled thread (its crests and roots), along the
  * length the view's thread marks cover? Those are drawn, but not dimensioned
  * one by one: the thread's size and length say it all.
@@ -167,9 +187,9 @@ export function autoDimensions(projections: Projections, views: string[], existi
   const rows: Row[] = [];
   for (const [axis, { view, dir }] of owner) {
     const p = projections[view]!;
-    const pts = outlinePoints(p);
-    const centres = p.circles.filter((c) => c.full && !c.hidden).map((c): P2 => [c.cx, c.cy]);
     const i = dir === "h" ? 0 : 1;
+    const pts = extentPoints(p, i);
+    const centres = p.circles.filter((c) => c.full && !c.hidden).map((c): P2 => [c.cx, c.cy]);
     const values = [...new Set([...pts, ...centres].map((q) => key(q[i])))].sort((a, b) => a - b);
     rows.push({ view, dir, values });
     for (const v of values) covered.get(axis)!.add(world(view, dir, v));
@@ -278,10 +298,11 @@ function baseline(p: ViewProjection, row: Row, existing: Dimension[], scale: num
   const i = row.dir === "h" ? 0 : 1;
   const j = 1 - i;
   const centres = p.circles.filter((c) => c.full && !c.hidden).map((c): P2 => [c.cx, c.cy]);
-  const pts = [...outlinePoints(p), ...centres];
+  const outline = extentPoints(p, i as 0 | 1);
+  const pts = [...outline, ...centres];
   if (!pts.length) return [];
   // The corner: furthest left (then lowest) for widths; lowest (then furthest left) for heights.
-  const datum = [...outlinePoints(p)].sort((a, b) => a[i] - b[i] || a[j] - b[j])[0] ?? pts[0];
+  const datum = [...outline].sort((a, b) => a[i] - b[i] || a[j] - b[j])[0] ?? pts[0];
   const type = row.dir === "h" ? "horizontal" : "vertical";
   // Dimensions already measuring this direction on this view (any style).
   const mine = existing.filter((d) => d.view === row.view && (d.type === type || (d.type === "ordinate" && (d.axis ?? "h") === row.dir)));
