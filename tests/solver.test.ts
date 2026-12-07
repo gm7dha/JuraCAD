@@ -293,3 +293,19 @@ describe("horizontal and vertical lines come out exactly level", () => {
     expect(r.sketch.points[0].y).toBe(0);
   });
 });
+
+describe("a corner on the origin", () => {
+  it("is at exactly 0, 0, and the lines from it exactly level", () => {
+    const s: SketchData = {
+      points: [
+        { id: "a", x: 0.2, y: -0.3 },
+        { id: "b", x: 50.4, y: 0.2 },
+      ],
+      curves: [{ id: "ab", type: "line", p1: "a", p2: "b", construction: false }],
+      constraints: [c("coincident", ["a", ORIGIN_ID]), c("horizontal", ["ab"]), c("length", ["ab"], { value: "50" })],
+    };
+    const r = solveSketch(s);
+    const [a, b] = r.sketch.points;
+    expect([a.x, a.y, b.y]).toEqual([0, 0, 0]);
+  });
+});

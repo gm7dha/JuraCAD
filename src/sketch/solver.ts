@@ -1368,7 +1368,7 @@ export const LEVEL_SNAP = 1e-6;
 /**
  * The solver stops a hair short (~1e-10 mm), so a "horizontal" line's ends can differ in y by that much. OpenCascade
  * then sees faces a hair off square, and filleting a box drawn as a rectangle fails (its result doesn't check out).
- * Every coordinate a horizontal/vertical relation ties together is set to one value (exactly 0 where it reaches
+ * Every coordinate a horizontal/vertical or coincident relation ties together is set to one value (exactly 0 where it reaches
  * the origin): moves of ≤ LEVEL_SNAP, far below what any relation or dimension notices.
  */
 function levelExactly(sketch: SketchData, sys: System, x: Float64Array): void {
@@ -1417,6 +1417,11 @@ function levelGroups(sketch: SketchData, slotOf: (id: string, k: number) => numb
     if (ra !== rb) parent.set(ra, rb);
   };
   for (const c of sketch.constraints) {
+    // Two points made one (a corner on the origin): both their x and y.
+    if (c.type === "coincident" && c.refs.length === 2) {
+      for (const k of [0, 1]) join(slot(c.refs[0], k), slot(c.refs[1], k));
+      continue;
+    }
     if (c.type !== "horizontal" && c.type !== "vertical") continue;
     const k = c.type === "horizontal" ? 1 : 0;
     const line = c.refs.length === 1 ? curves.get(c.refs[0]) : undefined;
