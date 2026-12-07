@@ -78,7 +78,19 @@ describe("Accept waits for what must be picked", () => {
     expect(missingPick(feat("f", "draft", { picks: [] }))).toMatch(/faces/);
     expect(missingPick(feat("f", "moveFace", { picks: [] }))).toMatch(/faces/);
     expect(missingPick(feat("f", "split", { splitDef: { mode: "face", plane: { kind: "default", name: "Top" }, keep: "both" } as Feature["splitDef"] }))).toMatch(/faces to split/);
-    expect(missingPick(feat("f", "split", { splitDef: { plane: { kind: "default", name: "Top" }, keep: "both" } as Feature["splitDef"] }))).toBeNull();
+    // Split part: the part to split (once picked, ready).
+    expect(missingPick(feat("f", "split", { splitDef: { plane: { kind: "default", name: "Top" }, keep: "both" } as Feature["splitDef"] }))).toMatch(/part to split/);
+    expect(missingPick(feat("f", "split", { splitDef: { partId: "b", plane: { kind: "default", name: "Top" }, keep: "both" } as Feature["splitDef"] }))).toBeNull();
+    // Boolean: two parts to join; to subtract, parts to cut and parts to cut with.
+    const bool = (op: "union" | "subtract", targets: string[], tools: string[] = []) => feat("f", "boolean", { booleanDef: { op, targets, tools, keepTools: false } });
+    expect(missingPick(bool("union", ["a"]))).toMatch(/two or more parts/);
+    expect(missingPick(bool("union", ["a", "b"]))).toBeNull();
+    expect(missingPick(bool("subtract", []))).toMatch(/parts to cut first/);
+    expect(missingPick(bool("subtract", ["a"]))).toMatch(/Cut with/);
+    expect(missingPick(bool("subtract", ["a"], ["b"]))).toBeNull();
+    // Loft: two shapes.
+    expect(missingPick(feat("f", "loft", { sections: ["s1"] }))).toMatch(/two or more shapes/);
+    expect(missingPick(feat("f", "loft", { sections: ["s1", "s2"] }))).toBeNull();
     expect(missingPick(feat("f", "composite", { compositeParts: ["a"] }))).toMatch(/two or more/);
     expect(missingPick(feat("f", "hole", { hole: { kind: "simple", standard: "M3", fit: "clearance", end: "throughAll", flip: false } }))).toMatch(/Click a face/);
     expect(missingPick(feat("f", "extrude", { sketchRef: "s" }))).toBeNull();
