@@ -6425,6 +6425,9 @@ export class GeometryEngine {
     // Copies of Onshape-style features (`apart`): parts merged together, and new parts.
     const plan = { working, removed: new Map<string, string>(), created: [] as Shape3D[] };
     const release = () => this.dropPlan(plan);
+    // Copies of cuts that reach no part at all (a hole patterned off the edge): told in a note, as face patterns do.
+    const cutting = new Array<boolean>(placements.length).fill(false);
+    let cuts = false;
     try {
       for (const source of ordered) {
         const tool = this.tools.get(source.id)!;
@@ -6449,13 +6452,15 @@ export class GeometryEngine {
           const copies = placements.map((place) => place(tool.shape.clone()));
           try {
             if (tool.operation === "remove") {
+              cuts = true;
               // Each copy cuts every solid part it reaches.
-              for (const copy of copies) {
+              for (const [k, copy] of copies.entries()) {
                 const box = boundsOf(copy);
                 for (const p of only ?? this.parts) {
                   if (p.surface || plan.removed.has(p.id)) continue;
                   const now = working.get(p.id) ?? p.shape;
                   if (!boxesOverlap(boundsOf(now), box)) continue;
+                  cutting[k] = true;
                   const next = now.cut(copy);
                   working.get(p.id)?.delete();
                   working.set(p.id, next);
@@ -6508,9 +6513,11 @@ export class GeometryEngine {
           working.set(part.id, shape);
           continue;
         }
-        for (const place of placements) {
+        if (tool.operation === "remove") cuts = true;
+        for (const [k, place] of placements.entries()) {
           const copy = place(tool.shape.clone());
           try {
+            if (tool.operation === "remove" && boxesOverlap(boundsOf(shape), boundsOf(copy))) cutting[k] = true;
             const next = tool.operation === "remove" ? shape.cut(copy) : shape.fuse(copy);
             shape.delete();
             shape = next;
@@ -6531,6 +6538,14 @@ export class GeometryEngine {
       return { error: describeError(e, `Couldn't make this ${def.label.toLowerCase()}.`) };
     }
     const { made } = this.commitPlan(feature, plan, partCounter, "");
+    const idle = cuts ? placements.flatMap((_, k) => (cutting[k] ? [] : [mirror ? "the mirror image" : `copy ${numbers[k] ?? k + 2}`])) : [];
+    if (idle.length) {
+      const which = idle.length === 1 ? idle[0] : `${idle.slice(0, -1).join(", ")} and ${idle.at(-1)}`;
+      const none = idle.length === placements.length && !mirror;
+      this.warnings[feature.id] =
+        `${none ? "None of the copies reach" : `${which.replace(/^./, (c) => c.toUpperCase())} ${idle.length === 1 ? "doesn't" : "don't"} reach`} any part, so ${idle.length === 1 && !none ? "it cuts" : "they cut"} nothing. ` +
+        `Check the ${mirror ? "mirror plane" : "direction (Flip), spacing and number of copies"}.`;
+    }
     return made ? { newParts: made } : {};
   }
 

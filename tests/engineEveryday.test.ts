@@ -55,3 +55,35 @@ describe("everyday modelling", () => {
     expect(r.parts[0].volume!).toBeCloseTo(24000 - 4 * (1 - Math.PI / 4) * 25 * 10, 3);
   });
 });
+
+describe("patterns of cuts", () => {
+  const plateAndHole = () => {
+    const sk = sketchFeature({ kind: "default", name: "Top" }, hairOff());
+    const ex = extrudeFeature(sk.id, 10);
+    // A Ø4 cut through at x = 15, made as a cylinder removed (Remove cuts every part it reaches).
+    const cut = { ...feature("cylinder", { diameter: 4, height: 30, x: 15, y: 0, z: -10 }, "remove"), apart: true };
+    return { sk, ex, cut };
+  };
+  it("says which copies reach no part (off the edge), and still makes the rest", () => {
+    const { sk, ex, cut } = plateAndHole();
+    const pattern = { ...feature("linearPattern", { count: 3, spacing: 10 }), pattern: { sources: [cut.id], axis: "x" as const, flip: false } };
+    const r = build([sk, ex, cut, pattern]);
+    expect(r.featureErrors[pattern.id]).toBeUndefined();
+    // Copy 2 at x = 25 cuts; copy 3 at x = 35 is off the 60 mm plate.
+    expect(r.parts[0].volume!).toBeCloseTo(24000 - 2 * Math.PI * 4 * 10, 1);
+    expect(r.featureWarnings?.[pattern.id]).toMatch(/^Copy 3 doesn't reach any part, so it cuts nothing/);
+  });
+  it("says so when no copy reaches", () => {
+    const { sk, ex, cut } = plateAndHole();
+    const pattern = { ...feature("linearPattern", { count: 3, spacing: 40 }), pattern: { sources: [cut.id], axis: "x" as const, flip: false } };
+    const r = build([sk, ex, cut, pattern]);
+    expect(r.featureWarnings?.[pattern.id]).toMatch(/^None of the copies reach any part, so they cut nothing/);
+  });
+  it("says nothing when every copy cuts", () => {
+    const { sk, ex, cut } = plateAndHole();
+    const pattern = { ...feature("linearPattern", { count: 3, spacing: 10 }), pattern: { sources: [cut.id], axis: "x" as const, flip: true } };
+    const r = build([sk, ex, cut, pattern]);
+    expect(r.featureWarnings?.[pattern.id]).toBeUndefined();
+    expect(r.parts[0].volume!).toBeCloseTo(24000 - 3 * Math.PI * 4 * 10, 1);
+  });
+});
