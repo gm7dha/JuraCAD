@@ -8,7 +8,14 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
-## v0.146 — A puzzle base without the gap at the top
+## v0.147 — A Save window every time
+
+- **Save asks where and what to call it**, every time, as JuraPDF does. In Chrome and Edge the computer's own Save
+  window opens at the file you last saved or opened, so saving over it is one click and saving a new copy is just a new
+  name. Safari and Firefox now show JuraCAD's own Save window to type the name before it goes into your Downloads
+  folder, so saving no longer quietly makes "Design (1)", "Design (2)"… Save and Save as are now the same thing.
+
+## v0.146 — A puzzle base without the gap at the top · commit `5e36d99`
 - The Island puzzle window now shows the puzzle's size with its pieces pushed together ("Pushed together: …"), as they close up when it stands in a base.
 - "Make a base in JuraCUT" sends that size (and shape), so the base's window fits the puzzle snugly and no gap gathers at the top when it's on its stand.
 

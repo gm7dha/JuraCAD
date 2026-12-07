@@ -1869,7 +1869,12 @@ try {
   const featureCount = await page.locator(".feature-row:not(.datum)").count();
   const savePromise = page.waitForEvent("download", { timeout: 30_000 });
   await page.getByRole("button", { name: "Save", exact: true }).click();
+  // Saving asks for the file's name first (this browser has no Save window of its own here).
+  const saveWindow = page.locator(".modal[aria-label='Save']");
+  await saveWindow.locator("input[aria-label='File name']").fill("Smoke test design");
+  await saveWindow.getByRole("button", { name: "Save", exact: true }).click();
   const saved = await savePromise;
+  if (saved.suggestedFilename() !== "Smoke test design.juracad") throw new Error(`saved as ${saved.suggestedFilename()}, not the name typed`);
   const savedPath = await saved.path();
   const savedText = readFileSync(savedPath, "utf8");
   if (!saved.suggestedFilename().endsWith(".juracad")) throw new Error(`saved as ${saved.suggestedFilename()}`);

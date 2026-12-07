@@ -20,3 +20,10 @@ export function safeFileName(name: string, fallback = "juracad"): string {
     .replace(/[. ]+$/, "");
   return cleaned || fallback;
 }
+
+/** A file name with the extension on the end (once); "" when nothing usable was typed. */
+export function withExtension(name: string, extension: string): string {
+  const clean = safeFileName(name, "");
+  if (!clean) return "";
+  return clean.toLowerCase().endsWith(extension.toLowerCase()) ? clean : `${clean}${extension}`;
+}

@@ -2860,6 +2860,10 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   (`.readout-stack`) moves left of a right-hand panel (`:has(> .laser-panel)`…); panels end above the status line; the touch bar
   sets `--touch-bar-room` on its parent (ResizeObserver) so the status line, readouts and panels sit above it. The 3D print /
   Laser panels scroll (children `flex-shrink: 0`), Laser's Save buttons are a sticky footer; the assembly panel scrolls as a whole.
+- Saving (v0.147, the owner's wish, as JuraPDF): `saveToFile` (fileActions.ts) always asks — Chrome/Edge's
+  showSaveFilePicker with `suggestedName`/`startIn` = the last file saved or opened (`currentHandle`), so saving over it is
+  one click; other browsers `askFileName` → `src/app/SaveNameDialog.tsx` (own window, `withExtension` in download.ts),
+  then a download. Save as is the same thing. JuraCUT got the same change (its v0.66).
 - Light/dark: `src/app/theme.ts` sets `data-theme` on <html> (CSS variables in styles.css; use variables, not
   fixed colours, for anything outside the drawing paper) and `store.theme` (the viewport recolours sketches).
 - Offline/installable: `public/manifest.webmanifest` + `public/sw.js` (registered in main.tsx, production only);

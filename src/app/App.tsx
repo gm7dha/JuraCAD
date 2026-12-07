@@ -41,6 +41,7 @@ import { PrintBedPanel } from "./PrintBedPanel";
 import { PrintPanel } from "./PrintPanel";
 import { LaserPanel } from "./LaserPanel";
 import { openFile, openFromFile, saveToFile } from "./fileActions";
+import { SaveNameDialog } from "./SaveNameDialog";
 import { inPopup } from "./popupGuard";
 import { BottomTabs, EmptyHint, EngineStatus, SelectionInfo, ToastView } from "./Overlays";
 import { SketchOverlay } from "./SketchOverlay";
@@ -441,6 +442,7 @@ export function App() {
       {dialog === "cutList" && <CutListDialog />}
       {deleteAsk && <DeleteDialog />}
       <PasteDialog />
+      <SaveNameDialog />
       <SelectOtherMenu />
       <FaceColourMenu />
       <SketchContextMenu />

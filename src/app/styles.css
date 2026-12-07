@@ -5235,3 +5235,21 @@ kbd {
 .puzzle-presets p {
   margin: 4px 0 0;
 }
+
+/* The Save window for browsers without one (SaveNameDialog.tsx). */
+.save-name {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.save-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+}
+.save-name-row input {
+  flex: 1;
+  min-width: 0;
+}
