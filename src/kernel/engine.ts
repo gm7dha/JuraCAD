@@ -18,7 +18,7 @@ import { planeThroughLine, sketchLine3D, type SketchLineRef } from "../model/pat
 import { ANGLE_KEY, evaluate, getCurrentScope, namesIn, setCurrentScope } from "../model/expr";
 import { isPlaneTarget, measuredAngle, measuredFeatures, type MeasuredDirection, measuredProblem, namesUsedBy, notMeasuredMessage, otherStudioMessage, switchedOffMessage, targetLabel, tooEarlyMessage, type MeasuredValue } from "../model/measuredVariable";
 import { checkName } from "../model/variables";
-import { solveSketch } from "../sketch/solver";
+import { levelSketch, solveSketch } from "../sketch/solver";
 import { geometrySound } from "../model/checkReport";
 import { MESH_TOLERANCES, type Axis, type Feature, type GeomPick, type ImportedFile, type MateConnectorDef, type MeshQuality, type Operation, type PlaneMoreMode, type PlaneOptions, type TransformFrame } from "../model/types";
 import { deleteFaces, draftFaces, extrudeSketch, segmentsWire } from "./extrude";
@@ -3814,7 +3814,9 @@ export class GeometryEngine {
             }
             solved = { ...feature, sketch: { ...feature.sketch, data: r.sketch } };
           }
-          const followed = this.followSketch(solved, sketches);
+          // Horizontal/vertical lines exactly level (older files kept a hair-off solve, which made fillets fail).
+          const level = levelSketch(solved.sketch!.data);
+          const followed = this.followSketch(level === solved.sketch!.data ? solved : { ...solved, sketch: { ...solved.sketch!, data: level } }, sketches);
           if (solved !== feature && !this.links[feature.id]?.sketch)
             this.links[feature.id] = { ...(this.links[feature.id] ?? { edges: [], links: {} }), sketch: { plane: followed.sketch?.plane ?? feature.sketch.plane, data: followed.sketch!.data } };
           // On a plane or mate connector that follows the model: the app shows (and edits) it where it's built.

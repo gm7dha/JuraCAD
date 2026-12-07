@@ -71,6 +71,13 @@ function ParamField({ def, value, autoFocus }: { def: ParamDef; value: string; a
   // Show the worked-out value when the user typed maths or units.
   const showsWorking = r.ok && !error && shown.trim() !== (isLength ? lengthNumber(r.value, unit, 4) : String(r.value));
   const id = `param-${def.key}`;
+  // The first box gets the focus without scrolling the dialog: a box far down a long dialog (Linear pattern, Sweep)
+  // scrolled its header — the name, Accept and Cancel — out of sight as it opened.
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (autoFocus) box.current?.focus({ preventScroll: true });
+    // Only when the box first appears, as autoFocus did.
+  }, []);
 
   return (
     <div className={`param-field${error ? " invalid" : ""}`}>
@@ -78,8 +85,8 @@ function ParamField({ def, value, autoFocus }: { def: ParamDef; value: string; a
       <div className="param-input">
         <input
           id={id}
+          ref={box}
           value={shown}
-          autoFocus={autoFocus}
           spellCheck={false}
           autoComplete="off"
           inputMode="decimal"

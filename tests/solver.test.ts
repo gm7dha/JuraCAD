@@ -242,3 +242,54 @@ describe("sketch solver", () => {
     expect(r.skipped.has(bad.id)).toBe(true);
   });
 });
+
+describe("horizontal and vertical lines come out exactly level", () => {
+  // The solver stops a hair short; a rectangle a hair off square made filleting its extruded box fail in OpenCascade.
+  it("a rectangle drawn anywhere and sized by typing", () => {
+    for (const [x0, y0, x1, y1] of [
+      [-31.7, -21.3, 29.2, 18.9],
+      [3.21, 7.77, 58.4, 49.1],
+      [-0.4, 0.3, 61.3, 39.2],
+    ]) {
+      const s: SketchData = {
+        points: [
+          { id: "a", x: x0, y: y0 },
+          { id: "b", x: x1, y: y0 + 0.37 },
+          { id: "c", x: x1 - 0.21, y: y1 },
+          { id: "d", x: x0 + 0.13, y: y1 - 0.4 },
+        ],
+        curves: [
+          { id: "ab", type: "line", p1: "a", p2: "b", construction: false },
+          { id: "bc", type: "line", p1: "b", p2: "c", construction: false },
+          { id: "cd", type: "line", p1: "c", p2: "d", construction: false },
+          { id: "da", type: "line", p1: "d", p2: "a", construction: false },
+        ],
+        constraints: [
+          c("horizontal", ["ab"]),
+          c("vertical", ["bc"]),
+          c("horizontal", ["cd"]),
+          c("vertical", ["da"]),
+          c("length", ["ab"], { value: "60" }),
+          c("length", ["bc"], { value: "40" }),
+        ],
+      };
+      const r = solveSketch(s);
+      expect(r.ok).toBe(true);
+      const p = Object.fromEntries(r.sketch.points.map((q) => [q.id, q]));
+      expect(p.a.y).toBe(p.b.y);
+      expect(p.c.y).toBe(p.d.y);
+      expect(p.b.x).toBe(p.c.x);
+      expect(p.d.x).toBe(p.a.x);
+      expect(Math.abs(p.b.x - p.a.x - 60)).toBeLessThan(1e-6);
+    }
+  });
+  it("a line on the origin is level at exactly 0", () => {
+    const s: SketchData = {
+      points: [{ id: "b", x: 40.3, y: 0.6 }],
+      curves: [{ id: "ob", type: "line", p1: ORIGIN_ID, p2: "b", construction: false }],
+      constraints: [c("horizontal", ["ob"]), c("length", ["ob"], { value: "40" })],
+    };
+    const r = solveSketch(s);
+    expect(r.sketch.points[0].y).toBe(0);
+  });
+});

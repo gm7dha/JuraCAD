@@ -666,6 +666,10 @@ button:disabled {
 }
 
 .feature-dialog-header {
+  /* Stays in sight while a long dialog is scrolled: its name, Accept and Cancel. */
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
