@@ -32,7 +32,7 @@ const offCone = (p: Vec3) => Math.hypot(p[0], p[1]) * Math.cos(ANGLE) - (80 - p[
 
 /** A cubic B-spline with every inner knot of multiplicity 3 (cone pieces): its point at parameter x. */
 function splineAt(c: ReturnType<typeof conePieces>, x: number): Pt {
-  let i = c.knots.findIndex((k, j) => j + 1 < c.knots.length && x <= c.knots[j + 1]);
+  let i = c.knots.findIndex((_, j) => j + 1 < c.knots.length && x <= c.knots[j + 1]);
   if (i < 0) i = c.knots.length - 2;
   const f = (x - c.knots[i]) / (c.knots[i + 1] - c.knots[i]);
   const g = 1 - f;
