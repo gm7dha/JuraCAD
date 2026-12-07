@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import { emptyDocument, historyOf, picksPartsBefore, withoutPicking } from "../src/model/document";
-import { checkWhilePicking, madeByOpenFeature, showingResult, withPickingOf, withStartPicking } from "../src/model/edgePicking";
+import { checkWhilePicking, madeByOpenFeature, SHELL_OWN_FACE, shellClickProblem, showingResult, withPickingOf, withStartPicking } from "../src/model/edgePicking";
 import { manipulatorsFor } from "../src/model/manipulators";
 import { useStore } from "../src/model/store";
 import type { Feature } from "../src/model/types";
@@ -75,5 +75,16 @@ describe("picking a fillet's edges on the part as it was", () => {
     const saved = s().history.present.features.find((f) => f.type === "fillet")!;
     expect(saved.picks).toHaveLength(1);
     expect("edgesPicking" in saved && saved.edgesPicking !== undefined).toBe(false);
+  });
+});
+
+describe("a Shell's preview", () => {
+  it("refuses its own inside faces (not on the part it hollows), and lets the part's own faces through", () => {
+    // The hollowed cup shown while the Shell is open: outside, top and bottom are the extrude's; the inside is the shell's.
+    const part = { faceMakers: ["ex", "ex", "ex", "sh", "sh"] };
+    expect(shellClickProblem(part, { kind: "face", index: 0 }, "sh")).toBeNull();
+    expect(shellClickProblem(part, { kind: "face", index: 3 }, "sh")).toBe(SHELL_OWN_FACE);
+    // Makers not known (a very big part): let it through, as before.
+    expect(shellClickProblem({}, { kind: "face", index: 3 }, "sh")).toBeNull();
   });
 });
