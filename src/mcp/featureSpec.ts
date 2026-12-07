@@ -892,9 +892,9 @@ export function applyFeature(f: Feature, kind: FeatureKind, a: Obj, ctx: SpecCon
       // Onshape's Wrap (exact): the round face to wrap onto, and a sketch's areas or flat faces to wrap.
       if (has(a, "face") || !ctx.editing) {
         const part = ctx.session.part(ctx.parts, has(a, "part") ? a.part : (f.picks?.[0]?.partId ?? undefined), "part");
-        if (!has(a, "face")) throw new InputError('"face" is missing: give the round (cylinder) face to wrap onto, e.g. "F2" from list_faces.');
+        if (!has(a, "face")) throw new InputError('"face" is missing: give the round (cylinder or cone) face to wrap onto, e.g. "F2" from list_faces.');
         const picks = pickFaces(part, [a.face], "face");
-        if (picks.length !== 1 || picks[0].ref.kind !== "face" || picks[0].ref.surface !== "CYLINDRE") throw new InputError("face: give one round (cylinder) face — the side of a rod, boss or hole (list_faces shows them as cylinders).");
+        if (picks.length !== 1 || picks[0].ref.kind !== "face" || (picks[0].ref.surface !== "CYLINDRE" && picks[0].ref.surface !== "CONE")) throw new InputError("face: give one round face — the side of a rod, boss, cone or hole (list_faces shows them as cylinders or cones).");
         f.picks = picks;
       }
       const def = { ...(f.wrap ?? {}) };

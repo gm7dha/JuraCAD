@@ -8,6 +8,12 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.148 — Wrap onto cones
+- Wrap now goes onto cones too (a lamp shade, a cup, a cone-shaped hole): the drawing is unrolled exactly onto the cone, so its sizes are kept.
+- Raised, Engraved, Marked and Surface all work on cones; Move round slides the shapes round the cone at the same height.
+- Clear messages when shapes would reach past a cone's tip, go more than once round, or go too deep.
+- Claude can wrap onto cones as well.
+
 ## v0.147 — A Save window every time
 
 - **Save asks where and what to call it**, every time, as JuraPDF does. In Chrome and Edge the computer's own Save
