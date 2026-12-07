@@ -96,7 +96,7 @@ export function WrapOptions() {
           </>
         )}
         <p className="dialog-hint field-hint">
-          The {byFaces ? "faces are" : "sketch is"} rolled onto the round face as if laid against it: shapes drawn over the rod (on a plane along it) land where they're drawn; otherwise {byFaces ? "the first face's middle" : "the sketch's origin"} goes where the face is nearest. Across runs round the face and up along it, lengths kept. Move and turn them with the boxes below.
+          The {byFaces ? "faces are" : "sketch is"} rolled onto the round face as if laid against it: shapes drawn over the rod (on a plane along it) land where they're drawn; otherwise {byFaces ? "the first face's middle" : "the sketch's origin"} goes where the face is nearest. Across runs round the face and up along it, lengths kept. On a cone the shapes are unrolled onto it as a paper cone unrolls flat, up running up its slope. Move and turn them with the boxes below.
         </p>
         <label className="check-row">
           <input type="checkbox" checked={!!def.flip} onChange={(e) => setDraftField({ wrap: { ...def, flip: e.target.checked || undefined } })} />

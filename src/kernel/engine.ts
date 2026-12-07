@@ -100,8 +100,8 @@ import { matchVertex, type VertexPick } from "../geometry/vertexRef";
 import { radiusPointPick, VariableFilletError } from "../model/variableFillet";
 import { variableFillet, type EdgeRadiusPoint } from "./variableFillet";
 import { resolveScope, scopeMessage } from "../model/mergeScope";
-import { signedArea, loopPoints, segmentPieces, wrapMakes, wrapPlacement, wrapProblem, wrapRegions, type WrapPlacement, type WrapRegion } from "../model/wrap";
-import { exactCylinder, wrappedSkin, wrappedSolid } from "./wrap";
+import { signedArea, loopPoints, segmentPieces, wrapConePlacement, wrapConeProblem, wrapMakes, wrapPlacement, wrapProblem, wrapRegions, type WrapCone, type WrapPlacement, type WrapRegion } from "../model/wrap";
+import { exactCone, exactCylinder, wrappedSkin, wrappedSolid } from "./wrap";
 import { chosenRegions } from "../sketch/areas";
 import { angleBetween, centreGap, circleThrough3D, describePick, type MeasuredItem, type Measurement } from "../geometry/measureMath";
 
@@ -1729,19 +1729,22 @@ function wrapSetUp(feature: Feature, v: Record<string, number>, sketches: Sketch
   if (!part) throw new Error("The part it was wrapped round no longer exists. Click a round face.");
   const face = findPickedFace(part.shape, pick);
   let round: ReturnType<typeof exactCylinder>;
+  let conical: { cone: WrapCone; convex: boolean } | null = null;
   let middle: Vec3;
   try {
     round = exactCylinder(face);
+    if (!round) conical = exactCone(face);
     middle = take(face.center);
   } finally {
     face.delete();
   }
-  if (!round) throw new Error("Wrap goes onto a round (cylinder) face. Click the side of a rod, boss or hole — cones and other curved faces can't be wrapped onto yet.");
-  const { cyl, convex } = round;
+  if (!round && !conical) throw new Error("Wrap goes onto a round face: a cylinder or a cone. Click the side of a rod, boss, cone or hole — other curved faces can't be wrapped onto.");
+  const cyl = round ? round.cyl : { origin: conical!.cone.apex, axis: conical!.cone.axis, radius: 0 };
+  const convex = round ? round.convex : conical!.convex;
   // Where to start when the shapes' origin lies on the axis: the face's middle, or (a whole cylinder) the front.
   const rel = sub3(middle, cyl.origin);
   const off = sub3(rel, scale3(cyl.axis, rel[0] * cyl.axis[0] + rel[1] * cyl.axis[1] + rel[2] * cyl.axis[2]));
-  const fallback: Vec3 = Math.hypot(...off) > 0.05 * cyl.radius ? off : [0, -1, 0];
+  const fallback: Vec3 = round ? (Math.hypot(...off) > 0.05 * cyl.radius ? off : [0, -1, 0]) : Math.hypot(...off) > 0.05 * Math.hypot(...rel) * Math.sin(conical!.cone.angle) ? off : [0, -1, 0];
   const offsets = { x: v.x ?? 0, y: v.y ?? 0, angle: v.angle ?? 0, flip: !!feature.wrap?.flip };
   let frame: { origin: Vec3; u: Vec3; v: Vec3; n: Vec3 };
   let flat: { outer: Segment[]; holes: Segment[][] }[];
@@ -1778,9 +1781,11 @@ function wrapSetUp(feature: Feature, v: Record<string, number>, sketches: Sketch
     flat = regions.map((r) => ({ outer: r.outer.segments, holes: r.holes.map((h) => h.segments) }));
     frame = planeFrame(sketch.sketch.plane);
   }
-  const placement = wrapPlacement(frame, cyl, convex, fallback, offsets);
+  const placement = conical ? wrapConePlacement(frame, conical.cone, convex, middle, fallback, offsets) : wrapPlacement(frame, cyl, convex, fallback, offsets);
   const regions = wrapRegions(flat, placement.affine);
-  const problem = wrapProblem(regions, cyl.radius, { depth: v.depth, makes: wrapMakes(feature), convex });
+  const problem = placement.cone
+    ? wrapConeProblem(regions, placement.cone, { depth: v.depth, makes: wrapMakes(feature), convex })
+    : wrapProblem(regions, cyl.radius, { depth: v.depth, makes: wrapMakes(feature), convex });
   if (problem) throw new Error(problem);
   return { placement, regions, partId: part.id };
 }
