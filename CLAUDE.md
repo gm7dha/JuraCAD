@@ -1341,7 +1341,20 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   loop = biggest), buildSolid's "wrap" case (joins/cuts the target's part as before), Surface through the surfaces branch,
   Imprint `applyWrapImprint` (splitFaces onFace); raised shapes that would add a separate solid (off the face) are refused,
   engraved ones that remove nothing get an error; flat-face sources must all face the same way; Surface skips the hidden depth
-  box. Not done: cones (refused plainly), an anchor point picked in the view. UI
+  box. Cones (Onshape's): the exact development (an isometry onto a sector) — (s, t) flat with the tip at (0, −slant), ρ = |(s,
+  slant + t)|, ψ = atan2(s, slant + t), the cone's (u, v) = (ψ / sin α, ρ − slant) (`developed`, `coneUV`); `WrapPlacement.cone`
+  {angle, apex, slant} (missing = a cylinder, every cylinder path byte for byte as before); `wrapConePlacement` = wrapPlacement's
+  rules with the slant line for the axis, the anchor level with the frame origin's foot (at/past the tip: the face's middle), t up
+  the slant away from the tip, Move round turning the shapes about the tip in the flat (same height; x mm at the anchor's ring,
+  whole turns of the sector dropped); `conePieces` fits each piece as a C1 cubic B-spline in (u, v) (Hermite spans halved until within
+  `CONE_FIT` 1e-5 mm on the surface; knots at the piece's own parameters, inner multiplicity 3); `wrapConeProblem` (past the tip —
+  ρ or the tip inside an outline —, ψ span ≥ 2π sin α, depth towards the axis ≥ ρ_min tan α); exact volume `coneWrapVolume` =
+  h·A ± h²/2·cot α·∬dA/ρ (`developedInverseRho`, ∮(X dY − Y dX)/ρ edge by edge). Kernel `exactCone` (gp_Cone isn't bound in this
+  OCCT: two rings of `adaptor.Value` points → axis, half-angle, tip), `surfaceOf` a Geom_ConicalSurface at the anchor's level
+  (YReverse in a hole), pcurves Geom2d_BSplineCurve; MakeThickSolidBySimple thickens a left-handed cone along its usual outward
+  side whatever the face's orientation, so inside a cone-shaped hole the sign is turned. Tests: wrapCone (pure), engineWrapCone
+  (raised/engraved/marked/surface to 1e-5 of the exact sums, a cup's inside, words, the cone resized, refusals), mcpWrap.
+  Not done: an anchor point picked in the view; text wrapping (the Text feature) onto cones. UI
   `src/app/WrapOptions.tsx` (Raised/Engraved/Marked/Surface, Sketch/Flat faces, AreaPicker); view clicks: round face = target, flat
   face = toggled into `wrap.faces` (`toggleWrapFace`); faces the open wrap made itself (`faceMakers` = its id: the preview's
   letter tops/sides/floors) are refused; areas clicked with `areaClickMode` "afterParts"; `startingWrapPicks`;

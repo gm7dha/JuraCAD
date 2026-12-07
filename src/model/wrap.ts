@@ -61,6 +61,12 @@ export interface WrapPlacement {
   convex: boolean;
   /** Sketch (x, y) → (s, t). */
   affine: Affine;
+  /**
+   * On a cone (missing = a cylinder): its half-angle (radians), its tip and how far up the slant from the tip the
+   * anchor (s, t) = (0, 0) is. `axis` then points away from the tip, `radius` is the radius at the anchor, and t runs
+   * up the slant (see `wrapConePlacement`).
+   */
+  cone?: { angle: number; apex: Vec3; slant: number };
 }
 
 export interface WrapOffsets {
@@ -114,8 +120,17 @@ export function wrapPlacement(frame: FlatFrame, cyl: WrapCylinder, convex: boole
 
 export const applyAffine = (m: Affine, p: Pt): Pt => [m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * p[1] + m[5]];
 
-/** The 3D point at (s, t), `w` mm further from the axis than the surface. */
+/** The 3D point at (s, t), `w` mm further from the axis than the surface (on a cone: `w` mm out, square to it). */
 export function wrappedPoint(pl: WrapPlacement, s: number, t: number, w = 0): Vec3 {
+  if (pl.cone) {
+    const { angle, apex, slant } = pl.cone;
+    const [rho, psi] = developed(slant, s, t);
+    const th = psi / Math.sin(angle);
+    const ring = add3(scale3(pl.radial, Math.cos(th)), scale3(pl.round, Math.sin(th)));
+    const along = add3(scale3(pl.axis, Math.cos(angle)), scale3(ring, Math.sin(angle)));
+    const normal = add3(scale3(ring, Math.cos(angle)), scale3(pl.axis, -Math.sin(angle)));
+    return add3(apex, scale3(along, rho), scale3(normal, w));
+  }
   const phi = s / pl.radius;
   const r = pl.radius + w;
   return add3(pl.base, scale3(pl.axis, t), scale3(pl.radial, r * Math.cos(phi)), scale3(pl.round, r * Math.sin(phi)));
@@ -332,7 +347,7 @@ export function toggleWrapFace(def: WrapDef, pick: TopoPick, same: (a: TopoPick,
 
 /** A new Wrap started with faces selected: a round one is the face to wrap onto, flat ones (if any) what's wrapped. */
 export function startingWrapPicks(picks: TopoPick[]): { picks: TopoPick[]; wrap: WrapDef } {
-  const round = picks.find((p) => p.ref.kind === "face" && p.ref.surface === "CYLINDRE");
+  const round = picks.find((p) => p.ref.kind === "face" && (p.ref.surface === "CYLINDRE" || p.ref.surface === "CONE"));
   const flat = picks.filter((p) => p.ref.kind === "face" && p.ref.surface === "PLANE");
   return { picks: round ? [round] : [], wrap: flat.length ? { faces: flat } : {} };
 }
@@ -349,4 +364,238 @@ export function parseWrapDef(raw: unknown, parsePick: (p: unknown) => TopoPick |
   }
   if (r.flip === true) def.flip = true;
   return def;
+}
+
+// ---------------------------------------------------------------------------
+// Cones (Onshape wraps onto cones too). A cone unrolls exactly onto a flat sector: a point a slant distance ρ from
+// the tip, turned θ round the axis, lies at (ρ, ψ = θ·sin α) in the flat — an isometry, so lengths and areas drawn in
+// the sketch are kept on the cone. The unrolled (s, t) are flat coordinates with the tip at (0, −slant): s round at the
+// anchor (square to the slant there), t up the slant away from the tip. So ρ = |(s, slant + t)|, ψ = atan2(s, slant + t).
+
+/** A round face's cone: its tip, its axis pointing away from the tip (the way it widens) and its half-angle (radians). */
+export interface WrapCone {
+  apex: Vec3;
+  axis: Vec3;
+  angle: number;
+}
+
+/** Unrolled (s, t) → [ρ, ψ]: slant distance from the tip and angle in the flat (from the anchor's slant line). */
+export function developed(slant: number, s: number, t: number): [number, number] {
+  const y = slant + t;
+  return [Math.hypot(s, y), Math.atan2(s, y)];
+}
+
+/** Unrolled (s, t) → the cone surface's own (u, v) = (turn round the axis, slant distance past the anchor). */
+export function coneUV(angle: number, slant: number, s: number, t: number): Pt {
+  const [rho, psi] = developed(slant, s, t);
+  return [psi / Math.sin(angle), rho - slant];
+}
+
+/**
+ * Where a flat frame's shapes go on a cone: as on a cylinder (`wrapPlacement`), with the cone's slant line in place of the
+ * axis. The anchor is on the cone level with the foot of the frame's origin on the axis (a frame along the axis: shapes
+ * drawn over the cone land about where they're drawn); if that's at or past the tip, level with the face's `middle`.
+ * Move round (`o.x`) turns the shapes about the tip in the flat — round the cone at the same height, x mm at the anchor's ring.
+ */
+export function wrapConePlacement(frame: FlatFrame, cone: WrapCone, convex: boolean, middle: Vec3, fallback: Vec3, o: WrapOffsets): WrapPlacement {
+  const k = unit3(cone.axis) ?? [0, 0, 1];
+  const ca = Math.cos(cone.angle);
+  const sa = Math.sin(cone.angle);
+  const rel = sub3(frame.origin, cone.apex);
+  let along = dot3(rel, k);
+  const off = sub3(rel, scale3(k, along));
+  const mid = dot3(sub3(middle, cone.apex), k);
+  const tooNear = (h: number) => h * Math.tan(cone.angle) < 1e-3 * Math.max(1, mid * Math.tan(cone.angle));
+  if (tooNear(along)) along = mid;
+  const base = add3(cone.apex, scale3(k, along));
+  const flat = (d: Vec3) => unit3(sub3(d, scale3(k, dot3(d, k))));
+  const tiny = 1e-6 * Math.max(1, along * Math.tan(cone.angle));
+  const parallel = Math.abs(dot3(frame.n, k)) < 1e-6;
+  const side = parallel ? dot3(off, frame.n) : 0;
+  const radial = (parallel ? (Math.abs(side) > tiny ? scale3(frame.n, Math.sign(side)) : null) : Math.hypot(...off) > tiny ? unit3(off) : null) ?? flat(fallback) ?? flat([0, -1, 0]) ?? flat([1, 0, 0])!;
+  // The anchor in the frame's own coordinates: the point of the axis it's level with (a frame along the axis), else the origin.
+  const atBase = sub3(base, frame.origin);
+  const foot: [number, number] = parallel ? [dot3(atBase, frame.u), dot3(atBase, frame.v)] : [0, 0];
+  const normal = sub3(scale3(radial, ca), scale3(k, sa));
+  const out = convex ? normal : scale3(normal, -1);
+  const up = add3(scale3(k, ca), scale3(radial, sa));
+  const round = cross3(up, out);
+  const a = dot3(frame.u, round);
+  const b = dot3(frame.u, up);
+  const c = dot3(frame.v, round);
+  const d = dot3(frame.v, up);
+  const behind = dot3(frame.n, out) < 0;
+  const y = behind ? b + c : b - c;
+  const x = behind ? d - a : a + d;
+  const fit = Math.hypot(x, y) > 1e-6 ? Math.atan2(y, x) : 0;
+  const th = fit + (o.angle * Math.PI) / 180;
+  const cs = Math.cos(th);
+  const sn = Math.sin(th);
+  const m = o.flip ? -1 : 1;
+  const placed: Affine = [m * cs, m * sn, -sn, cs, -(m * cs * foot[0] - sn * foot[1]), o.y - (m * sn * foot[0] + cs * foot[1])];
+  const slant = along / ca;
+  // Move round: turned about the tip in the flat (so the shapes go round the cone at the same height), by x mm at the anchor's ring.
+  // (A whole sector's turn, 2π·sin α in the flat, is once round: only what's left over counts, kept within half a turn.)
+  const sector = 2 * Math.PI * sa;
+  const turn = o.x / slant - sector * Math.round(o.x / slant / sector);
+  const c1 = Math.cos(turn);
+  const s1 = Math.sin(turn);
+  const affine = composeAffine([c1, -s1, s1, c1, s1 * slant, (c1 - 1) * slant], placed);
+  return { base, axis: k, radial, round, radius: slant * sa, convex, affine, cone: { angle: cone.angle, apex: cone.apex, slant } };
+}
+
+/** `outer` after `inner`. */
+function composeAffine(outer: Affine, inner: Affine): Affine {
+  const [a, b, c, d, e, f] = outer;
+  const [p, q, r, t, u, v] = inner;
+  return [a * p + c * q, b * p + d * q, a * r + c * t, b * r + d * t, a * u + c * v + e, b * u + d * v + f];
+}
+
+/** A piece's derivative (d/du) at `u`. */
+export function pieceDerivative(p: BezierPiece, u: number): Pt {
+  const n = p.poles.length - 1;
+  const w = p.weights ?? p.poles.map(() => 1);
+  // Homogeneous poles; the point is N/W, so (N/W)' = (N' − (N/W)·W') / W.
+  const h = p.poles.map((q, i) => [q[0] * w[i], q[1] * w[i], w[i]]);
+  const at = (pts: number[][], x: number): number[] => {
+    let cur = pts;
+    while (cur.length > 1) {
+      const next: number[][] = [];
+      for (let i = 0; i + 1 < cur.length; i++) next.push(cur[i].map((v, j) => v * (1 - x) + cur[i + 1][j] * x));
+      cur = next;
+    }
+    return cur[0];
+  };
+  const value = at(h, u);
+  const diff = h.slice(1).map((q, i) => q.map((v, j) => n * (v - h[i][j])));
+  const dv = n === 0 ? [0, 0, 0] : at(diff, u);
+  const px = value[0] / value[2];
+  const py = value[1] / value[2];
+  return [(dv[0] - px * dv[2]) / value[2], (dv[1] - py * dv[2]) / value[2]];
+}
+
+/** A cubic B-spline in the cone's (u, v): poles, knots and their multiplicities (degree 3). */
+export interface ConeCurve {
+  poles: Pt[];
+  knots: number[];
+  mults: number[];
+}
+
+/** How closely the cone's curves follow the exact unrolled shape (mm on the surface). */
+export const CONE_FIT = 1e-5;
+
+/**
+ * A piece unrolled onto the cone: in the cone's (u, v) a straight line of the flat is a curve, so it's fitted with
+ * cubic pieces (Hermite: exact points and slopes at their ends), halved until every one is within `tol` mm of the
+ * exact place, measured on the surface (round the cone at the radius there, and up the slant).
+ */
+export function conePieces(p: BezierPiece, angle: number, slant: number, tol = CONE_FIT): ConeCurve {
+  const sa = Math.sin(angle);
+  const map = (q: Pt): Pt => coneUV(angle, slant, q[0], q[1]);
+  // (s, t) slope → (u, v) slope.
+  const slope = (q: Pt, d: Pt): Pt => {
+    const y = slant + q[1];
+    const r2 = q[0] * q[0] + y * y;
+    const r = Math.sqrt(r2);
+    return [(y * d[0] - q[0] * d[1]) / r2 / sa, (q[0] * d[0] + y * d[1]) / r];
+  };
+  const spans: Pt[][] = [];
+  const breaks: number[] = [0];
+  const fit = (a: number, b: number, depth: number) => {
+    const qa = pieceAt(p, a);
+    const qb = pieceAt(p, b);
+    const pa = map(qa);
+    const pb = map(qb);
+    const da = slope(qa, pieceDerivative(p, a));
+    const db = slope(qb, pieceDerivative(p, b));
+    const h = (b - a) / 3;
+    const c: Pt[] = [pa, [pa[0] + da[0] * h, pa[1] + da[1] * h], [pb[0] - db[0] * h, pb[1] - db[1] * h], pb];
+    if (depth < 24) {
+      for (const f of [0.125, 0.25, 0.5, 0.75, 0.875]) {
+        const exact = map(pieceAt(p, a + (b - a) * f));
+        const g = 1 - f;
+        const got: Pt = [0, 1].map((j) => g * g * g * c[0][j] + 3 * g * g * f * c[1][j] + 3 * g * f * f * c[2][j] + f * f * f * c[3][j]) as Pt;
+        const rho = exact[1] + slant;
+        if (Math.hypot((got[0] - exact[0]) * rho * sa, got[1] - exact[1]) > tol) {
+          fit(a, (a + b) / 2, depth + 1);
+          fit((a + b) / 2, b, depth + 1);
+          return;
+        }
+      }
+    }
+    spans.push(c);
+    breaks.push(b);
+  };
+  fit(0, 1, 0);
+  const poles: Pt[] = [spans[0][0]];
+  for (const c of spans) poles.push(c[1], c[2], c[3]);
+  // Knots at the pieces' own parameters, so slopes match across them (the curve is smooth, as the shape is).
+  const knots = breaks;
+  const mults = knots.map((_, i) => (i === 0 || i === spans.length ? 4 : 3));
+  return { poles, knots, mults };
+}
+
+/** Plain-English problems with a wrap onto a cone (null = fine): past the tip, more than once round, too deep. */
+export function wrapConeProblem(regions: WrapRegion[], cone: { angle: number; slant: number }, o: { depth?: number; makes: "emboss" | "deboss" | "imprint" | "surface"; convex: boolean }): string | null {
+  if (!regions.length) return "There are no closed shapes to wrap.";
+  const tip: Pt = [0, -cone.slant];
+  const loops = regions.flatMap((r) => [r.outer, ...r.holes]).map((l) => loopPoints(l, 48));
+  const all = loops.flat();
+  const developedAll = all.map((q) => developed(cone.slant, q[0], q[1]));
+  const nearest = Math.min(...developedAll.map((d) => d[0]));
+  const inside = regions.some((r) => windingAround(loopPoints(r.outer, 48), tip) && !r.holes.some((h) => windingAround(loopPoints(h, 48), tip)));
+  if (inside || nearest < 1e-3 * cone.slant) return "The shapes reach past the tip of the cone. Move them up the cone, or make them smaller.";
+  const psis = developedAll.map((d) => d[1]);
+  const span = Math.max(...psis) - Math.min(...psis);
+  if (span >= 2 * Math.PI * Math.sin(cone.angle) - 1e-9) return "The shapes are too wide to wrap: they'd go more than once round the cone. Make them narrower, or move them further from its tip.";
+  // Raised into a cone-shaped hole, or engraved into a cone, the material runs out where the cone's side meets its middle.
+  const towardAxis = (o.makes === "emboss" && !o.convex) || (o.makes === "deboss" && o.convex);
+  const most = nearest * Math.tan(cone.angle);
+  if (towardAxis && o.depth !== undefined && o.depth >= most - 1e-9) {
+    return `The ${o.makes === "deboss" ? "depth" : "height"} (${round1(o.depth)} mm) reaches the middle of the cone where the shapes come nearest its tip (at most ${round1(most)} mm there). Make it less, or move the shapes up the cone.`;
+  }
+  return null;
+}
+
+/** Whether a closed polygon goes round a point (non-zero winding). */
+function windingAround(poly: Pt[], q: Pt): boolean {
+  let w = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const cross = (b[0] - a[0]) * (q[1] - a[1]) - (q[0] - a[0]) * (b[1] - a[1]);
+    if (a[1] <= q[1]) {
+      if (b[1] > q[1] && cross > 0) w++;
+    } else if (b[1] <= q[1] && cross < 0) w--;
+  }
+  return w !== 0;
+}
+
+/**
+ * ∬ dA / ρ over a polygon in the unrolled (s, t) (anticlockwise = plus), ρ = distance from the cone's tip at
+ * (0, −slant) — exactly, edge by edge (= ∮ (X dY − Y dX) / ρ). Needed for the exact volume on a cone.
+ */
+export function developedInverseRho(poly: Pt[], slant: number): number {
+  let sum = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const P: Pt = [poly[i][0], poly[i][1] + slant];
+    const Q: Pt = [poly[(i + 1) % poly.length][0], poly[(i + 1) % poly.length][1] + slant];
+    const d: Pt = [Q[0] - P[0], Q[1] - P[1]];
+    const len = Math.hypot(d[0], d[1]);
+    const c = P[0] * d[1] - P[1] * d[0];
+    if (len < 1e-15 || Math.abs(c) < 1e-15) continue;
+    const b = P[0] * d[0] + P[1] * d[1];
+    sum += (c / len) * (Math.asinh((len * len + b) / Math.abs(c)) - Math.asinh(b / Math.abs(c)));
+  }
+  return sum;
+}
+
+/**
+ * The exact volume of a shape of unrolled area `area` wrapped onto a cone of half-angle `angle` and made `depth` thick
+ * square to it. Moved a distance w out from a cone, an area grows by (1 + κw), κ = cot α / ρ (its one bend), so
+ * outward (away from the axis) V = h·A + h²/2·cot α·∬dA/ρ, inward h·A − h²/2·cot α·∬dA/ρ (`inverseRho`).
+ */
+export function coneWrapVolume(area: number, inverseRho: number, angle: number, depth: number, outward: boolean): number {
+  const bend = ((depth * depth) / 2) * (inverseRho / Math.tan(angle));
+  return depth * area + (outward ? bend : -bend);
 }

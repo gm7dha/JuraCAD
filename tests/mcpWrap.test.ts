@@ -10,7 +10,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { DesignFolder } from "../src/mcp/files";
 import { Session } from "../src/mcp/session";
 import { callTool, TOOLS, type ToolResult } from "../src/mcp/tools";
-import { wrapVolume } from "../src/model/wrap";
+import { coneWrapVolume, developedInverseRho, wrapVolume } from "../src/model/wrap";
 
 beforeAll(async () => {
   setOC(await opencascade());
@@ -65,5 +65,19 @@ describe("wrap, from Claude", () => {
     expect(volume(s)).toBeCloseTo(rod, 4);
     expect(await fails(s, "add_feature", { type: "wrap", face: { near: [0, 0, 30] }, sketch: "Label" })).toMatch(/round/);
     expect(await fails(s, "add_feature", { type: "wrap", face: { near: [0, -20, 15] }, sketch: "Label", faces: ["top"] })).toMatch(/not both/);
+  }, 120_000);
+
+  it("wraps onto a cone (a lamp shade)", async () => {
+    const s = newSession();
+    // A frustum: radius 30 at the bottom, 15 at z = 40 (its tip would be at z = 80).
+    await ok(s, "add_sketch", { name: "Profile", plane: "Front", shapes: [{ type: "outline", points: [[0, 0], [30, 0], [15, 40], [0, 40]], closed: true }] });
+    await ok(s, "add_feature", { type: "revolve", sketch: "Profile", axis: "vertical" });
+    const shade = volume(s);
+    await ok(s, "add_sketch", { name: "Label", plane: "Front", shapes: [{ type: "rectangle", corner: [-10, 10], width: 20, height: 10 }] });
+    const said = await ok(s, "add_feature", { type: "wrap", face: { near: [0, 0, 18] }, sketch: "Label", depth: 1 });
+    expect(said).toMatch(/raised/);
+    const angle = Math.atan(30 / 80);
+    const inv = developedInverseRho([[-10, -20], [10, -20], [10, -10], [-10, -10]], 80 / Math.cos(angle));
+    expect(Math.abs(volume(s) - shade - coneWrapVolume(200, inv, angle, 1, true)) / 200).toBeLessThan(1e-5);
   }, 120_000);
 });
