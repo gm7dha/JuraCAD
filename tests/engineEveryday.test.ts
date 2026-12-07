@@ -87,3 +87,17 @@ describe("patterns of cuts", () => {
     expect(r.parts[0].volume!).toBeCloseTo(24000 - 3 * Math.PI * 4 * 10, 1);
   });
 });
+
+describe("delete face", () => {
+  it("says plainly why a box's side can't go (no stray debugging words)", () => {
+    const sk = sketchFeature({ kind: "default", name: "Top" }, hairOff());
+    const ex = extrudeFeature(sk.id, 10);
+    const first = build([sk, ex]);
+    const part = first.parts[0];
+    const side = part.faceRefs!.find((r) => r.kind === "face" && r.normal[0] > 0.99)!;
+    const del = { ...feature("deleteFace", {}, "add"), picks: [{ partId: part.id, ref: side }] };
+    const r = build([sk, ex, del]);
+    expect(r.featureErrors[del.id]).toMatch(/^Only holes and bosses/);
+    expect(r.featureErrors[del.id]).not.toMatch(/\(at /);
+  });
+});
