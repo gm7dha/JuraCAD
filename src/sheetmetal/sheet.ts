@@ -53,6 +53,8 @@ export interface FlangeSpec {
   radius?: number;
   /** A hem: the edge folded right back on itself (angle 180, `straight` the length of the folded-over part). */
   hem?: boolean;
+  /** A rolled hem: the edge rolled round by `angle` (more than 180°, up to just short of the sheet) with no flat part after the bend — so no new wall. */
+  rolled?: boolean;
   /**
    * Close the corner where this flange meets another on the next edge round
    * (both full-length, at 90°, on a square corner): the walls are extended so
@@ -130,6 +132,8 @@ export interface TabSpec {
   /** In the wall's own coordinates. */
   outline: Segment[];
   holes: Segment[][];
+  /** Cut out of other walls it runs into (Onshape's Subtract from walls): in the flat pattern those walls leave room for it. */
+  subtract?: boolean;
 }
 
 /** Corner break: a wall's outside corner rounded off (a radius) or cut off straight (a chamfer, `size` back along each edge). */
@@ -165,7 +169,7 @@ export interface Wall {
   /** Flange walls: edge 0 is the bend. */
   bendEdge?: number;
   /** Tabs: extra flat shapes joined onto the wall (in its coordinates). */
-  tabs?: { outline: Segment[]; holes: Segment[][] }[];
+  tabs?: { outline: Segment[]; holes: Segment[][]; subtract?: boolean }[];
 }
 
 export interface Bend {
@@ -397,14 +401,14 @@ export function foldSheet(spec: SheetSpec): FoldedSheet {
       errors[fl.id] = "That edge already has a flange.";
       return;
     }
-    if (!(fl.angle > 0 && (fl.angle < 180 || (fl.hem && fl.angle <= 180)))) {
+    if (!(fl.angle > 0 && (fl.angle < 180 || (fl.hem && fl.angle <= 180) || (fl.rolled && fl.angle < 360)))) {
       errors[fl.id] = "The bend angle must be more than 0° and less than 180°.";
       return;
     }
     const R = fl.radius ?? spec.radius;
     const theta = (fl.angle * Math.PI) / 180;
-    const straight = fl.shape ? Math.max(...outlinePoints(fl.shape.outline).map((p) => p[1])) : fl.straight ?? fl.length - (R + T) * Math.tan(theta / 2);
-    if (straight < 0.01) {
+    const straight = fl.rolled ? 0 : fl.shape ? Math.max(...outlinePoints(fl.shape.outline).map((p) => p[1])) : fl.straight ?? fl.length - (R + T) * Math.tan(theta / 2);
+    if (!fl.rolled && straight < 0.01) {
       errors[fl.id] =
         fl.straight !== undefined
           ? "A line in the outline is too short for the bends at its ends. Make it longer, or use a smaller bend radius."
@@ -456,6 +460,16 @@ export function foldSheet(spec: SheetSpec): FoldedSheet {
     };
     const reliefs = inset > 1e-9 ? [notch(inset - w), notch(full - inset)] : [];
     const g = bendAt(spec, parent, e2, startP, endP, R, theta, fl.down);
+    if (fl.rolled) {
+      // Just the bend: a rolled hem has no flat part, so no wall after it.
+      bends.push({ flangeId: fl.id, parent: parent.id, edge: fl.edge, child: fl.id, inset, reliefs, radius: R, angle: fl.angle, down: fl.down, straight: 0, length: len, ...g.bend });
+      if (anyMitre) {
+        const k = parent.outline.length;
+        mitreCorner(spec, walls, bends, parent, (fl.edge - 1 + k) % k, mitres);
+        mitreCorner(spec, walls, bends, parent, fl.edge, mitres);
+      }
+      return;
+    }
     const child: Wall = {
       id: fl.id,
       frame: g.frame,
@@ -483,7 +497,11 @@ export function foldSheet(spec: SheetSpec): FoldedSheet {
       errors[t.id] = "The wall this tab was on can't be found any more. Edit the tab's sketch.";
       continue;
     }
-    w.tabs = [...(w.tabs ?? []), { outline: anticlockwise(t.outline), holes: t.holes.map((h) => anticlockwise(h, false)) }];
+    if (!outlinesTouch(w.outline, t.outline)) {
+      errors[t.id] = "The tab doesn't touch the wall it's sketched on. Draw it so it overlaps or meets the wall's edge.";
+      continue;
+    }
+    w.tabs = [...(w.tabs ?? []), { outline: anticlockwise(t.outline), holes: t.holes.map((h) => anticlockwise(h, false)), ...(t.subtract ? { subtract: true } : {}) }];
   }
   return { walls, bends, errors, ...(cornerReliefs.length ? { cornerReliefs } : {}), ...(trims.length ? { trims } : {}), ...(mitres.length ? { mitres } : {}) };
 }
@@ -745,6 +763,44 @@ function cornerBroken(spec: SheetSpec, wall: string, seg: { from: P2; to: P2 }):
   return (spec.corners ?? []).some((c) => c.wall === wall && (near(c.at, seg.from) || near(c.at, seg.to)));
 }
 
+/** Whether a point is inside (or on) a closed outline given as points. */
+function insidePoints(pts: P2[], p: P2, tol: number): boolean {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i];
+    const b = pts[j];
+    if (segmentGap(a, b, p) <= tol) return true;
+    if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
+  }
+  return inside;
+}
+
+function segmentGap(a: P2, b: P2, p: P2): number {
+  const d: P2 = [b[0] - a[0], b[1] - a[1]];
+  const L2 = d[0] * d[0] + d[1] * d[1];
+  const t = L2 < 1e-24 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / L2));
+  return Math.hypot(p[0] - a[0] - d[0] * t, p[1] - a[1] - d[1] * t);
+}
+
+function segmentsCross(a: P2, b: P2, c: P2, d: P2): boolean {
+  const o = (p: P2, q: P2, r: P2) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+}
+
+/**
+ * Whether two outlines overlap or meet (within `tol`): a tab must reach its
+ * wall to be joined onto it.
+ */
+export function outlinesTouch(a: Segment[], b: Segment[], tol = 1e-6): boolean {
+  const pa = outlinePoints(a, 24);
+  const pb = outlinePoints(b, 24);
+  if (pa.length < 2 || pb.length < 2) return false;
+  if (pa.some((p) => insidePoints(pb, p, tol)) || pb.some((p) => insidePoints(pa, p, tol))) return true;
+  for (let i = 0; i < pa.length; i++)
+    for (let j = 0; j < pb.length; j++) if (segmentsCross(pa[i], pa[(i + 1) % pa.length], pb[j], pb[(j + 1) % pb.length])) return true;
+  return false;
+}
+
 /** Where two lines (a point and a direction each) cross, or null if they're parallel. */
 function crossing(p: P2, d: P2, q: P2, e: P2): P2 | null {
   const den = d[0] * e[1] - d[1] * e[0];
@@ -764,7 +820,7 @@ function setBack(spec: SheetSpec, wall: Wall, errors: Record<string, string>, tr
   for (const fl of spec.flanges.slice(from)) {
     // A bend along a line across this wall changes its edges: flanges after it are cut back once it's made.
     if (fl.line && fl.wall === wall.id) break;
-    if (fl.wall !== wall.id || !fl.position || fl.hem || errors[fl.id]) continue;
+    if (fl.wall !== wall.id || !fl.position || (fl.hem && fl.position !== "outside") || errors[fl.id]) continue;
     const k = wall.outline.length;
     const seg = wall.outline[fl.edge];
     if (!seg || seg.kind !== "line" || fl.edge === wall.bendEdge) continue; // the main loop explains these
@@ -772,9 +828,10 @@ function setBack(spec: SheetSpec, wall: Wall, errors: Record<string, string>, tr
       errors[fl.id] = CORNER_BROKEN;
       continue;
     }
-    if (!(fl.angle > 0 && fl.angle < 180)) continue;
+    if (!fl.hem && !(fl.angle > 0 && fl.angle < 180)) continue;
     const R = fl.radius ?? spec.radius;
-    const dist = (fl.position === "outside" ? R + T : R) * Math.tan((fl.angle * Math.PI) / 360);
+    // A hem's fold reaches R + T past its edge (a half turn or more), so that's what an "outer" hem cuts back.
+    const dist = fl.hem ? R + T : (fl.position === "outside" ? R + T : R) * Math.tan((fl.angle * Math.PI) / 360);
     if (dist < 1e-9) continue;
     const prevAt = (fl.edge - 1 + k) % k;
     const nextAt = (fl.edge + 1) % k;
@@ -1033,7 +1090,8 @@ export function flatPattern(folded: FoldedSheet): { outline: P2[]; holes: P2[][]
   const childOn = new Map<string, Wall>();
   const bendOn = new Map<string, Bend>();
   for (const b of folded.bends) {
-    childOn.set(`${b.parent}:${b.edge}`, folded.walls.find((w) => w.id === b.child)!);
+    const child = folded.walls.find((w) => w.id === b.child);
+    if (child) childOn.set(`${b.parent}:${b.edge}`, child);
     bendOn.set(`${b.parent}:${b.edge}`, b);
   }
   /** A relief notch's outline in order along the edge: from where it leaves the edge, round its inside, back to the edge. */
@@ -1064,7 +1122,20 @@ export function flatPattern(folded: FoldedSheet): { outline: P2[]; holes: P2[][]
       if (i === skip) continue;
       const seg = wall.outline[i];
       const child = childOn.get(`${wall.id}:${i}`);
-      if (seg.kind === "line" && child) {
+      const lone = bendOn.get(`${wall.id}:${i}`);
+      if (seg.kind === "line" && !child && lone) {
+        // A bend with no wall after it (a rolled hem): across its strip and back.
+        const L = Math.hypot(seg.to[0] - seg.from[0], seg.to[1] - seg.from[1]);
+        const e2: P2 = [(seg.to[0] - seg.from[0]) / L, (seg.to[1] - seg.from[1]) / L];
+        const at = (t: number): P2 => flatPoint(wall.flat, [seg.from[0] + e2[0] * t, seg.from[1] + e2[1] * t]);
+        out.push(flatPoint(wall.flat, seg.from));
+        if (lone.reliefs.length) out.push(...notchPoints(wall, lone.reliefs[0], e2, seg.from));
+        out.push(at(lone.inset));
+        out.push(flatPoint(lone.flat, [lone.length, lone.allowance]));
+        out.push(flatPoint(lone.flat, [0, lone.allowance]));
+        out.push(at(L - lone.inset));
+        if (lone.reliefs.length) out.push(...notchPoints(wall, lone.reliefs[1], e2, seg.from));
+      } else if (seg.kind === "line" && child) {
         const bend = bendOn.get(`${wall.id}:${i}`)!;
         const L = Math.hypot(seg.to[0] - seg.from[0], seg.to[1] - seg.from[1]);
         const e2: P2 = [(seg.to[0] - seg.from[0]) / L, (seg.to[1] - seg.from[1]) / L];

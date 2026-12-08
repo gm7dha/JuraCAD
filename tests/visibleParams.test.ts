@@ -19,7 +19,8 @@ const HIDDEN_AT_FIRST: Partial<Record<FeatureType, string[]>> = {
   moveFace: ["angle"],
   sheetMetal: ["ripGap"],
   flange: ["cornerGap"],
-  hem: ["cornerGap"],
+  // A Hem with no type (made before Straight/Rolled): length and gap, as before. Typed hems: tests/sheetHemTab.
+  hem: ["radius", "rollAngle", "cornerGap"],
   frame: ["width", "height", "wall"],
   gusset: ["chamfer"],
   plane: ["angle"],
