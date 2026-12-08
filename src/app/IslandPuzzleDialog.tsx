@@ -40,8 +40,8 @@ import { sendPuzzleBase } from "./juraLinkApp";
 import { loopsBox } from "../terrain/footprint";
 import { BASE_ROOM, BASE_ROOM_KEY, LEAST_BASE_ROOM, MOST_BASE_ROOM, readBaseRoom } from "../terrain/baseOutline";
 import { useBaseOutline } from "./baseOutlineRunner";
-import { gridToLatLon } from "../terrain/osGrid";
-import { baseDetails } from "../terrain/baseDetails";
+import { latLonToGrid } from "../terrain/osGrid";
+import { peakFromLabel, puzzleCardDetails, type NamedPeak } from "../terrain/baseDetails";
 import { loadTerrainTile } from "./mountainTiles";
 import { amsSlotsOf, loadPrinter, printerBed, savePrinter } from "./printerSetting";
 import { ISLAND_COARSE, ISLAND_FLOOR, ISLAND_START, ISLAND_STEP, beatsKept, islandPrintsWell, mostPiecesSize, type CountedVerdict, type SearchResult, type SearchStep } from "../terrain/mostPieces";
@@ -906,7 +906,11 @@ export function IslandPuzzleDialog() {
     const builtBox = baseBuilt ? loopsBox(baseBuilt) : null;
     const windows = baseBuilt && builtBox ? atOrigin(baseBuilt, builtBox) : oneModel && shape && shapeBox ? atOrigin(shape, shapeBox) : null;
     const o = puzzle.origin ?? used?.sw ?? loaded?.area.sw ?? { e: 0, n: 0 };
-    const mid = gridToLatLon({ e: o.e + puzzle.width / 2 / puzzle.k, n: o.n + puzzle.height / 2 / puzzle.k });
+    // Named summits on the map file / the map fetched, besides the ones the app knows (the cards' and the well-known).
+    const mapPeaks = (marksSource?.data.names ?? []).flatMap((m): NamedPeak[] => {
+      const p = m.kind === "peak" ? peakFromLabel(m.text, latLonToGrid(m.at)) : null;
+      return p ? [p] : [];
+    });
     void sendPuzzleBase({
       width: baseShape ? baseShape.width : Math.round(finished[0] * 100) / 100,
       height: baseShape ? baseShape.height : Math.round(finished[1] * 100) / 100,
@@ -916,7 +920,7 @@ export function IslandPuzzleDialog() {
         ? { pushed: { width: baseShape.pushedWidth, height: baseShape.pushedHeight, ...(pushedShape && pushedBox ? { windows: atOrigin(pushedShape, pushedBox) } : {}) } }
         : {}),
       name: (source === "island" ? ISLANDS.find((i) => i.id === islandId)?.title : undefined) ?? loaded?.area.name ?? "Island",
-      details: baseDetails(mid.lat, mid.lon, puzzle.high, puzzle.k),
+      details: puzzleCardDetails(o, puzzle.width / puzzle.k, puzzle.height / puzzle.k, puzzle.high, mapPeaks),
       ...(source === "island" ? { islandId } : {}),
     });
   };
