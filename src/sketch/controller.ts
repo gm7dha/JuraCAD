@@ -236,6 +236,8 @@ export class SketchController {
   private lastEdge: { tool: string; size: string; id: string } | null = null;
   /** Trim: the pointer's path while dragging across curves (trimmed when let go). */
   private trimStroke: { path: [number, number][]; moved: boolean; mm: number } | null = null;
+  /** The slot being drawn: its centre line is level or upright (inferred at the second click). */
+  private slotOrientation: "horizontal" | "vertical" | null = null;
   /** Lines the pointer has passed over while drawing, most recent first ("woken up", as Onshape says): new lines may be parallel or perpendicular to them. */
   private woken: string[] = [];
   /** Line tool: the next click makes an arc carrying on smoothly from the last end (Shift+A, or back to the end and away again). */
@@ -1163,11 +1165,14 @@ export class SketchController {
       }
       case "slot": {
         if (this.placed.length < 2) {
-          this.placed = [...this.placed, p];
+          // The second centre: level or upright with the first when nearly so (as a line's end is), held so once made.
+          const along = this.placed.length === 1 ? this.slotAxis(this.placed[0], p, e) : null;
+          this.slotOrientation = along?.orientation ?? null;
+          this.placed = [...this.placed, along?.end ?? p];
           return;
         }
         const [a, b] = this.placed;
-        const r = addSlot(d, a, b, slotRadius(a, b, p), construction);
+        const r = addSlot(d, a, b, slotRadius(a, b, p), construction, this.slotOrientation);
         if (this.commit(r, r.curveIds)) {
           this.placed = [];
           // Offer its length (centre to centre) and the round ends' size.
@@ -1371,7 +1376,14 @@ export class SketchController {
         preview.push({ kind: "line", a: A, b: B }, { kind: "line", a: B, b: C }, { kind: "line", a: C, b: D }, { kind: "line", a: D, b: A });
       }
     } else if (tool === "slot" && first) {
-      if (this.placed.length === 1) preview.push({ kind: "line", a: [first.x, first.y], b: [p.x, p.y] });
+      if (this.placed.length === 1) {
+        const along = this.slotAxis(first, p, e);
+        if (along.orientation) {
+          inference = { at: [along.end.x, along.end.y], text: along.orientation === "horizontal" ? "H" : "V" };
+          snap = [along.end.x, along.end.y];
+        }
+        preview.push({ kind: "line", a: [first.x, first.y], b: [along.end.x, along.end.y] });
+      }
       else preview.push(...slotPreview(first, this.placed[1], slotRadius(first, this.placed[1], p)));
     } else if (tool === "polygon" && first) {
       const n = Math.max(3, Math.min(64, Math.round(this.state.sketch?.polygonSides ?? 6)));
@@ -1519,6 +1531,12 @@ export class SketchController {
    * already) —, else parallel or perpendicular to a woken-up line, or (from an arc's end, `fromArc`) tangent
    * or square to the arc. Shift: nothing. Snapped onto a point or curve: just that.
    */
+  /** A slot's second centre: where the pointer is, or level / upright with the first when nearly so (H/V only). */
+  private slotAxis(start: Placed, p: Placed, e: SketchPointer): { end: Placed; orientation: "horizontal" | "vertical" | null } {
+    const plan = this.linePlan(start, p, e, false);
+    return plan.orientation ? { end: plan.end, orientation: plan.orientation } : { end: p, orientation: null };
+  }
+
   private linePlan(start: Placed, p: Placed, e: SketchPointer, fromArc = true): LinePlan {
     const none: LinePlan = { end: p, orientation: null, relation: null, badge: null };
     if (e.shift) return none;

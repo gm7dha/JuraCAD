@@ -37,7 +37,7 @@ const con = (type: SketchConstraint["type"], refs: string[], value?: string, ext
 // Slot
 
 /** A slot (rounded-end rectangle) between two centre points, `radius` = half its width. */
-export function addSlot(s: SketchData, c1: Placed, c2: Placed, radius: number, construction = false): EditResult & { curveIds: string[]; axisId?: string } {
+export function addSlot(s: SketchData, c1: Placed, c2: Placed, radius: number, construction = false, orientation: "horizontal" | "vertical" | null = null): EditResult & { curveIds: string[]; axisId?: string } {
   const d = sub([c2.x, c2.y], [c1.x, c1.y]);
   if (len(d) < 1e-6) return { sketch: s, curveIds: [], error: "Click two different centre points for the slot." };
   if (radius < 1e-6) return { sketch: s, curveIds: [], error: "Move the pointer away from the centre line to give the slot a width." };
@@ -63,6 +63,7 @@ export function addSlot(s: SketchData, c1: Placed, c2: Placed, radius: number, c
     con("tangent", [ids.bottom, ids.arc1]),
     con("tangent", [ids.bottom, ids.arc2]),
     con("equal", [ids.arc1, ids.arc2]),
+    ...(orientation ? [con(orientation, [ids.axis])] : []),
   ];
   const sk = b.sketch;
   const r = settle({ points: [...sk.points, ...pts], curves: [...sk.curves, ...curves], constraints: [...sk.constraints, ...constraints] });

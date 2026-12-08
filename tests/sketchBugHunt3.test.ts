@@ -191,3 +191,43 @@ describe("where curves that touch meet (a hair apart either way, as the solver l
     }
   });
 });
+
+describe("Slot: its centre line is kept level or upright when drawn nearly so (as a line is)", () => {
+  const slot = (c: SketchController, b: [number, number], shift = false) => {
+    s().setSketchTool("slot");
+    click(c, 10, 20);
+    c.pointerMove(m(b[0], b[1], shift), false);
+    c.pointerDown(m(b[0], b[1], shift));
+    c.pointerUp();
+    click(c, b[0], b[1] + 5);
+    s().discardOfferedDimensions();
+    const axis = d().curves.find((k) => k.type === "line" && k.construction)!;
+    return { axis, types: d().constraints.filter((k) => k.refs.includes(axis.id)).map((k) => k.type) };
+  };
+
+  it("a slot drawn just off level is held horizontal", () => {
+    const c = new SketchController();
+    expect(c.current.inference).toBeNull();
+    s().setSketchTool("slot");
+    click(c, 10, 20);
+    c.pointerMove(m(50, 20.6), false);
+    expect(c.current.inference?.text).toBe("H");
+    c.cancel();
+    const { axis, types } = slot(c, [50, 20.6]);
+    expect(types).toContain("horizontal");
+    const [a, b] = ends(axis.id);
+    expect(b[1]).toBeCloseTo(a[1], 9);
+  });
+
+  it("a slot drawn just off upright is held vertical", () => {
+    const { types } = slot(new SketchController(), [10.7, 60]);
+    expect(types).toContain("vertical");
+  });
+
+  it("a slanted slot, or one drawn with Shift held, is left as drawn", () => {
+    expect(slot(new SketchController(), [50, 40]).types).toEqual([]);
+    useStore.setState({ history: historyOf(emptyDocument()), editing: null, sketch: null });
+    s().startSketch({ kind: "default", name: "Top" });
+    expect(slot(new SketchController(), [50, 20.6], true).types).toEqual([]);
+  });
+});
