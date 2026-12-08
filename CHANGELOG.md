@@ -8,6 +8,14 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.155 — Sketching fixes
+- Extend, Trim, Split, Offset and Mirror now work when you click right by a line's end (Extend used to refuse exactly there).
+- Trimming a circle between lines that touch it (tangent lines) leaves an arc, instead of deleting the whole circle.
+- A slot drawn nearly level or upright is kept level or upright, as lines are.
+- After typing a line's length while drawing, the next line starts from where that end moved to, and typing a length no longer swings the line before it round.
+- Tangent arcs offer their radius to type, like the other arcs.
+- On a tablet, the H/V marks no longer cover the size you're typing.
+
 ## v0.154 — The puzzle base names the highest summit, as the island cards do
 - "Make a base in JuraCUT" sends the details worded like Coast & Contour's island cards: where it is, then the highest summit by name and height (e.g. "BEINN AN ÒIR 785 m") — no more "Highest point".
 - Summits come from the cards, the well-known peaks and peaks named on the map; with none, "HIGHEST POINT" and the height.
