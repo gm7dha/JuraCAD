@@ -7,6 +7,7 @@ import { emptyDocument, historyOf } from "../src/model/document";
 import { useStore } from "../src/model/store";
 import { SketchController, type SketchPointer } from "../src/sketch/controller";
 import { addLine, curvePoints, pointPos } from "../src/sketch/ops";
+import { intersections } from "../src/sketch/tools";
 import type { SketchData } from "../src/sketch/types";
 
 const s = () => useStore.getState();
@@ -128,5 +129,65 @@ describe("Trim a circle between lines that touch it", () => {
     }
     // The lines stay touching their arcs.
     expect(d().constraints.filter((k) => k.type === "tangent")).toHaveLength(4);
+  });
+});
+
+describe("where curves that touch meet (a hair apart either way, as the solver leaves them)", () => {
+  const circles = (bx: number, rb: number): SketchData => ({
+    points: [
+      { id: "a", x: 0, y: 0 },
+      { id: "b", x: bx, y: 0 },
+    ],
+    curves: [
+      { id: "A", type: "circle", center: "a", radius: 10, construction: false },
+      { id: "B", type: "circle", center: "b", radius: rb, construction: false },
+    ],
+    constraints: [],
+  });
+  const meet = (sk: SketchData) => intersections(sk, sk.curves[0], sk.curves[1]);
+
+  it("circles touching outside meet once, where they touch", () => {
+    for (const hair of [-3e-10, 0, 3e-10]) {
+      const at = meet(circles(25 + hair, 15));
+      expect(at).toHaveLength(1);
+      expect(at[0][0]).toBeCloseTo(10, 6);
+      expect(at[0][1]).toBeCloseTo(0, 6);
+    }
+  });
+
+  it("a circle touching inside another meets it once, on the far side", () => {
+    for (const hair of [-3e-10, 3e-10]) {
+      const at = meet(circles(-6 + hair, 16)); // B round A, touching at (10, 0)
+      expect(at).toHaveLength(1);
+      expect(at[0][0]).toBeCloseTo(10, 6);
+      const back = intersections(circles(-6 + hair, 16), circles(-6 + hair, 16).curves[1], circles(-6 + hair, 16).curves[0]);
+      expect(back).toHaveLength(1);
+      expect(back[0][0]).toBeCloseTo(10, 6);
+    }
+  });
+
+  it("circles that really cross still meet twice, and ones a little apart not at all", () => {
+    expect(meet(circles(24, 15))).toHaveLength(2);
+    expect(meet(circles(25.001, 15))).toHaveLength(0);
+  });
+
+  it("a line just touching a circle by its end meets it there", () => {
+    for (const hair of [-4e-10, 4e-10]) {
+      const sk: SketchData = {
+        points: [
+          { id: "c", x: 0, y: 0 },
+          { id: "p", x: 0, y: 10 + hair },
+          { id: "q", x: 30, y: 10 + hair },
+        ],
+        curves: [
+          { id: "K", type: "circle", center: "c", radius: 10, construction: false },
+          { id: "L", type: "line", p1: "p", p2: "q", construction: false },
+        ],
+        constraints: [],
+      };
+      const at = intersections(sk, sk.curves[0], sk.curves[1]);
+      expect(at).toHaveLength(1);
+      expect(at[0]).toEqual([0, 10 + hair]);
+    }
   });
 });

@@ -451,10 +451,17 @@ export function intersections(s: SketchData, a: SketchCurve, b: SketchCurve): P2
   const ca = circleOf(s, a as SketchCircle | SketchArc);
   const cb = circleOf(s, b as SketchCircle | SketchArc);
   const d = len(sub(cb.c, ca.c));
-  if (d < 1e-12 || d > ca.r + cb.r + 1e-9 || d < Math.abs(ca.r - cb.r) - 1e-9) return [];
+  // Circles touching (outside or inside each other, as a tangent relation holds them) meet once, to TOUCH_TOL.
+  const touching = Math.abs(d - (ca.r + cb.r)) <= TOUCH_TOL || Math.abs(d - Math.abs(ca.r - cb.r)) <= TOUCH_TOL;
+  if (d < 1e-12 || (!touching && (d > ca.r + cb.r + 1e-9 || d < Math.abs(ca.r - cb.r) - 1e-9))) return [];
+  const e = unit(sub(cb.c, ca.c));
+  if (touching) {
+    // Where they touch: on the line through both centres, on the first circle's side facing (or away from) the second.
+    const p = add(ca.c, mul(e, d > Math.max(ca.r, cb.r) || ca.r >= cb.r ? ca.r : -ca.r));
+    return onArc(s, a as SketchArc, p) && onArc(s, b as SketchArc, p) ? [p] : [];
+  }
   const x = (d * d + ca.r * ca.r - cb.r * cb.r) / (2 * d);
   const h = Math.sqrt(Math.max(0, ca.r * ca.r - x * x));
-  const e = unit(sub(cb.c, ca.c));
   const m = add(ca.c, mul(e, x));
   const pts: P2[] = h < 1e-9 ? [m] : [add(m, mul([-e[1], e[0]], h)), sub(m, mul([-e[1], e[0]], h))];
   return pts.filter((p) => onArc(s, a as SketchArc, p) && onArc(s, b as SketchArc, p));
