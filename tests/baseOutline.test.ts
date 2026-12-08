@@ -4,7 +4,7 @@
  * narrow inlet) and an Arran-like one — and the window comes out bigger than the puzzle as printed (0.02 vs 0.1 mm).
  */
 import { describe, expect, it } from "vitest";
-import { BASE_FIT, baseOutline, MOST_BASE_FIT, pieceOutlines, puzzleOutline, readBaseFit } from "../src/terrain/baseOutline";
+import { BASE_FIT, baseOutline, MOST_BASE_FIT, pieceOutlines, readBaseFit } from "../src/terrain/baseOutline";
 import { loopsBox } from "../src/terrain/footprint";
 import { ISLAND_DEFAULTS, makeIslandPuzzle, type IslandSpec, type PieceCells } from "../src/terrain/islandPuzzle";
 import { pushedTogether } from "../src/terrain/settle";
