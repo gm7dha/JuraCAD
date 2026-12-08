@@ -28,6 +28,8 @@ describe("Move / copy dialog's own undo", () => {
     expect(s().editing!.draft.params.dx).toBe("0");
     expect(s().undoDraftStep()).toBe(false);
     s().changeDraftStep({ params: { dx: "7" }, transform: { ...s().editing!.draft.transform!, mode: "xyz" } });
+    // (No parts are built in this test: the part to move is given by hand, as Accept waits for one.)
+    s().setDraftField({ transform: { ...s().editing!.draft.transform!, partId: "p1" } });
     expect(s().commitDraft()).toBe(true);
     // Accepting is one change to the design, as usual.
     expect(s().history.past.length).toBe(doneBefore + 1);

@@ -1832,7 +1832,7 @@ function MateValueField({
       {!r.ok && <div className="param-message error">{r.error}</div>}
       {def.free && onLimit && (
         <>
-          <label className="check-row small-text">
+          <label className="check-row small-text mate-limit-check">
             <input type="checkbox" checked={!!limit} onChange={(e) => onLimit(e.target.checked ? { min: def.unit === "°" ? "-90" : "0", max: def.unit === "°" ? "90" : store(unitNow === "in" ? "2" : "50") } : undefined)} />
             Limit how far it {def.unit === "°" ? "turns" : "slides"}
           </label>

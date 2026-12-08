@@ -11,7 +11,7 @@ import { acceptBlocker, missingPick } from "../src/model/draftReady";
 import { aimedFlip, clearSpacing, holeSketchFor, materialBehind, sizeAlong, suggestedSpacing, translateDirection } from "../src/model/newFeatureDefaults";
 import { activeFeatures, useStore } from "../src/model/store";
 import type { Feature, JuraCADDocument } from "../src/model/types";
-import { addCircle, addPoint } from "../src/sketch/ops";
+import { addCircle, addLine, addPoint } from "../src/sketch/ops";
 import { planeOnFace, type SketchPlane } from "../src/sketch/planes";
 import { emptySketch } from "../src/sketch/types";
 
@@ -98,6 +98,35 @@ describe("Accept waits for what must be picked", () => {
     expect(missingPick(feat("f", "fillet", { picks: [edge] }))).toBeNull();
     // Shell's faces only: an edge clicked by mistake doesn't count.
     expect(missingPick(feat("f", "shell", { picks: [edge] }))).toMatch(/Pick the faces/);
+  });
+
+  it("waits for a Rib's lines and for a Move / copy that moves something", () => {
+    const lines = feat("s1", "sketch", { sketch: { plane: null, data: addLine(emptySketch(), { x: 0, y: 0 }, { x: 10, y: 0 }).sketch } });
+    const circle = circleOn("s2", null);
+    const features = [lines, circle];
+    const names = { table: [], features };
+    expect(acceptBlocker(feat("r", "rib"), null, names)).toMatch(/Choose the sketch/);
+    expect(acceptBlocker(feat("r", "rib", { sketchRef: "s2" }), null, names)).toMatch(/straight lines/);
+    expect(acceptBlocker(feat("r", "rib", { sketchRef: "s1" }), null, names)).toBeNull();
+    // An old rib already made from a sketch with no lines can still be accepted (the row says what's wrong).
+    expect(acceptBlocker(feat("r", "rib", { sketchRef: "s2" }), feat("r", "rib", { sketchRef: "s2" }), names)).toBeNull();
+    const move = (t: Partial<NonNullable<Feature["transform"]>>, params: Record<string, string> = {}) =>
+      feat("m", "transform", { params, transform: { partId: "b", axis: "z", about: "centre", copy: false, ...t } });
+    expect(missingPick(move({ partId: undefined }))).toMatch(/part to move/);
+    expect(missingPick(move({}))).toMatch(/distance to move or an angle/);
+    expect(missingPick(move({}, { dx: "0", rz: "0" }))).toMatch(/distance to move/);
+    expect(missingPick(move({}, { dx: "5" }))).toBeNull();
+    expect(missingPick(move({}, { rz: "30" }))).toBeNull();
+    expect(missingPick(move({ copy: true }))).toBeNull();
+    expect(missingPick(move({ mode: "rotate" }, { turn: "0" }))).toMatch(/angle to turn/);
+    expect(missingPick(move({ mode: "rotate" }, { turn: "90" }))).toBeNull();
+    expect(missingPick(move({ mode: "line" }))).toMatch(/straight edge/);
+    expect(missingPick(move({ mode: "scale" }, { factor: "1" }))).toMatch(/scale other than 1/);
+    expect(missingPick(move({ mode: "scale" }, { factor: "2" }))).toBeNull();
+    reset([feat("b", "box")]);
+    s().startCreate("transform");
+    expect(s().commitDraft()).toBe(false);
+    s().cancelDraft();
   });
 
   it("refuses a fillet with nothing picked instead of adding a failed one", () => {
