@@ -9,7 +9,7 @@
 import type { Assembly, Mate } from "../model/types";
 import { framePlacement, type Frame } from "./connectors";
 import { isOrigin } from "./origin";
-import { add, compose, cross, IDENTITY, dot, length, normalize, rotate, scale, sub, type Placement, type Vec3 } from "./math";
+import { add, applyPlacement, compose, cross, IDENTITY, dot, invert, length, normalize, rotate, scale, sub, type Placement, type Vec3 } from "./math";
 import { clampToLimits, mateValues, type SolveResult } from "./mates";
 import { lengthUnit, startingLength } from "../model/units";
 
@@ -26,7 +26,26 @@ export function rayPlane(ray: Ray, point: Vec3, normal: Vec3): Vec3 | null {
   return add(ray.origin, scale(ray.dir, t));
 }
 
-export type DragChange = { kind: "instance"; id: string; placement: Placement } | { kind: "mate"; id: string; values: Record<string, string> };
+export type DragChange =
+  | { kind: "instance"; id: string; placement: Placement }
+  | { kind: "mate"; id: string; values: Record<string, string> }
+  /** A part in a loop of mates pulled by a point (`local`, on the part) towards `point`: the solver moves the loop (SolveOptions.dragTarget). */
+  | { kind: "target"; id: string; local: Vec3; point: Vec3 };
+
+/** What the solver is asked to do for a drag by a point (null for other drags). */
+export function dragTargetOf(change: DragChange | null): { instance: string; local: Vec3; point: Vec3 } | null {
+  return change?.kind === "target" ? { instance: change.id, local: change.local, point: change.point } : null;
+}
+
+/** Whether a part is joined into a closed loop of mates (a four-bar's links, a slider-crank's rod…). */
+export function inMateLoop(assembly: Assembly, solved: SolveResult, instanceId: string): boolean {
+  return !!solved.loops?.some((l) =>
+    l.mates.some((id) => {
+      const m = assembly.mates?.find((x) => x.id === id);
+      return !!m && (m.a.instanceId === instanceId || m.b.instanceId === instanceId);
+    }),
+  );
+}
 
 export interface DragPlan {
   /** What the drag changes for the pointer's current ray (null when the pointer is somewhere unusable). */
@@ -89,6 +108,22 @@ export function planDrag(
           const delta = sub(hit, grab);
           const position = add(start.position, delta).map((v) => Number(round(v, 0.01))) as Vec3;
           return { kind: "instance", id: instanceId, placement: { position, rotation: start.rotation } };
+        },
+      },
+    };
+  }
+
+  // A part in a closed loop (a four-bar's coupler, a slider-crank's rod): pull the point grabbed along with the pointer,
+  // and let the solver move the whole loop to follow it (as Onshape drags linkages).
+  if (!mateId.includes(":") && inMateLoop(assembly, solved, instanceId)) {
+    const start = solved.placements[instanceId] ?? instance.placement;
+    const local = applyPlacement(invert(start), grab);
+    const normal = normalize(view);
+    return {
+      plan: {
+        update(ray) {
+          const hit = rayPlane(ray, grab, normal);
+          return hit ? { kind: "target", id: instanceId, local, point: hit } : null;
         },
       },
     };
@@ -238,7 +273,7 @@ export function planDrag(
 
 /** The assembly with a drag's change applied (for showing it while dragging). */
 export function withDragChange(assembly: Assembly, change: DragChange | null): Assembly {
-  if (!change) return assembly;
+  if (!change || change.kind === "target") return assembly;
   if (change.kind === "instance") {
     return { ...assembly, instances: assembly.instances.map((i) => (i.id === change.id ? { ...i, placement: change.placement } : i)) };
   }

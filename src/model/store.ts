@@ -75,7 +75,7 @@ import { DEFAULT_MATERIAL } from "./materials";
 import { chooseFinish, setColourIn, type FinishId } from "./finishes";
 import { clearFaceColoursIn, setFaceColoursIn, setPartSpoolIn } from "./faceColours";
 import { addDrawing as addDrawingTo, removeDrawing as removeDrawingFrom, renameDrawing as renameDrawingIn, updateDrawing, numberInspections } from "../drawing/drawing";
-import { withDragChange, type DragChange } from "../assembly/drag";
+import { dragTargetOf, withDragChange, type DragChange } from "../assembly/drag";
 import type { Placement } from "../assembly/math";
 import { importName } from "./importFile";
 import { usedSketches } from "./visibility";
@@ -2108,6 +2108,12 @@ export const useStore = create<AppState>((set, get) => {
       if (!asm || !d) return;
       if (d.kind === "instance") {
         change((doc) => updateInstance(doc, asm.id, d.id, { placement: d.placement }));
+        return;
+      }
+      if (d.kind === "target") {
+        // A part in a loop dragged by a point: store where the loop was moved to (places and mate amounts).
+        const dragTarget = dragTargetOf(d)!;
+        change((doc) => settleSolved(doc, asm.id, solveWithParts(asm, s.parts, { dragTarget, assemblies: s.history.present.assemblies })));
         return;
       }
       const mate = asm.mates?.find((m) => m.id === d.id);

@@ -386,11 +386,31 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   just their meshes; the client carries skipped results forward and the store merges by `studioId`.
 - Assemblies: `src/assembly/` — `math.ts` (placements: move + quaternion), `assembly.ts` (pure document edits, parts
   list, parsing), `connectors.ts` (mate connector frames from display meshes), `mates.ts` (mate types, limits and the solver:
-  spreads out from fixed parts; loops are only checked), `explode.ts` (exploded-view offsets; display and drawings only), `groups.ts` (Group: parts locked together; the solver links each to the group's first part), `suppress.ts` (suppressed
+  spreads out from fixed parts; closed loops are closed — see below), `explode.ts` (exploded-view offsets; display and drawings only), `groups.ts` (Group: parts locked together; the solver links each to the group's first part), `suppress.ts` (suppressed
   instances: `withoutSuppressed` is what the solver sees; exports/checks/parts list skip them), `origin.ts` (mates to the
   assembly origin: connector instanceId `@origin`, a virtual fixed part in the solver), `properties.ts` (part number,
   description, custom properties: `doc.partProperties`), `assemblyCheck.ts` (clash report; `judgeContact` decides clash vs
   touching from the engine's measurements in `src/kernel/clash.ts`; an overlap's text says how deep it goes).
+  Loop closing (Onshape's; a four-bar, slider-crank, parallel clamp, a part fastened to two fixed parts): the pass outwards
+  from fixed parts (`spread`, links by instance through `touching` — same order as walking the whole list) gives a tree; every
+  link reaching an already-placed part is a closure; its loop = the closing link + the tree links up to where both ends' chains
+  meet (`chain`, `loopLinks`, `loopMates`; found once — the tree doesn't depend on the amounts). The unknowns are the mates' FREE
+  amounts (hinge angle, slider distance, ball turns…, within limits; amounts typed with a variable — `namesIn` — and amounts
+  relations drive are never changed: they drive the loop) of mates in loops only (`loopVars`). A closure's error = the gap at
+  its connector (`anchor`) + the turn (× `TURN_WEIGHT`), seen from the part already placed. Only loops that are open, and loops
+  sharing a mate with them (`withSharedMates`), are worked on: Levenberg–Marquardt (`closeLoops`, numerical slopes, from the
+  stored amounts so the branch is kept; an amount stopped by its limit is held there and the step for the rest worked out again
+  — a plain clamp stalled), first without the `hold` mates (just typed/dragged), then all; already closed = nothing runs, so
+  results are as before byte for byte. Can't close: the closing mate says so naming the loop's other mates (`loopProblem`), or
+  the limit(s) in the way (tried again without limits); `adjusted` is then empty and parts sit at the least-squares pose.
+  `SolveResult.loops` ({mates, closed}; missing = none; flexible views keep own mates) → describe_assembly's `loopsText`.
+  Dragging a part in a loop (`inMateLoop` in drag.ts) is by a point: DragChange "target" {id, local, point} →
+  `SolveOptions.dragTarget` (useSolvedAssembly, commitDrag): the free amounts on the way to it + its connected loops move so the
+  grabbed point follows the pointer in ≤ `DRAG_STEPS` steps of `DRAG_STEP` mm, each a damped Gauss–Newton step on (loop gaps ×
+  `LOOP_WEIGHT`, point) whose tries are closed again (`project`) before being judged — so a coupler runs along its curve and the
+  branch is kept; parts not in a loop drag as before. 12 four-bars (49 parts): ~0.1 s a solve, ~0.15 s a drag.
+  Tests: tests/mateLoops (four-bar vs the circle sums both branches, all the way round, a variable-driven crank, parallel clamp,
+  slider-crank incl. a dead point, can't-close named, limits, a rigid sub-assembly as the coupler, dragging by a point, 50 parts).
   Fit check (`src/assembly/fits.ts`, pure; Onshape/SolidWorks-style interference detection plus clearances): "Check fits
   (interference and clearance)" in the Check window (`ClashOptions.checkFits`, kept with the clash options) measures every pair;
   unticked, an assembly with marks measures only the marked pairs (`engine.clashes(…, fitRange, fitPairs)`); check_assembly's
