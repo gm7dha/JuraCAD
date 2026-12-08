@@ -14,12 +14,12 @@ import { angleGeometry, arcOf, chamferLabel, chamferSize, dimLabel, dimPoint, me
 import { advanceRun, nextLinear, startRun } from "../drawing/linearDims";
 import { describeSymbol } from "../drawing/symbols";
 import { sheetDxf, sheetsPdf, sheetSvg } from "../drawing/export";
-import { changePage, pageIds, pageOf, nextLetterOnAnySheet } from "../drawing/pages";
+import { changePage, pageIds, pageOf, nextLetterOnAnySheet, sameSource } from "../drawing/pages";
 import { addSection, fromRel, sectionGeometry, SECTION_HOSTS, toRel } from "../drawing/sections";
 import { dimStyle, drawingViewKeys, fitDrawing, layoutSheet, offSheetMessage, scaleLabel, STANDARD_SCALES, type PlacedView, type Projections, type SheetInfo, type SheetLayout } from "../drawing/sheet";
 import { drawingSubject, finishProjections, projectionPlan, sheetInfo, sheetParts, viewScales, withViewParts, type DrawingSubject } from "../drawing/sheetSource";
 import { hostKindOf, viewKey } from "../drawing/sections";
-import { addViewOf, keyGroup, rekeyed, splitKey, toggleProjected, viewParts, removeViewOf } from "../drawing/viewParts";
+import { addViewOf, keyGroup, rekeyed, splitKey, toggleProjected, viewParts, removeViewOf, withoutDimensionsOf } from "../drawing/viewParts";
 import type { ViewProjection } from "../kernel/protocol";
 import { newId } from "../model/document";
 import { studioName } from "../model/studios";
@@ -563,7 +563,11 @@ export const DRAWING_TOOLS: ToolDef[] = [
       const pageId = pageIdFor(d, a.sheet);
       // What this sheet draws (the other sheets keep showing what they did).
       const source = sourceFrom(s, a);
-      const shown = source ? changePage(d, pageId, (p) => ({ ...withoutFit(p), source })) : d;
+      // Another part or assembly: the dimensions measured the one drawn till now (kept only if that one had gone).
+      const was = pageOf(d, pageId).source;
+      const wasThere = !!was && (was.kind === "assembly" ? !!s.doc.assemblies?.some((x) => x.id === was.id) : s.buildAll().parts.some((p) => p.id === was.id));
+      const moved = source && wasThere && !sameSource(was, source);
+      const shown = source ? changePage(d, pageId, (p) => (moved ? withoutDimensionsOf({ ...withoutFit(p), source }, null) : { ...withoutFit(p), source })) : d;
       if (source && pageOf(shown, pageId).views.some((v) => v.kind === "flat") && source.kind !== "part") throw new InputError('This sheet has a flat pattern view ("flat"), which only a sheet metal part has. Take it out with "views" first.');
       let changed = applySettings(s, shown, pageId, a);
       if (a.name !== undefined) {
