@@ -132,7 +132,7 @@ describe("Accept waits for an Extrude's sketch; a Sweep's profile isn't used up"
     expect(missingPick(feat("e", "extrude"))).toMatch(/Click the areas to extrude/);
     expect(missingPick(feat("e", "revolve", { sketchRef: "s" }))).toBeNull();
     expect(missingPick(feat("w", "sweep"))).toMatch(/area to sweep/);
-    expect(missingPick(feat("w", "sweep", { sweepControl: { face: { partId: "p", ref: { kind: "face", surface: "PLANE", center: [0, 0, 0], normal: [0, 0, 1] } } } as never }))).toBeNull();
+    expect(missingPick(feat("w", "sweep", { pathRef: "path", sweepControl: { face: { partId: "p", ref: { kind: "face", surface: "PLANE", center: [0, 0, 0], normal: [0, 0, 1] } } } as never }))).toBeNull();
     // Profile used up by an extrude, a path of open lines after it: no profile, the path kept.
     const prof = sketch("prof");
     const used = feat("e1", "extrude", { sketchRef: "prof", apart: true, extrude: { end: "blind", flip: false }, params: { depth: "5" } });

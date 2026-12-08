@@ -65,6 +65,12 @@ export function missingPick(f: Feature, features?: readonly Feature[]): string |
       return none(f) ? "Click the edges round the opening first." : null;
     case "ruled":
       return none(f) ? "Click the edges to make the strips from first." : null;
+    case "enclose":
+      return !faces(f).length ? "Click a face of each surface to close up first." : null;
+    case "offsetSurface":
+      return !faces(f).length ? "Click a face of the surface to offset first." : null;
+    case "boundary":
+      return (f.boundary?.u.length ?? 0) + (f.boundary?.v.length ?? 0) < 2 ? "Pick at least two boundary curves first." : null;
     case "faceBlend":
       if (none(f)) return "Click the faces for side 1 first.";
       return !(f.blend?.side2 ?? []).length ? "Click the faces for side 2 first." : null;
@@ -96,6 +102,7 @@ export function missingPick(f: Feature, features?: readonly Feature[]): string |
     case "curvePattern":
       if (f.pattern?.of === "part" && !(f.pattern.parts ?? []).length) return "Click the parts to repeat first.";
       if (f.pattern?.of === "face" && none(f)) return "Click the faces to repeat first.";
+      if (f.type === "curvePattern" && !f.pathRef && !f.pathEdges?.length) return "Choose the path to follow (a sketch, a curve or part edges) first.";
       return null;
     case "mirror":
       if (f.mirror?.of === "face" && none(f)) return "Click the faces to mirror first.";
@@ -105,7 +112,8 @@ export function missingPick(f: Feature, features?: readonly Feature[]): string |
       return !f.sketchRef ? `Click the areas to ${f.type} in the 3D view (or choose a sketch) first.` : null;
     case "sweep":
       // (A part's flat face can be the profile instead.)
-      return !f.sketchRef && !f.sweepControl?.face ? "Click the area to sweep in the 3D view (or choose a sketch) first." : null;
+      if (!f.sketchRef && !f.sweepControl?.face) return "Click the area to sweep in the 3D view (or choose a sketch) first.";
+      return !f.pathRef && !f.pathEdges?.length ? "Choose the path to follow (a sketch, a curve or part edges) first." : null;
     case "hole":
       return f.hole && !f.hole.sketchRef ? "Click a face to place a hole, or choose a sketch with points first." : null;
     default:

@@ -51,7 +51,7 @@ import { hasManipulators } from "./manipulators";
 import { isPatternFeature, isPickFeature, isSketchSolid, isSolidFeature, resolveParams } from "./features";
 import { setMirrorReference } from "./patternRefs";
 import { defaultAxis } from "../sketch/axis";
-import { areaSelectionLapses, followedSketch, freeAreas, selectionStart, sketchToExtrude, type AreaSelection } from "../sketch/areaClicks";
+import { areaSelectionLapses, followedSketch, freeAreas, selectionStart, sketchToExtrude, sweepPathFor, type AreaSelection } from "../sketch/areaClicks";
 import type { Assembly, AssemblyPattern, ExplodeStep, IntendedFit, Replicate, Drawing, Feature, FeatureType, ImportedFile, Instance, Mate, MateConnector, MateRelation, MateType, JuraCADDocument, PartProperties, PlaneName, DatumName } from "./types";
 import { boundsOfVertices } from "../assembly/assembly";
 import { nextPatternName, removePattern, syncPattern } from "../assembly/patterns";
@@ -1121,7 +1121,7 @@ export const useStore = create<AppState>((set, get) => {
         const before = bar >= 0 ? features.slice(0, bar + 1) : features;
         const profile = sketchToExtrude(before, usedSketches(features), (f) => followedSketch(f, s.sketchLinks)?.data, true);
         draft.sketchRef = profile;
-        draft.pathRef = before.filter((f) => f.type === "sketch" && !f.suppressed && f.id !== profile).at(-1)?.id;
+        draft.pathRef = sweepPathFor(before, profile, (f) => followedSketch(f, s.sketchLinks)?.data);
       }
       if (isSketchSolid(type) || type === "sweep") {
         // Areas clicked in the 3D view beforehand (as in Onshape): use them.

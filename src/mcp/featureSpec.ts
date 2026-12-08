@@ -18,7 +18,7 @@ import { sameRef } from "../geometry/topoRef";
 import type { PartMesh } from "../kernel/protocol";
 import { SCREW_SIZES, standardParams } from "../model/holes";
 import { planeFrame, planeOnFace, type SketchPlane, type Vec3 } from "../sketch/planes";
-import { evaluate } from "../model/expr";
+import { evaluate, namesIn } from "../model/expr";
 import { amount, bool, InputError, list, MAX_LENGTH, noExtras, oneOf, text, tidy, xy, xyz, type Obj } from "./args";
 import { FEATURE_DEFS, revolveWay } from "../model/features";
 import { isAngleDimension } from "../sketch/types";
@@ -520,6 +520,12 @@ export function namedPlane(name: unknown, offset: unknown, ctx: { scope: Record<
   const base: SketchPlane = { kind: "default", name: which };
   if (offset === undefined || offset === null) return base;
   const d = amount(offset, "offset", ctx.scope);
+  // A plane moved by an offset keeps a plain number: a variable in it would be worked out once and never follow.
+  const names = typeof offset === "string" ? namesIn(offset).filter((n) => n in ctx.scope) : [];
+  if (names.length)
+    throw new InputError(
+      `offset: "${offset}" uses ${names.join(", ")}, but this plane's offset is kept as a plain number (${tidy(d.value)} mm), so it wouldn't follow when ${names[0]} changes. Give a number — or, to follow a variable, add a Plane feature (add_feature type "plane", from "${which}", distance "${offset}") and use it by name (add_sketch "plane": its name).`,
+    );
   if (Math.abs(d.value) < 1e-12) return base;
   const fr = planeFrame(base);
   const origin: Vec3 = [fr.n[0] * d.value, fr.n[1] * d.value, fr.n[2] * d.value];

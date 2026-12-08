@@ -5,10 +5,10 @@
  */
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { GeometryEngine, noChangeMessage } from "../src/kernel/engine";
+import { GeometryEngine, HOLE_MISSES, noChangeMessage } from "../src/kernel/engine";
 import { defaultParams } from "../src/model/features";
 import type { Feature } from "../src/model/types";
-import { addCircle } from "../src/sketch/ops";
+import { addCircle, addPoint } from "../src/sketch/ops";
 import type { SketchPlane } from "../src/sketch/planes";
 import { emptySketch } from "../src/sketch/types";
 import { loadOpenCascade } from "./support/engineHelpers";
@@ -72,5 +72,25 @@ describe("a feature that changes nothing", () => {
     const pattern: Feature = { id: "p", name: "p", type: "linearPattern", operation: "add", suppressed: false, params: { ...defaultParams("linearPattern"), spacing: "10" }, pattern: { sources: ["cut"], axis: "x", flip: false } };
     const r = build([box, circle("s", 20, 15, 5), extrude("cut", "s", "remove", 5, false), pattern]);
     expect(r.featureWarnings?.cut).toBeUndefined();
+  });
+
+  it("warns about a Hole whose points all miss the part, not one that drills it", () => {
+    const points = (id: string, x: number, y: number): Feature => ({ id, name: id, type: "sketch", operation: "new", suppressed: false, params: {}, sketch: { plane: top, data: addPoint(emptySketch(), { x, y }).sketch } });
+    const hole = (sketchRef: string): Feature => ({
+      id: "h",
+      name: "h",
+      type: "hole",
+      operation: "remove",
+      suppressed: false,
+      params: { ...defaultParams("hole"), diameter: "4" },
+      hole: { sketchRef, kind: "simple", standard: "Custom", fit: "clearance", end: "throughAll", flip: false },
+      apart: true,
+    });
+    const misses = build([box, points("s", 80, 15), hole("s")]);
+    expect(misses.featureErrors.h).toBeUndefined();
+    expect(misses.featureWarnings?.h).toBe(HOLE_MISSES);
+    const drills = build([box, points("s", 20, 15), hole("s")]);
+    expect(drills.featureWarnings?.h).toBeUndefined();
+    expect(drills.parts[0].volume).toBeLessThan(24000 - 100);
   });
 });
