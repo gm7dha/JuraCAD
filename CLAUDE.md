@@ -327,6 +327,13 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   straight on into another (`runsOn`: a rounded corner seen edge-on meeting the flat side) — so a 60 mm plate with R4
   corners gets 60, not 4/56/60. `missingPick(f, features?)`: a Rib needs a sketch with solid lines; Move / copy needs a
   part and a move (`stillMove`: transformMotion still, scale 1; a copy or mate connector features count as ready).
+  Bug hunt 3 (sketching; tests/sketchBugHunt3): curve-only tools (Trim, Extend, Split, Offset, Mirror, Slot along) pick with
+  the controller's `curveAt` (hitTest `points: false`), so a click by a line's end finds the line; `intersections` (tools.ts)
+  counts a line or circle within `TOUCH_TOL` 1e-6 of touching as meeting once (Trim of a circle between tangent lines
+  deleted it); a slot's centre line gets H/V like a line (`slotAxis`); `followPlaced` keeps clicks placed on a sketch point
+  where that point now is (a chain after a typed length); `setDimensionValue` slides a line's LOOSE end to a typed length
+  first (`slideLineEnd`; both ends joined = solved as before); tangent arcs offer their radius; the size box being typed
+  into is above the relation badges.
 - Visibility (the eye in the feature list): `src/model/visibility.ts`. Sketches and Plane features have `Feature.visible`
   (missing = automatic: planes shown; a sketch shown until an unsuppressed feature uses it, `usedSketches` — as Onshape
   hides consumed sketches). The Origin and Top/Front/Right hidden per Part Studio: `doc.hiddenDatums` (first studio) /
