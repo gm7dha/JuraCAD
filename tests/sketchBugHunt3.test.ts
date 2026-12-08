@@ -265,4 +265,23 @@ describe("a line chain carries on from where a typed length moved its end", () =
     expect(p).toEqual(b);
     expect(q[0]).toBeCloseTo(p[0], 9);
   });
+
+  it("typing the second line's length moves its own end, not the first line round", () => {
+    s().setSketchTool("line");
+    const c = new SketchController();
+    click(c, 0, 0);
+    click(c, 40, 10);
+    s().discardOfferedDimensions();
+    click(c, 60, 40);
+    const [l1, l2] = d().curves.filter((k) => k.type === "line");
+    const before = ends(l1.id);
+    const offered = d().constraints.find((k) => k.type === "length" && k.refs[0] === l2.id)!;
+    const r = setDimensionValue(d(), offered.id, "20");
+    expect(r.error).toBeUndefined();
+    s().updateSketch(r.sketch, { record: true });
+    expect(ends(l1.id)).toEqual(before);
+    const [p, q] = ends(l2.id);
+    expect(p).toEqual(before[1]);
+    expect(Math.hypot(q[0] - p[0], q[1] - p[1])).toBeCloseTo(20, 9);
+  });
 });
