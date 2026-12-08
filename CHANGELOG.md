@@ -8,6 +8,10 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.154 — The puzzle base names the highest summit, as the island cards do
+- "Make a base in JuraCUT" sends the details worded like Coast & Contour's island cards: where it is, then the highest summit by name and height (e.g. "BEINN AN ÒIR 785 m") — no more "Highest point".
+- Summits come from the cards, the well-known peaks and peaks named on the map; with none, "HIGHEST POINT" and the height.
+
 ## v0.153 — The base's window matches your real Jura base
 - "Make a base in JuraCUT" now makes the window from your real Jura puzzle and the window you trimmed to fit it: the puzzle's pieces as printed, pushed together, with 0.2 mm of room all round. Checked against your own print and window, it matches to within 0.05 mm along most of the outline, and the same on every side.
 - The "Base fit gap" box is now "Room round the puzzle in the base" (usual 0.2 mm). More room makes the window bigger by the same amount all round. The old base fit gap made tall puzzles' windows several mm too long, so it's gone (a preset's old base fit gap is ignored).
