@@ -564,7 +564,7 @@ export class SketchController {
    */
   private mirrorClick(e: SketchPointer): void {
     const d = this.data!;
-    const hit = this.hitAt(e);
+    const hit = this.curveAt(e);
     const axis = this.transient.pending[0];
     if (!axis) {
       const c = hit?.kind === "curve" ? curveById(d, hit.id) : undefined;
@@ -818,6 +818,13 @@ export class SketchController {
     return hitTest(d, e.x, e.y, POINT_PX * pickMm(e), CURVE_PX * pickMm(e), { ignore: this.notHidden(ignore) });
   }
 
+  /** The curve under the pointer, passing over points (for tools that only work on curves: a click by a line's end finds the line). */
+  private curveAt(e: SketchPointer): Hit | null {
+    const d = this.data;
+    if (!d) return null;
+    return hitTest(d, e.x, e.y, 0, CURVE_PX * pickMm(e), { ignore: this.notHidden(), points: false });
+  }
+
   /** Construction geometry hidden with Shift+P (and its own points): never picked or snapped to. */
   private hidden: ReadonlySet<string> = new Set();
 
@@ -880,7 +887,7 @@ export class SketchController {
     if (tool === "select") return this.selectDown(e);
     if (tool === "dimension") return this.dimensionClick(e);
     if (tool === "extend" || tool === "split") {
-      const hit = this.hitAt(e);
+      const hit = this.curveAt(e);
       if (hit?.kind !== "curve") {
         this.state.setSketchMessage(tool === "extend" ? "Click near the end of a line, arc, spline or part of an ellipse you want to lengthen." : "Click a line, arc, spline or part of an ellipse where you want to split it.", "info");
         return;
@@ -900,7 +907,7 @@ export class SketchController {
       return;
     }
     if (tool === "offset") {
-      const hit = this.hitAt(e);
+      const hit = this.curveAt(e);
       if (hit?.kind !== "curve") {
         this.state.setSketchMessage("Click a line, arc, circle, spline or ellipse — on the side you want the copy.", "info");
         return;
@@ -916,7 +923,7 @@ export class SketchController {
     if (tool === "sketchPattern" || tool === "sketchTransform") return this.patternClick(e);
     if (tool === "sketchFillet" || tool === "sketchChamfer") return this.cornerClick(e, tool);
     if (tool === "slotAlong") {
-      const hit = this.hitAt(e);
+      const hit = this.curveAt(e);
       if (hit?.kind !== "curve") {
         this.state.setSketchMessage("Click a line, arc, circle, spline or ellipse to put a slot along it (set the width in the sketch panel).", "info");
         return;
@@ -1267,12 +1274,12 @@ export class SketchController {
       if (!dragging) this.trimStroke = null;
     }
     if (tool === "sketchChamfer" || tool === "slotAlong") {
-      const hit = this.hitAt(e);
+      const hit = tool === "slotAlong" ? this.curveAt(e) : this.hitAt(e);
       this.emit({ hover: tool === "slotAlong" && hit?.kind !== "curve" ? null : hit, snap: null, preview: [], hints: [] });
       return;
     }
     if (tool === "trim" || tool === "extend" || tool === "split" || tool === "sketchFillet" || tool === "offset" || tool === "mirror") {
-      const hit = this.hitAt(e);
+      const hit = tool === "sketchFillet" ? this.hitAt(e) : this.curveAt(e);
       this.emit({ hover: (tool === "trim" || tool === "extend" || tool === "split" || tool === "offset" || tool === "mirror") && hit?.kind !== "curve" ? null : hit, snap: null, preview: [], hints: [] });
       return;
     }
@@ -1642,7 +1649,7 @@ export class SketchController {
     if (!d) return;
     const [x, y] = st.path[0];
     const clickTrim = (): boolean => {
-      const hit = hitTest(d, x, y, POINT_PX * st.mm, CURVE_PX * st.mm, { ignore: this.notHidden() });
+      const hit = hitTest(d, x, y, 0, CURVE_PX * st.mm, { ignore: this.notHidden(), points: false });
       if (hit?.kind !== "curve") return false;
       this.commit(trimAt(d, hit.id, { x, y }), []);
       return true;

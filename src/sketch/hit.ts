@@ -51,6 +51,11 @@ export interface HitOptions {
   ignore?: Set<string>;
   /** Include the sketch origin as a point. */
   origin?: boolean;
+  /**
+   * false: curves only, points are passed over (tools that work on a curve — Trim, Extend, Split, Offset, Mirror —
+   * where a click near a line's end, just where Extend asks for it, must still find the line, not its end point).
+   */
+  points?: boolean;
 }
 
 /** Nearest point within `pointTol`, else nearest curve within `curveTol`. */
@@ -58,8 +63,8 @@ export function hitTest(s: SketchData, x: number, y: number, pointTol: number, c
   const ignore = opts.ignore ?? new Set<string>();
   let best: Hit | null = null;
   let bestD = pointTol;
-  const candidates: [string, number, number][] = s.points.map((p) => [p.id, p.x, p.y]);
-  if (opts.origin !== false) candidates.push([ORIGIN_ID, 0, 0]);
+  const candidates: [string, number, number][] = opts.points === false ? [] : s.points.map((p) => [p.id, p.x, p.y]);
+  if (opts.origin !== false && opts.points !== false) candidates.push([ORIGIN_ID, 0, 0]);
   for (const [id, px, py] of candidates) {
     if (ignore.has(id)) continue;
     const d = Math.hypot(px - x, py - y);
