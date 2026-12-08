@@ -1332,6 +1332,32 @@ function valueNow(s: SketchData, c: SketchConstraint): string {
   return isAngleDimension(c) ? roundValue(v) : startingLength(v);
 }
 
+/**
+ * The sketch with a line's loose end slid along the line so it has the given length: an end no other shape or relation
+ * uses (the last one drawn when both are loose). Solved from there, a typed length moves that end and leaves the rest
+ * alone — the line before it in a chain isn't swung round to share the change. A line with both ends joined to other
+ * shapes (a rectangle's side) is left for the solver to share out, as before.
+ */
+function slideLineEnd(s: SketchData, c: SketchConstraint, value: number): SketchData {
+  const line = curveById(s, c.refs[0]);
+  if (line?.type !== "line") return s;
+  const [ax, ay] = pointPos(s, line.p1);
+  const [bx, by] = pointPos(s, line.p2);
+  const l = Math.hypot(bx - ax, by - ay);
+  if (!(l > 1e-9) || !(value > 0)) return s;
+  const uses = (id: string) =>
+    s.curves.filter((k) => k.id !== line.id && curvePoints(k).includes(id)).length +
+    s.constraints.filter((k) => k.id !== c.id && k.refs.includes(id)).length +
+    (s.points.find((p) => p.id === id)?.link ? 1 : 0);
+  const [u1, u2] = [uses(line.p1), uses(line.p2)];
+  if (u1 > 0 && u2 > 0) return s;
+  const moveStart = u2 > 0;
+  const [fx, fy, mid] = moveStart ? [bx, by, line.p1] : [ax, ay, line.p2];
+  const ux = ((moveStart ? ax : bx) - fx) / l;
+  const uy = ((moveStart ? ay : by) - fy) / l;
+  return { ...s, points: s.points.map((p) => (p.id === mid ? { ...p, x: fx + ux * value, y: fy + uy * value } : p)) };
+}
+
 /** The sketch with an arc's end turned round its centre so the arc has the given angle (°) or length (mm). */
 function turnArcEnd(s: SketchData, c: SketchConstraint, value: number): SketchData {
   const arc = curveById(s, c.refs[0]);
@@ -1358,7 +1384,7 @@ export function setDimensionValue(s: SketchData, id: string, value: string): Edi
   if (c.type === "pointLineDistance" && r.value < 0) return { sketch: s, error: "Can't be negative." };
   if (c.type === "arcAngle" && r.value >= 360) return { sketch: s, error: "An arc goes less than all the way round: use less than 360°." };
   // An arc's length or angle: turn its end round the centre to the new size first, so the solver keeps its radius.
-  const start = c.type === "arcAngle" || c.type === "arcLength" ? turnArcEnd(s, c, r.value) : s;
+  const start = c.type === "arcAngle" || c.type === "arcLength" ? turnArcEnd(s, c, r.value) : c.type === "length" ? slideLineEnd(s, c, r.value) : s;
   const solved = checkedSolve(s, { ...start, constraints: s.constraints.map((x) => (x.id === id ? { ...x, value } : x)) }, "That value", false);
   if (solved.error) {
     // An offset going inwards can't be wider than the rounded corners (arcs) it goes round.

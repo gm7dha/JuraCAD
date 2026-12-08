@@ -37,7 +37,7 @@ const con = (type: SketchConstraint["type"], refs: string[], value?: string, ext
 // Slot
 
 /** A slot (rounded-end rectangle) between two centre points, `radius` = half its width. */
-export function addSlot(s: SketchData, c1: Placed, c2: Placed, radius: number, construction = false): EditResult & { curveIds: string[]; axisId?: string } {
+export function addSlot(s: SketchData, c1: Placed, c2: Placed, radius: number, construction = false, orientation: "horizontal" | "vertical" | null = null): EditResult & { curveIds: string[]; axisId?: string } {
   const d = sub([c2.x, c2.y], [c1.x, c1.y]);
   if (len(d) < 1e-6) return { sketch: s, curveIds: [], error: "Click two different centre points for the slot." };
   if (radius < 1e-6) return { sketch: s, curveIds: [], error: "Move the pointer away from the centre line to give the slot a width." };
@@ -63,6 +63,7 @@ export function addSlot(s: SketchData, c1: Placed, c2: Placed, radius: number, c
     con("tangent", [ids.bottom, ids.arc1]),
     con("tangent", [ids.bottom, ids.arc2]),
     con("equal", [ids.arc1, ids.arc2]),
+    ...(orientation ? [con(orientation, [ids.axis])] : []),
   ];
   const sk = b.sketch;
   const r = settle({ points: [...sk.points, ...pts], curves: [...sk.curves, ...curves], constraints: [...sk.constraints, ...constraints] });
@@ -398,6 +399,9 @@ function onArc(s: SketchData, c: SketchCircle | SketchArc, p: P2): boolean {
 }
 
 /** Points where curves `a` and `b` cross (each within its own extent). */
+/** How near a line must pass to a circle (mm) to count as touching it at one point. */
+const TOUCH_TOL = 1e-6;
+
 export function intersections(s: SketchData, a: SketchCurve, b: SketchCurve): P2[] {
   // A spline or ellipse crossing anything: found on short straight pieces, then homed in on the true curves.
   if (isWavy(a) || isWavy(b)) return crossings(curveParam(s, a), curveParam(s, b)).map((c) => c.p);
@@ -428,7 +432,19 @@ export function intersections(s: SketchData, a: SketchCurve, b: SketchCurve): P2
     const qb = 2 * dot(f, d);
     const qc = dot(f, f) - r * r;
     const disc = qb * qb - 4 * qa * qc;
-    if (disc < 0 || qa < 1e-12) return [];
+    if (qa < 1e-12) return [];
+    // A line touching the circle (a tangent, as the line tool draws them) meets it once — however the solver's last
+    // 1e-10 mm falls, which can make the two crossings just miss each other (disc < 0) or come apart by a hair.
+    const touching = Math.abs(Math.abs(cross(d, f)) / Math.sqrt(qa) - r) <= TOUCH_TOL;
+    if (disc < 0 && !touching) return [];
+    if (touching) {
+      // Where it touches is only known to about √(2·r·TOUCH_TOL) along the line: a touch that close past an end is at it.
+      const slack = Math.sqrt(2 * r * TOUCH_TOL / qa) + 1e-9;
+      const t = -qb / (2 * qa);
+      if (t < -slack || t > 1 + slack) return [];
+      const p = add(A, mul(d, Math.min(1, Math.max(0, t))));
+      return onArc(s, k, p) ? [p] : [];
+    }
     const root = Math.sqrt(disc);
     const ts = disc < 1e-12 ? [-qb / (2 * qa)] : [(-qb - root) / (2 * qa), (-qb + root) / (2 * qa)];
     return ts.filter((t) => t >= -1e-9 && t <= 1 + 1e-9).map((t) => add(A, mul(d, t))).filter((p) => onArc(s, k, p) && onSeg(l, p));
@@ -436,10 +452,17 @@ export function intersections(s: SketchData, a: SketchCurve, b: SketchCurve): P2
   const ca = circleOf(s, a as SketchCircle | SketchArc);
   const cb = circleOf(s, b as SketchCircle | SketchArc);
   const d = len(sub(cb.c, ca.c));
-  if (d < 1e-12 || d > ca.r + cb.r + 1e-9 || d < Math.abs(ca.r - cb.r) - 1e-9) return [];
+  // Circles touching (outside or inside each other, as a tangent relation holds them) meet once, to TOUCH_TOL.
+  const touching = Math.abs(d - (ca.r + cb.r)) <= TOUCH_TOL || Math.abs(d - Math.abs(ca.r - cb.r)) <= TOUCH_TOL;
+  if (d < 1e-12 || (!touching && (d > ca.r + cb.r + 1e-9 || d < Math.abs(ca.r - cb.r) - 1e-9))) return [];
+  const e = unit(sub(cb.c, ca.c));
+  if (touching) {
+    // Where they touch: on the line through both centres, on the first circle's side facing (or away from) the second.
+    const p = add(ca.c, mul(e, d > Math.max(ca.r, cb.r) || ca.r >= cb.r ? ca.r : -ca.r));
+    return onArc(s, a as SketchArc, p) && onArc(s, b as SketchArc, p) ? [p] : [];
+  }
   const x = (d * d + ca.r * ca.r - cb.r * cb.r) / (2 * d);
   const h = Math.sqrt(Math.max(0, ca.r * ca.r - x * x));
-  const e = unit(sub(cb.c, ca.c));
   const m = add(ca.c, mul(e, x));
   const pts: P2[] = h < 1e-9 ? [m] : [add(m, mul([-e[1], e[0]], h)), sub(m, mul([-e[1], e[0]], h))];
   return pts.filter((p) => onArc(s, a as SketchArc, p) && onArc(s, b as SketchArc, p));

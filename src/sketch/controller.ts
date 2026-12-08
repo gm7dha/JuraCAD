@@ -236,6 +236,8 @@ export class SketchController {
   private lastEdge: { tool: string; size: string; id: string } | null = null;
   /** Trim: the pointer's path while dragging across curves (trimmed when let go). */
   private trimStroke: { path: [number, number][]; moved: boolean; mm: number } | null = null;
+  /** The slot being drawn: its centre line is level or upright (inferred at the second click). */
+  private slotOrientation: "horizontal" | "vertical" | null = null;
   /** Lines the pointer has passed over while drawing, most recent first ("woken up", as Onshape says): new lines may be parallel or perpendicular to them. */
   private woken: string[] = [];
   /** Line tool: the next click makes an arc carrying on smoothly from the last end (Shift+A, or back to the end and away again). */
@@ -564,7 +566,7 @@ export class SketchController {
    */
   private mirrorClick(e: SketchPointer): void {
     const d = this.data!;
-    const hit = this.hitAt(e);
+    const hit = this.curveAt(e);
     const axis = this.transient.pending[0];
     if (!axis) {
       const c = hit?.kind === "curve" ? curveById(d, hit.id) : undefined;
@@ -818,6 +820,27 @@ export class SketchController {
     return hitTest(d, e.x, e.y, POINT_PX * pickMm(e), CURVE_PX * pickMm(e), { ignore: this.notHidden(ignore) });
   }
 
+  /**
+   * Clicks placed on a point of the sketch (a line chain's last end) follow it when the sketch changes under the tool —
+   * a length typed in the offered box moves that end — so the next line starts, and lines up, where the end now is.
+   */
+  private followPlaced(d: SketchData): void {
+    if (!this.placed.some((q) => q.snap?.kind === "point")) return;
+    this.placed = this.placed.map((q) => {
+      if (q.snap?.kind !== "point") return q;
+      const id = q.snap.id;
+      const at = d.points.find((k) => k.id === id);
+      return at && (at.x !== q.x || at.y !== q.y) ? { ...q, x: at.x, y: at.y } : q;
+    });
+  }
+
+  /** The curve under the pointer, passing over points (for tools that only work on curves: a click by a line's end finds the line). */
+  private curveAt(e: SketchPointer): Hit | null {
+    const d = this.data;
+    if (!d) return null;
+    return hitTest(d, e.x, e.y, 0, CURVE_PX * pickMm(e), { ignore: this.notHidden(), points: false });
+  }
+
   /** Construction geometry hidden with Shift+P (and its own points): never picked or snapped to. */
   private hidden: ReadonlySet<string> = new Set();
 
@@ -872,6 +895,7 @@ export class SketchController {
   pointerDown(e: SketchPointer): void {
     let d = this.data;
     if (!d) return;
+    this.followPlaced(d);
     const tool = this.tool;
     this.press = null;
     // (The pointer is here now: a release with no move since is a plain click.)
@@ -880,7 +904,7 @@ export class SketchController {
     if (tool === "select") return this.selectDown(e);
     if (tool === "dimension") return this.dimensionClick(e);
     if (tool === "extend" || tool === "split") {
-      const hit = this.hitAt(e);
+      const hit = this.curveAt(e);
       if (hit?.kind !== "curve") {
         this.state.setSketchMessage(tool === "extend" ? "Click near the end of a line, arc, spline or part of an ellipse you want to lengthen." : "Click a line, arc, spline or part of an ellipse where you want to split it.", "info");
         return;
@@ -900,7 +924,7 @@ export class SketchController {
       return;
     }
     if (tool === "offset") {
-      const hit = this.hitAt(e);
+      const hit = this.curveAt(e);
       if (hit?.kind !== "curve") {
         this.state.setSketchMessage("Click a line, arc, circle, spline or ellipse — on the side you want the copy.", "info");
         return;
@@ -916,7 +940,7 @@ export class SketchController {
     if (tool === "sketchPattern" || tool === "sketchTransform") return this.patternClick(e);
     if (tool === "sketchFillet" || tool === "sketchChamfer") return this.cornerClick(e, tool);
     if (tool === "slotAlong") {
-      const hit = this.hitAt(e);
+      const hit = this.curveAt(e);
       if (hit?.kind !== "curve") {
         this.state.setSketchMessage("Click a line, arc, circle, spline or ellipse to put a slot along it (set the width in the sketch panel).", "info");
         return;
@@ -931,6 +955,7 @@ export class SketchController {
     // sketch is read again after: drawing on the copy from before would bring the dropped sizes back.
     this.state.discardOfferedDimensions(true);
     d = this.data ?? d;
+    this.followPlaced(d);
     const p = this.placeAt(e);
     // Something from a sketch further down the list can't be used (they'd depend on each other).
     if (p.snap?.kind === "ref" && p.snap.edge.source?.later) {
@@ -1046,6 +1071,8 @@ export class SketchController {
         const startId = (this.placed[0].snap as { id: string }).id;
         const r = addTangentArc(d, startId, p, construction);
         if (!this.commit(r, [r.arcId])) return;
+        // Its radius is offered, as the other arc tools' are.
+        if (!construction) this.offerDimensions([[r.arcId]]);
         // Keep going from the arc's new end, like the line tool.
         const arc = r.sketch.curves.find((c) => c.id === r.arcId);
         const endId = arc?.type === "arc" ? (arc.start === startId ? arc.end : arc.start) : null;
@@ -1156,11 +1183,14 @@ export class SketchController {
       }
       case "slot": {
         if (this.placed.length < 2) {
-          this.placed = [...this.placed, p];
+          // The second centre: level or upright with the first when nearly so (as a line's end is), held so once made.
+          const along = this.placed.length === 1 ? this.slotAxis(this.placed[0], p, e) : null;
+          this.slotOrientation = along?.orientation ?? null;
+          this.placed = [...this.placed, along?.end ?? p];
           return;
         }
         const [a, b] = this.placed;
-        const r = addSlot(d, a, b, slotRadius(a, b, p), construction);
+        const r = addSlot(d, a, b, slotRadius(a, b, p), construction, this.slotOrientation);
         if (this.commit(r, r.curveIds)) {
           this.placed = [];
           // Offer its length (centre to centre) and the round ends' size.
@@ -1220,6 +1250,7 @@ export class SketchController {
   pointerMove(e: SketchPointer, dragging: boolean): void {
     const d = this.data;
     if (!d) return;
+    this.followPlaced(d);
     const tool = this.tool;
     this.lastPointer = [e.x, e.y];
     this.lastMmPerPx = e.mmPerPx;
@@ -1267,12 +1298,12 @@ export class SketchController {
       if (!dragging) this.trimStroke = null;
     }
     if (tool === "sketchChamfer" || tool === "slotAlong") {
-      const hit = this.hitAt(e);
+      const hit = tool === "slotAlong" ? this.curveAt(e) : this.hitAt(e);
       this.emit({ hover: tool === "slotAlong" && hit?.kind !== "curve" ? null : hit, snap: null, preview: [], hints: [] });
       return;
     }
     if (tool === "trim" || tool === "extend" || tool === "split" || tool === "sketchFillet" || tool === "offset" || tool === "mirror") {
-      const hit = this.hitAt(e);
+      const hit = tool === "sketchFillet" ? this.hitAt(e) : this.curveAt(e);
       this.emit({ hover: (tool === "trim" || tool === "extend" || tool === "split" || tool === "offset" || tool === "mirror") && hit?.kind !== "curve" ? null : hit, snap: null, preview: [], hints: [] });
       return;
     }
@@ -1364,7 +1395,14 @@ export class SketchController {
         preview.push({ kind: "line", a: A, b: B }, { kind: "line", a: B, b: C }, { kind: "line", a: C, b: D }, { kind: "line", a: D, b: A });
       }
     } else if (tool === "slot" && first) {
-      if (this.placed.length === 1) preview.push({ kind: "line", a: [first.x, first.y], b: [p.x, p.y] });
+      if (this.placed.length === 1) {
+        const along = this.slotAxis(first, p, e);
+        if (along.orientation) {
+          inference = { at: [along.end.x, along.end.y], text: along.orientation === "horizontal" ? "H" : "V" };
+          snap = [along.end.x, along.end.y];
+        }
+        preview.push({ kind: "line", a: [first.x, first.y], b: [along.end.x, along.end.y] });
+      }
       else preview.push(...slotPreview(first, this.placed[1], slotRadius(first, this.placed[1], p)));
     } else if (tool === "polygon" && first) {
       const n = Math.max(3, Math.min(64, Math.round(this.state.sketch?.polygonSides ?? 6)));
@@ -1495,8 +1533,10 @@ export class SketchController {
     const d = this.data!;
     const startId = this.startPointId(start);
     if (!startId) return;
-    const r = addTangentArc(d, startId, p, this.state.sketch?.construction ?? false);
+    const construction = this.state.sketch?.construction ?? false;
+    const r = addTangentArc(d, startId, p, construction);
     if (!this.commit(r, [r.arcId])) return;
+    if (!construction) this.offerDimensions([[r.arcId]]);
     const arc = r.sketch.curves.find((c) => c.id === r.arcId);
     const endId = arc?.type === "arc" ? (arc.start === startId ? arc.end : arc.start) : null;
     const closed = p.snap?.kind === "point" || p.snap?.kind === "origin";
@@ -1512,6 +1552,12 @@ export class SketchController {
    * already) —, else parallel or perpendicular to a woken-up line, or (from an arc's end, `fromArc`) tangent
    * or square to the arc. Shift: nothing. Snapped onto a point or curve: just that.
    */
+  /** A slot's second centre: where the pointer is, or level / upright with the first when nearly so (H/V only). */
+  private slotAxis(start: Placed, p: Placed, e: SketchPointer): { end: Placed; orientation: "horizontal" | "vertical" | null } {
+    const plan = this.linePlan(start, p, e, false);
+    return plan.orientation ? { end: plan.end, orientation: plan.orientation } : { end: p, orientation: null };
+  }
+
   private linePlan(start: Placed, p: Placed, e: SketchPointer, fromArc = true): LinePlan {
     const none: LinePlan = { end: p, orientation: null, relation: null, badge: null };
     if (e.shift) return none;
@@ -1642,7 +1688,7 @@ export class SketchController {
     if (!d) return;
     const [x, y] = st.path[0];
     const clickTrim = (): boolean => {
-      const hit = hitTest(d, x, y, POINT_PX * st.mm, CURVE_PX * st.mm, { ignore: this.notHidden() });
+      const hit = hitTest(d, x, y, 0, CURVE_PX * st.mm, { ignore: this.notHidden(), points: false });
       if (hit?.kind !== "curve") return false;
       this.commit(trimAt(d, hit.id, { x, y }), []);
       return true;

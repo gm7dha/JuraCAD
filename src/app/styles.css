@@ -2348,6 +2348,11 @@ kbd {
   color: var(--error);
 }
 
+/* The box being typed into sits above the relation badges (H, V…) drawn after it: on a tablet a badge covered its number. */
+.sketch-overlay > .dimension-editor {
+  z-index: 1;
+}
+
 .dimension-editor {
   display: flex;
   align-items: center;
