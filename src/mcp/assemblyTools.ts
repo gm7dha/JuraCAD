@@ -430,9 +430,11 @@ export async function tryAssemblyChange(s: Session, asmId: string, next: JuraCAD
   // Anything that worked and doesn't now (a mate, a relation, a pattern, a group) — or something new that doesn't work.
   const fresh = Object.entries(assemblyProblems(asm, solved, assembliesOf(next))).filter(([id, p]) => beforeProblems[id]?.text !== p.text);
   if (fresh.length) {
-    throw new InputError(
-      `Couldn't ${verb} — ${fresh.map(([, p]) => `${p.name}: ${p.text}`).join("; ")}\nNothing was changed. Check the faces or edges chosen (list_faces / list_edges with "assembly" and "instance"), try "flip": true, or un-fix a copy (place_instance "fixed": false) so the mate can move it.`,
-    );
+    // (The advice about faces and flipping is for mates; a pattern, mirror or group that would break is changed or removed first.)
+    const mates = new Set((asm.mates ?? []).map((m) => m.id));
+    const others = fresh.filter(([id]) => !mates.has(id)).map(([, p]) => p.name);
+    const advice = others.length === fresh.length ? `Change or remove ${others.join(" and ")} first (remove_assembly_item), then try again.` : `Check the faces or edges chosen (list_faces / list_edges with "assembly" and "instance"), try "flip": true, or un-fix a copy (place_instance "fixed": false) so the mate can move it.`;
+    throw new InputError(`Couldn't ${verb} — ${fresh.map(([, p]) => `${p.name}: ${p.text}`).join("; ")}\nNothing was changed. ${advice}`);
   }
   s.throwIfCancelled();
   const settled = settleSolved(next, asmId, solved);
