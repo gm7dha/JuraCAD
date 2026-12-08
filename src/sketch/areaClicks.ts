@@ -10,7 +10,7 @@ import { areasUsedByAll, pickedAreas, pickOf, sketchAreas, toggleArea, type Area
 import { defaultAxis } from "./axis";
 import type { SketchLinkInfo } from "./links";
 import { dot, toSketch, type PlaneFrame, type SketchPlane, type Vec3 } from "./planes";
-import type { Pt } from "./regions";
+import { findChains, type Pt } from "./regions";
 import type { SketchData } from "./types";
 
 /**
@@ -367,6 +367,19 @@ export function sketchUsedUp(features: Feature[], sketchId: string, data: Sketch
  * closed shapes nothing uses, else none — the dialog then asks for areas to be clicked, rather than extruding a
  * used-up sketch "using every closed shape" again.
  */
+/**
+ * A new Sweep's path: the last sketch (not the profile) with an open run of curves — lines and arcs that don't close
+ * up, as a path usually is — else the last other sketch (a closed loop can be a path too).
+ */
+export function sweepPathFor(features: Feature[], profile: string | undefined, dataOf: (f: Feature) => SketchData | undefined): string | undefined {
+  const others = features.filter((f) => f.type === "sketch" && !f.suppressed && f.id !== profile);
+  const open = others.filter((f) => {
+    const data = dataOf(f);
+    return !!data && findChains(data).chains.some((c) => !c.closed);
+  });
+  return (open.at(-1) ?? others.at(-1))?.id;
+}
+
 export function sketchToExtrude(features: Feature[], used: ReadonlySet<string>, dataOf: (f: Feature) => SketchData | undefined, closedOnly = false): string | undefined {
   for (let i = features.length - 1; i >= 0; i--) {
     const f = features[i];

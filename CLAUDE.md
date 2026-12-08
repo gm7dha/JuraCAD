@@ -334,6 +334,12 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   where that point now is (a chain after a typed length); `setDimensionValue` slides a line's LOOSE end to a typed length
   first (`slideLineEnd`; both ends joined = solved as before); tangent arcs offer their radius; the size box being typed
   into is above the relation badges.
+  Bug hunt 4 (3D features; tests/bugHunt4, engineNoChange): `missingPick` also waits for Enclose's/Offset surface's face,
+  two boundary curves, and a Sweep's / Curve pattern's path (`pathRef` or `pathEdges`); a new Sweep's path is
+  `sweepPathFor` (areaClicks.ts: the last other sketch with an open run, else the last other sketch); a Hole that drills
+  no part (its points moved off it) gets `HOLE_MISSES` through the no-change watch (`watchesChange`; not a pattern's seed);
+  `alongPathProblem` (sweep.ts) says `PROFILE_OFF_PATH` when the path's nearest end runs parallel to a profile it never
+  reaches (not "lies along"); Claude's `namedPlane` refuses an offset naming a variable (frozen; use a Plane feature).
 - Visibility (the eye in the feature list): `src/model/visibility.ts`. Sketches and Plane features have `Feature.visible`
   (missing = automatic: planes shown; a sketch shown until an unsuppressed feature uses it, `usedSketches` — as Onshape
   hides consumed sketches). The Origin and Top/Front/Right hidden per Part Studio: `doc.hiddenDatums` (first studio) /

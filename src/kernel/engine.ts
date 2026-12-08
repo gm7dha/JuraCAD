@@ -4293,7 +4293,7 @@ export class GeometryEngine {
 
   /** The solid parts as they are before a feature that should change them. */
   private watchChange(feature: Feature): ChangeWatch {
-    return { id: feature.id, operation: feature.operation, parts: this.parts.filter((p) => !p.surface).map((p) => ({ id: p.id, shape: p.shape, ...this.sizeOf(p.shape) })), count: this.parts.length };
+    return { id: feature.id, operation: feature.operation, ...(feature.type === "hole" ? { hole: true } : {}), parts: this.parts.filter((p) => !p.surface).map((p) => ({ id: p.id, shape: p.shape, ...this.sizeOf(p.shape) })), count: this.parts.length };
   }
 
   /**
@@ -4313,7 +4313,7 @@ export class GeometryEngine {
       if (faces < 0 || faces !== was.faces) return null;
       if (!Number.isFinite(v) || !Number.isFinite(was.volume) || Math.abs(v - was.volume) > 1e-8 * Math.max(1, Math.abs(was.volume))) return null;
     }
-    return noChangeMessage(w.operation);
+    return w.hole ? HOLE_MISSES : noChangeMessage(w.operation);
   }
   /** Which feature made each face, from the latest `featureSteps` (see faceMakers.ts). */
   private faceMakers = new FaceMakers();
@@ -9889,6 +9889,8 @@ function solidCount(shape: Shape3D): number {
 interface ChangeWatch {
   id: string;
   operation: Feature["operation"];
+  /** A Hole (its own words). */
+  hole?: boolean;
   parts: { id: string; shape: Shape3D; volume: number; faces: number }[];
   count: number;
 }
@@ -9898,11 +9900,16 @@ interface ChangeWatch {
  * changes nothing gets a warning. Not a pattern's or mirror's source (a seed cut off the part is on purpose).
  */
 function watchesChange(feature: Feature, features: Feature[]): boolean {
+  // A Hole whose points all miss the part (moved off it by an earlier change) drills nothing: said as for a cut.
+  if (feature.type === "hole") return !features.some((f) => (f.pattern?.sources ?? f.mirror?.sources ?? []).includes(feature.id));
   if (feature.type !== "extrude" && feature.type !== "revolve" && feature.type !== "sweep" && feature.type !== "loft") return false;
   if (feature.operation !== "add" && feature.operation !== "remove" && feature.operation !== "intersect") return false;
   if (feature.surface) return false;
   return !features.some((f) => (f.pattern?.sources ?? f.mirror?.sources ?? []).includes(feature.id));
 }
+
+/** The warning for a Hole that drilled no part. */
+export const HOLE_MISSES = "This doesn't drill anything — its points miss the part. Check where the sketch's points are and the direction (Flip).";
 
 /** The warning for a feature that changed no part. */
 export function noChangeMessage(operation: Feature["operation"]): string {

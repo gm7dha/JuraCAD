@@ -672,6 +672,22 @@ export const PROFILE_ALONG_PATH =
  * start, so it's measured at the place nearest the middle of the profile.
  */
 export function liesAlongPath(spine: Wire, n: Vec3, centre: Vec3): boolean {
+  return alongPathAt(spine, n, centre) !== null;
+}
+
+/** What to say when the path is drawn away from the profile, and runs parallel to its plane where the sweep starts. */
+export const PROFILE_OFF_PATH =
+  "The path doesn't start on the profile: at its end nearest the profile it runs flat, parallel to the profile's plane, so sweeping would make a flat, broken shape. Draw the profile on a plane across the start of the path (square to it is best).";
+
+/** The message for a profile lying along the path (or away from it, parallel to it), or null when it's across it. */
+export function alongPathProblem(spine: Wire, n: Vec3, centre: Vec3): string | null {
+  const at = alongPathAt(spine, n, centre);
+  if (!at) return null;
+  // Not in the profile's plane at all: they don't meet there.
+  return Math.abs(dot(sub(at.p, centre), n)) > 0.01 ? PROFILE_OFF_PATH : PROFILE_ALONG_PATH;
+}
+
+function alongPathAt(spine: Wire, n: Vec3, centre: Vec3): PathSample | null {
   const pieces = samplePath(spine, 64);
   let at: PathSample | null = pieces[0]?.[0] ?? null;
   if (spine.isClosed) {
@@ -686,7 +702,7 @@ export function liesAlongPath(spine: Wire, n: Vec3, centre: Vec3): boolean {
       }
     }
   }
-  return !!at && Math.abs(dot(at.t, n)) < Math.sin(Math.PI / 180);
+  return at && Math.abs(dot(at.t, n)) < Math.sin(Math.PI / 180) ? at : null;
 }
 
 /**
@@ -832,9 +848,9 @@ export function sweepAlongSketch(prof: SweepProfile, pathPlane: SketchPlane, pat
   {
     // A profile lying along the path (the path runs in its plane where they meet) can't be swept: say so first.
     const spine = whole();
-    const along = liesAlongPath(spine, prof.normal, prof.centre);
+    const along = alongPathProblem(spine, prof.normal, prof.centre);
     release(spine);
-    if (along) throw new Error(PROFILE_ALONG_PATH);
+    if (along) throw new Error(along);
   }
   const lock = !!control.lockOrientation;
   const dir = lock ? undefined : control.lockDirection;
@@ -1117,7 +1133,8 @@ function midSpine(spine: Wire, centre: Vec3): boolean {
 /** The profile's closed outlines carried along a ready-made path (`sweepAlongSpine`'s work, for a sketch's shapes or a face). */
 export function sweepProfileAlongSpine(prof: SweepProfile, spine: Wire, control: SweepControl = {}, frenet = false): Shape3D {
   checkScale(control);
-  if (liesAlongPath(spine, prof.normal, prof.centre)) throw new Error(PROFILE_ALONG_PATH);
+  const along = alongPathProblem(spine, prof.normal, prof.centre);
+  if (along) throw new Error(along);
   const lock = !!control.lockOrientation;
   const dir = lock ? undefined : control.lockDirection;
   const twist = twistOf(control, () => measureLength(spine));

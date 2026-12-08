@@ -8,6 +8,13 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.157 — Bug hunt: 3D features
+- Accept now waits until you've picked what Enclose, Offset surface, Boundary surface, Curve pattern and Sweep need.
+- A new Sweep picks a sketch of open lines as its path, not a later closed shape.
+- A Hole that no longer drills anything (the part moved away from its points) now says so.
+- Clearer message when a sweep's path doesn't start on its profile.
+- Claude: a sketch plane offset can't be a variable (it wouldn't follow); it suggests a Plane feature instead.
+
 ## v0.156 — Hems like Onshape's, and tabs that make room
 - Hem has types: **Straight** (folded flat, or round an inner radius) and **Rolled** (rolled round past half a turn).
 - A hem's length is measured from the outside of the fold, as in Onshape. Older hems keep their old sizes.
