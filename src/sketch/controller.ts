@@ -1071,6 +1071,8 @@ export class SketchController {
         const startId = (this.placed[0].snap as { id: string }).id;
         const r = addTangentArc(d, startId, p, construction);
         if (!this.commit(r, [r.arcId])) return;
+        // Its radius is offered, as the other arc tools' are.
+        if (!construction) this.offerDimensions([[r.arcId]]);
         // Keep going from the arc's new end, like the line tool.
         const arc = r.sketch.curves.find((c) => c.id === r.arcId);
         const endId = arc?.type === "arc" ? (arc.start === startId ? arc.end : arc.start) : null;
@@ -1531,8 +1533,10 @@ export class SketchController {
     const d = this.data!;
     const startId = this.startPointId(start);
     if (!startId) return;
-    const r = addTangentArc(d, startId, p, this.state.sketch?.construction ?? false);
+    const construction = this.state.sketch?.construction ?? false;
+    const r = addTangentArc(d, startId, p, construction);
     if (!this.commit(r, [r.arcId])) return;
+    if (!construction) this.offerDimensions([[r.arcId]]);
     const arc = r.sketch.curves.find((c) => c.id === r.arcId);
     const endId = arc?.type === "arc" ? (arc.start === startId ? arc.end : arc.start) : null;
     const closed = p.snap?.kind === "point" || p.snap?.kind === "origin";

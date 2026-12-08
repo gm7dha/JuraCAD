@@ -298,3 +298,42 @@ describe("a line chain carries on from where a typed length moved its end", () =
     expect(Math.max(...xs)).toBeCloseTo(60, 6);
   });
 });
+
+describe("Tangent arcs offer their radius, as the other arc tools do", () => {
+  it("the Tangent arc tool offers the radius; typed, the next arc carries on from the arc's new end", () => {
+    put(addLine(empty(), { x: 0, y: 0 }, { x: 40, y: 0 }).sketch);
+    s().setSketchTool("tangentArc");
+    const c = new SketchController();
+    click(c, 40, 0);
+    click(c, 60, 20);
+    const arc = d().curves.find((k) => k.type === "arc")!;
+    const offered = s().sketch!.provisional.map((id) => d().constraints.find((k) => k.id === id)!);
+    expect(offered.map((k) => [k.type, k.refs[0]])).toEqual([["radius", arc.id]]);
+    expect(Number(offered[0].value)).toBeCloseTo(20, 6);
+    s().updateSketch(setDimensionValue(d(), offered[0].id, "15").sketch, { record: true });
+    s().keepOfferedDimension(offered[0].id);
+    if (arc.type !== "arc") throw new Error("not an arc");
+    const [cx, cy] = pointPos(d(), arc.center);
+    const end = pointPos(d(), arc.end);
+    expect(Math.hypot(end[0] - cx, end[1] - cy)).toBeCloseTo(15, 6);
+    // The next arc is shown from the end as it is now.
+    c.pointerMove(m(70, 40), false);
+    const shown = c.current.preview.find((p) => p.kind === "arc");
+    if (shown?.kind !== "arc") throw new Error("no arc shown");
+    const tips = [shown.a0, shown.a1].map((a) => Math.hypot(shown.c[0] + shown.r * Math.cos(a) - end[0], shown.c[1] + shown.r * Math.sin(a) - end[1]));
+    expect(Math.min(...tips)).toBeLessThan(1e-6);
+  });
+
+  it("Shift+A's arc in a line chain offers its radius too", () => {
+    s().setSketchTool("line");
+    const c = new SketchController();
+    click(c, 0, 0);
+    click(c, 40, 0);
+    s().discardOfferedDimensions();
+    expect(c.toggleLineArc()).toBe(true);
+    click(c, 60, 20);
+    const arc = d().curves.find((k) => k.type === "arc")!;
+    const offered = s().sketch!.provisional.map((id) => d().constraints.find((k) => k.id === id)!);
+    expect(offered.map((k) => [k.type, k.refs[0]])).toEqual([["radius", arc.id]]);
+  });
+});
