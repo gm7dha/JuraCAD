@@ -105,6 +105,11 @@ export interface PuzzleBaseInfo {
    * this, so no gap gathers at its top. Missing (older JuraCADs): the window is cut to `width` × `height` / `windows`.
    */
   pushed?: { width: number; height: number; windows?: [number, number][][] };
+  /**
+   * The fit gap (mm) the sizes and outlines above are worked out for — the "base fit gap", not the one the puzzle was printed
+   * with: the window is cut exactly to them. Missing: older JuraCADs, sizes at the puzzle's own fit gap.
+   */
+  baseFit?: number;
 }
 
 /** The most coast points sent (they're for a small engraved outline). */
@@ -149,6 +154,7 @@ export function readPuzzleBase(text: string): PuzzleBaseInfo | null {
   }
   const windows = readWindows(r.windows);
   if (windows) out.windows = windows;
+  if (typeof r.baseFit === "number" && Number.isFinite(r.baseFit) && r.baseFit >= 0 && r.baseFit <= 1) out.baseFit = r.baseFit;
   if (r.pushed && typeof r.pushed === "object") {
     const q = r.pushed as Record<string, unknown>;
     // Pushed together it can only be smaller than as built, and never by much.

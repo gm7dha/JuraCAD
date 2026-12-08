@@ -5,7 +5,6 @@
 import type { HeightGrid } from "../terrain/elevation";
 import { makeIslandPuzzle, type Coast, type IslandBuilt, type IslandCuts, type IslandSpec } from "../terrain/islandPuzzle";
 import type { MapFeatures } from "../terrain/osm";
-import { pushedTogether } from "../terrain/settle";
 
 export interface IslandJob {
   id: number;
@@ -35,9 +34,8 @@ ctx.onmessage = (e) => {
     // Everything but the function, which can't be sent back.
     const { groundAt: _ground, ...puzzle } = makeIslandPuzzle(grid, sw, width, height, spec, cuts, features, coast, coastOk);
     void _ground;
-    // Its size with the pieces pushed together, for a base board's window (none for a puzzle in one piece).
-    const pushed = !spec.onePiece && puzzle.pieces.length > 1 ? pushedTogether(puzzle.pieces, spec.seaFill ? undefined : puzzle.footprint) : null;
-    ctx.postMessage({ id, puzzle: pushed ? { ...puzzle, pushed } : puzzle });
+    // The base's window (pushed together, at the base fit gap) is worked out from `puzzle.cells` by baseOutline.worker.ts.
+    ctx.postMessage({ id, puzzle });
   } catch (err) {
     ctx.postMessage({ id, error: err instanceof Error ? err.message : String(err) });
   }

@@ -38,6 +38,8 @@ import { fetchTilesOf } from "../terrain/coastTiles";
 import { lochFeatures, lochKeepBox, lochLeastArea, lochPerimeter, lochTileQuery, lochTolerance, readLochTile, stitchLochs, LEAST_BIG_LOCH } from "../terrain/lochTiles";
 import { sendPuzzleBase } from "./juraLinkApp";
 import { loopsBox } from "../terrain/footprint";
+import { BASE_FIT, BASE_FIT_KEY, LEAST_BASE_FIT, MOST_BASE_FIT, readBaseFit } from "../terrain/baseOutline";
+import { useBaseOutline } from "./baseOutlineRunner";
 import { gridToLatLon } from "../terrain/osGrid";
 import { baseDetails } from "../terrain/baseDetails";
 import { loadTerrainTile } from "./mountainTiles";
@@ -152,6 +154,15 @@ const NO_NEARBY: ReadonlySet<string> = new Set<string>();
 const FLUSH_USUAL = 3;
 const areaKey = (a: Area) => `${a.sw.e},${a.sw.n},${a.width},${a.height}`;
 
+/** The base fit gap kept in the browser (null when there's none or it can't be read). */
+function storedBaseFit(): string | null {
+  try {
+    return localStorage.getItem(BASE_FIT_KEY);
+  } catch {
+    return null;
+  }
+}
+
 const sameArea = (a: Area | null, b: Area | null) => !!a && !!b && a.sw.e === b.sw.e && a.sw.n === b.sw.n && a.width === b.width && a.height === b.height;
 
 export function IslandPuzzleDialog() {
@@ -197,6 +208,17 @@ export function IslandPuzzleDialog() {
   // The sea's top at a set height, so the puzzle sits flush in a base board that thick (JuraCUT's base): off, or the height (mm).
   const [flush, setFlush] = useState(false);
   const [seaTop, setSeaTop] = useState(FLUSH_USUAL);
+  // The fit gap a base's window is made for (the owner prints at 0.1 mm, but the window is made as if printed at this):
+  // kept in the browser and in presets.
+  const [baseFit, setBaseFitShown] = useState(() => readBaseFit(storedBaseFit()));
+  const setBaseFit = (v: number) => {
+    setBaseFitShown(v);
+    try {
+      localStorage.setItem(BASE_FIT_KEY, String(v));
+    } catch {
+      /* not kept: fine for this visit */
+    }
+  };
   // The sea a step below the coast (v0.137–v0.141's way, so a low coast shows in one colour): off — flush with the coast,
   // the owner's wish — or the step (mm).
   const [stepOn, setStepOn] = useState(false);
@@ -660,6 +682,7 @@ export function IslandPuzzleDialog() {
     ...(seaFill ? { seaFill: true } : {}),
     ...(flush ? { seaTop } : {}),
     ...(stepOn ? { seaStep } : {}),
+    baseFit,
     nearby: [...nearby],
     nearbyOff: [...nearbyAtFirst(ISLANDS.find((i) => i.id === islandId)?.only)].filter((id) => !nearby.has(id)),
     detail,
@@ -687,6 +710,7 @@ export function IslandPuzzleDialog() {
     if (v.seaTop !== undefined) setSeaTop(v.seaTop);
     setStepOn(v.seaStep !== undefined);
     if (v.seaStep !== undefined) setSeaStep(v.seaStep);
+    if (v.baseFit !== undefined) setBaseFit(v.baseFit);
     setDetail(v.detail);
     setMarks(v.marks);
     setTowerOff(v.towerOff);
@@ -866,24 +890,31 @@ export function IslandPuzzleDialog() {
   const shape = !fullSpec.seaFill && puzzle?.footprint?.length ? puzzle.footprint : null;
   const shapeBox = shape ? loopsBox(shape) : null;
   const finished: [number, number] = shapeBox ? [shapeBox[2] - shapeBox[0], shapeBox[3] - shapeBox[1]] : puzzle ? [puzzle.width, puzzle.height] : [0, 0];
-  // Pushed together (as the pieces close up when the base stands on a stand): the base's window is cut to this.
-  const pushedShape = shape && puzzle?.pushed?.footprint?.length ? puzzle.pushed.footprint : null;
+  // The base's window: the puzzle as if printed with the base fit gap, pushed together (as the pieces close up when the
+  // base stands on a stand). JuraCUT cuts the window exactly to it.
+  const { base: baseShape, working: baseWorking } = useBaseOutline(puzzle?.cells, baseFit, !!shape);
+  const baseBuilt = baseShape && shape ? (baseShape.built ?? null) : null;
+  const pushedShape = shape && baseShape?.pushed?.length ? baseShape.pushed : null;
   const pushedBox = pushedShape ? loopsBox(pushedShape) : null;
-  const pushed: [number, number] | null = pushedBox ? [pushedBox[2] - pushedBox[0], pushedBox[3] - pushedBox[1]] : puzzle?.pushed && !shape ? [puzzle.pushed.width, puzzle.pushed.height] : null;
+  const pushed: [number, number] | null = baseShape ? [baseShape.pushedWidth, baseShape.pushedHeight] : null;
   const atOrigin = (rings: [number, number][][], box: [number, number, number, number]) =>
     rings.map((r) => r.map(([x, y]): [number, number] => [Math.round((x - box[0]) * 1000) / 1000, Math.round((y - box[1]) * 1000) / 1000]));
+  // In one piece there are no gaps to close: the window is the model's own outline.
+  const oneModel = !puzzle?.cells;
   const makeBase = () => {
-    if (!puzzle) return;
-    const windows = shape && shapeBox ? atOrigin(shape, shapeBox) : null;
+    if (!puzzle || (!oneModel && !baseShape)) return;
+    // As built and pushed together, both as if printed with the base fit gap (so the pushed size is never bigger).
+    const builtBox = baseBuilt ? loopsBox(baseBuilt) : null;
+    const windows = baseBuilt && builtBox ? atOrigin(baseBuilt, builtBox) : oneModel && shape && shapeBox ? atOrigin(shape, shapeBox) : null;
     const o = puzzle.origin ?? used?.sw ?? loaded?.area.sw ?? { e: 0, n: 0 };
     const mid = gridToLatLon({ e: o.e + puzzle.width / 2 / puzzle.k, n: o.n + puzzle.height / 2 / puzzle.k });
     void sendPuzzleBase({
-      width: Math.round(finished[0] * 100) / 100,
-      height: Math.round(finished[1] * 100) / 100,
+      width: baseShape ? baseShape.width : Math.round(finished[0] * 100) / 100,
+      height: baseShape ? baseShape.height : Math.round(finished[1] * 100) / 100,
       ...(flushTop !== null ? { seaTop: flushTop } : {}),
       ...(windows ? { windows } : {}),
-      ...(pushed && pushed[0] <= finished[0] + 0.01 && pushed[1] <= finished[1] + 0.01
-        ? { pushed: { width: Math.round(pushed[0] * 100) / 100, height: Math.round(pushed[1] * 100) / 100, ...(pushedShape && pushedBox ? { windows: atOrigin(pushedShape, pushedBox) } : {}) } }
+      ...(baseShape
+        ? { pushed: { width: baseShape.pushedWidth, height: baseShape.pushedHeight, ...(pushedShape && pushedBox ? { windows: atOrigin(pushedShape, pushedBox) } : {}) }, baseFit }
         : {}),
       name: (source === "island" ? ISLANDS.find((i) => i.id === islandId)?.title : undefined) ?? loaded?.area.name ?? "Island",
       details: baseDetails(mid.lat, mid.lon, puzzle.high, puzzle.k),
@@ -1418,14 +1449,33 @@ export function IslandPuzzleDialog() {
                       {flushTop !== null ? `, ${hasSea ? "the sea's top" : "the coast"} ${fmt2(flushTop)} mm above the bed` : ""}.
                     </span>
                   </p>
-                  {pushed && (finished[0] - pushed[0] >= 0.05 || finished[1] - pushed[1] >= 0.05) && (
-                    <p className="small">
-                      Pushed together: {fmt1(pushed[0])} × {fmt1(pushed[1])} mm ({fmt1(Math.max(0, finished[0] - pushed[0]))} mm narrower,{" "}
-                      {fmt1(Math.max(0, finished[1] - pushed[1]))} mm shorter){" "}
-                      <span className="muted">— the pieces close up their gaps when the puzzle stands up in a base, so the base's window is cut to this size.</span>
-                    </p>
+                  {!oneModel && (
+                    <>
+                      <label className="mountain-row small">
+                        Base fit gap{" "}
+                        {numberBox(baseFit, (v) => setBaseFit(Math.min(MOST_BASE_FIT, Math.max(LEAST_BASE_FIT, Math.round(v * 1000) / 1000))), 0.01, LEAST_BASE_FIT, MOST_BASE_FIT, "mm")}
+                        {baseFit !== BASE_FIT && (
+                          <button className="text-button" onClick={() => setBaseFit(BASE_FIT)}>
+                            Usual ({BASE_FIT} mm)
+                          </button>
+                        )}
+                      </label>
+                      <p className="small">
+                        {pushed ? (
+                          <>
+                            The base's window: {fmt2(pushed[0])} × {fmt2(pushed[1])} mm{" "}
+                            <span className="muted">
+                              — the puzzle's outline as if it were printed with a {fmt2(baseFit)} mm fit gap (it's printed with {fmt2(spec.fit)} mm), with its pieces pushed
+                              together as they close up when it stands in a base. JuraCUT cuts the window exactly to this: a smaller base fit gap makes the window bigger.
+                            </span>
+                          </>
+                        ) : (
+                          <span className="muted">{baseWorking ? "Working out the base's window…" : ""}</span>
+                        )}
+                      </p>
+                    </>
                   )}
-                  <button className="text-button" onClick={makeBase} title="Opens JuraCUT's “Base for a printed puzzle” with this size filled in">
+                  <button className="text-button" onClick={makeBase} disabled={!oneModel && !baseShape} title="Opens JuraCUT's “Base for a printed puzzle” with this size filled in">
                     Make a base in JuraCUT
                   </button>
                   <span className="muted small">

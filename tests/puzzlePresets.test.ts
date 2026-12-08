@@ -63,6 +63,14 @@ describe("preset values", () => {
     expect(readMountainValues(JSON.parse(JSON.stringify(m)))).toEqual(m);
   });
 
+  it("keep the base fit gap only when it's one the window offers", () => {
+    expect(readIslandValues({ baseFit: 0.02 }).baseFit).toBe(0.02);
+    expect(readIslandValues({ baseFit: 0.15 }).baseFit).toBe(0.15);
+    expect(readIslandValues({ baseFit: 0.9 }).baseFit).toBeUndefined();
+    expect(readIslandValues({ baseFit: "0.1" }).baseFit).toBeUndefined();
+    expect(readIslandValues({}).baseFit).toBeUndefined();
+  });
+
   it("fall back to the window's usual ones when bad, missing or unknown", () => {
     expect(readIslandValues(null)).toEqual(ISLAND_PRESET_USUAL);
     expect(readIslandValues({ wibble: 3 })).toEqual(ISLAND_PRESET_USUAL);

@@ -16,7 +16,6 @@
  * (dovetails, narrow strips) and never leave the ground thinner than `LEAST_BASE`.
  */
 import { outsideLoops, traceField } from "./footprint";
-import type { PushedTogether } from "./settle";
 import { heightAt, type HeightGrid } from "./elevation";
 import { coastAgrees, coastMask, LEFT_OUT_BELOW } from "./coastline";
 import { BUILDING_LEAST, groundMarks, onPrintLayer, PRINT_LAYER, type GroundMarks, type PrintLayers } from "./groundMarks";
@@ -243,12 +242,22 @@ export interface IslandPuzzle {
    */
   footprint?: [number, number][][];
   /**
-   * The puzzle with its pieces pushed together (settle.ts `pushedTogether`): what a base board's window is cut to. Worked
-   * out by the window's worker, not by makeIslandPuzzle (missing there, and for a puzzle in one piece).
+   * Which piece owns each cell of the puzzle's grid (missing: a puzzle in one piece) — kept so a base's window can be traced
+   * at another fit gap without building again (baseOutline.ts).
    */
-  pushed?: PushedTogether;
+  cells?: PieceCells;
   /** The ground's height (mm) at x, y — the one field every piece's top is drawn from, marks and all. */
   groundAt(x: number, y: number): number;
+}
+
+/** The puzzle's grid of cells: `piece[j * nx + i]` = the piece owning cell (i, j) (−1 = none), cells `cell` mm square from (0, 0). */
+export interface PieceCells {
+  piece: Int32Array;
+  nx: number;
+  ny: number;
+  cell: number;
+  /** The fit gap the pieces were built with (mm). */
+  fit: number;
 }
 
 /** A puzzle as sent back from a worker: everything but the `groundAt` function. */
@@ -1516,7 +1525,7 @@ function buildIsland(
   const tabs: IslandTab[] = joined.tabs
     .filter((tb) => indexOf.has(tb.from) && indexOf.has(tb.into))
     .map((tb) => ({ from: indexOf.get(tb.from)!, into: indexOf.get(tb.into)!, at: tb.at, dir: tb.dir, neck: tb.neck, reach: tb.reach }));
-  return { width: W, height: H, origin: { e: sw.e, n: sw.n }, k, high, pieces, alongBoundaries, joins, unjoined, loose, warnings, marks, tabs, groundAt: top, ...(byCoast ? { coastline: true } : {}), ...(seaRings.length ? { sea: seaRings, ...(seaLevel !== undefined ? { seaLevel } : {}) } : {}), ...(crumbs.dropped.length ? { droppedTabs: crumbs.dropped.length } : {}), ...(!spec.seaFill && pieces.length ? { footprint: puzzleFootprint(piece, nx, ny, cell, one ? ONE_PIECE_FIT : spec.fit) } : {}) };
+  return { width: W, height: H, origin: { e: sw.e, n: sw.n }, k, high, pieces, alongBoundaries, joins, unjoined, loose, warnings, marks, tabs, groundAt: top, ...(byCoast ? { coastline: true } : {}), ...(seaRings.length ? { sea: seaRings, ...(seaLevel !== undefined ? { seaLevel } : {}) } : {}), ...(crumbs.dropped.length ? { droppedTabs: crumbs.dropped.length } : {}), ...(!spec.seaFill && pieces.length ? { footprint: puzzleFootprint(piece, nx, ny, cell, one ? ONE_PIECE_FIT : spec.fit) } : {}), ...(!one && pieces.length > 1 ? { cells: { piece, nx, ny, cell, fit: spec.fit } } : {}) };
 }
 
 /**
