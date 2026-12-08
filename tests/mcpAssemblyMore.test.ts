@@ -150,6 +150,8 @@ describe("more assembly tools for Claude", () => {
     // The copies follow their original.
     await ok(s, "place_instance", { instance: "Cube <1>", at: [0, 60, 0] });
     near(shownBox(s, "Rows", "Cube <3>").min, [30, 60, 0]);
+    // Described as following it (not as loose copies).
+    expect(await ok(s, "describe_assembly", {})).toMatch(/Cube <3>: placed by Pattern 1 \(follows its original\)/);
 
     // Circular: four round Z through the origin (a quarter turn each).
     await ok(s, "insert_into_assembly", { part: "Cube", at: [100, 0, 0] });
@@ -184,6 +186,10 @@ describe("more assembly tools for Claude", () => {
     expect(await fails(s, "add_assembly_pattern", { kind: "linear", instances: ["Cube <1>"], count: 1, spacing: 5 })).toMatch(/count must be at least 2/);
     expect(await fails(s, "add_assembly_pattern", { kind: "mirror", instances: ["Cube <1>"], face: { instance: "Pin <1>", face: "top" } })).toMatch(/no copy called "Pin <1>"/);
     expect(await fails(s, "add_assembly_pattern", { kind: "circular", instances: ["Cube <1>"], count: 3, spacing: 5 })).toMatch(/"spacing" doesn't go with a circular pattern/);
+    // The base can't go while a mirror is across its face: the advice is about the mirror, not about mates.
+    const keep = await fails(s, "remove_from_assembly", { assembly: "Rows", instances: ["Base <1>"] });
+    expect(keep).toMatch(/Change or remove Across the base first \(remove_assembly_item\)/);
+    expect(keep).not.toMatch(/flip/);
     expect(s.doc).toBe(before);
 
     await ok(s, "remove_assembly_item", { assembly: "Rows", pattern: "Pattern 1" });

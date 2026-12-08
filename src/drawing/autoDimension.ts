@@ -76,18 +76,45 @@ export function outlinePoints(p: ViewProjection): P2[] {
   const [bx0, by0, bx1, by1] = p.bounds ?? [0, 0, 0, 0];
   const onEdge = (x: number, y: number) => Math.min(Math.abs(x - bx0), Math.abs(x - bx1), Math.abs(y - by0), Math.abs(y - by1)) < 1e-4;
   const ends: P2[] = [];
-  for (const line of p.visible) {
+  const lines = sharpLines(p);
+  for (const line of lines) {
     if (line.length < 4) continue;
     const straight = line.length === 4;
     for (const q of [[line[0], line[1]], [line[line.length - 2], line[line.length - 1]]] as P2[]) if (straight || onEdge(q[0], q[1])) ends.push(q);
   }
-  const seen = (x: number, y: number) => ends.some((q) => Math.abs(q[0] - x) < 1e-4 && Math.abs(q[1] - y) < 1e-4) && !inThread(p, x, y);
+  const seen = (x: number, y: number) => ends.some((q) => Math.abs(q[0] - x) < 1e-4 && Math.abs(q[1] - y) < 1e-4) && !inThread(p, x, y) && !runsOn(lines, x, y);
   for (let i = 0; i + 1 < p.points.length; i += 2) {
     const [x, y] = [p.points[i], p.points[i + 1]];
     if (onCircle(x, y) || !seen(x, y)) continue;
     if (!out.some((q) => Math.abs(q[0] - x) < 1e-6 && Math.abs(q[1] - y) < 1e-6)) out.push([x, y]);
   }
   return out;
+}
+
+/** The view's visible lines less its tangent edges (where a round meets a flat face: no corner to measure to). */
+function sharpLines(p: ViewProjection): number[][] {
+  if (!p.tangent?.length) return p.visible;
+  const sameLine = (a: number[], b: number[]) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
+  return p.visible.filter((l) => !p.tangent!.some((t) => sameLine(l, t)));
+}
+
+/**
+ * Is (x, y) only where one edge carries straight on into another — exactly two lines end there, heading opposite
+ * ways? A rounded corner seen from the side meets the flat side's edge like that: no corner, so not dimensioned.
+ */
+function runsOn(lines: number[][], x: number, y: number): boolean {
+  const ways: P2[] = [];
+  for (const l of lines) {
+    const n = l.length;
+    if (n < 4) continue;
+    for (const [i, j] of [[0, 2], [n - 2, n - 4]]) {
+      if (Math.abs(l[i] - x) > 1e-4 || Math.abs(l[i + 1] - y) > 1e-4) continue;
+      const d = Math.hypot(l[j] - l[i], l[j + 1] - l[i + 1]);
+      if (d < 1e-9) return false;
+      ways.push([(l[j] - l[i]) / d, (l[j + 1] - l[i + 1]) / d]);
+    }
+  }
+  return ways.length === 2 && ways[0][0] * ways[1][0] + ways[0][1] * ways[1][1] < -1 + 1e-6;
 }
 
 /**
@@ -98,7 +125,7 @@ export function outlinePoints(p: ViewProjection): P2[] {
 export function extentPoints(p: ViewProjection, i: 0 | 1): P2[] {
   const out = outlinePoints(p);
   if (!p.bounds) return out;
-  const lines = p.visible.filter((l) => l.length === 4);
+  const lines = sharpLines(p).filter((l) => l.length === 4);
   for (const edge of [p.bounds[i], p.bounds[i + 2]]) {
     if (out.some((q) => Math.abs(q[i] - edge) < 1e-4)) continue;
     // Ends of straight edges running along that edge of the view.
@@ -331,7 +358,16 @@ function baseline(p: ViewProjection, row: Row, existing: Dimension[], scale: num
     offset: rowOffset(p, where, a, b, scale, rowNo),
     ...(kind === "ordinate" ? { axis: row.dir } : {}),
   });
-  if (style === "ordinate") return [datum, ...targets].map((q) => dim(datum, q, firstRow, "ordinate"));
+  if (style === "ordinate") {
+    // Numbers closer than they can be read side by side are spread apart, each leader jogging across to its own.
+    const all = [datum, ...targets];
+    const at = all.map((q) => q[i] * scale);
+    const spread = spreadLabels(at, ORDINATE_PITCH);
+    return all.map((q, k) => {
+      const jog = Math.round((spread[k] - at[k]) * 100) / 100;
+      return { ...dim(datum, q, firstRow, "ordinate"), ...(Math.abs(jog) > 0.01 ? { textAlong: jog } : {}) };
+    });
+  }
   if (style === "chain") {
     const last = targets[targets.length - 1];
     const links = targets.slice(0, -1).map((q, k) => dim(k === 0 ? datum : targets[k - 1], q, firstRow));
@@ -340,6 +376,36 @@ function baseline(p: ViewProjection, row: Row, existing: Dimension[], scale: num
   }
   // Baseline: shortest nearest the view, each from the corner.
   return targets.map((q, n) => dim(datum, q, firstRow + n));
+}
+
+/** Paper mm between neighbouring ordinate numbers: 1.3 × their text's height (dimensions.ts's TEXT_SIZE, 3.5 — not imported: the modules import each other). */
+export const ORDINATE_PITCH = 4.55;
+
+/**
+ * Where to put labels wanted at `at` (paper mm along a row) so that none are closer than `pitch`: crowded ones are
+ * spread evenly about where they'd be, groups merged until none overlap. Labels with room stay where they are. Pure.
+ */
+export function spreadLabels(at: number[], pitch: number): number[] {
+  const order = at.map((_, k) => k).sort((a, b) => at[a] - at[b]);
+  // Runs of labels, each centred on the mean of where its labels want to be.
+  let groups = order.map((k) => ({ members: [k], centre: at[k] }));
+  const start = (g: { members: number[]; centre: number }) => g.centre - ((g.members.length - 1) * pitch) / 2;
+  for (let merged = true; merged; ) {
+    merged = false;
+    for (let g = 0; g + 1 < groups.length; g++) {
+      const a = groups[g];
+      const b = groups[g + 1];
+      if (start(b) - (start(a) + (a.members.length - 1) * pitch) < pitch - 1e-9) {
+        const members = [...a.members, ...b.members];
+        groups = [...groups.slice(0, g), { members, centre: members.reduce((t, k) => t + at[k], 0) / members.length }, ...groups.slice(g + 2)];
+        merged = true;
+        break;
+      }
+    }
+  }
+  const out = [...at];
+  for (const g of groups) if (g.members.length > 1) g.members.forEach((k, n) => (out[k] = start(g) + n * pitch));
+  return out;
 }
 
 /** Is a callout already describing a hole just like this one (same sizes, so its "N×" covers it)? */

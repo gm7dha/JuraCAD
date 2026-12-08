@@ -3,7 +3,7 @@
  * OpenCascade (through replicad). Runs inside the Web Worker, and directly in
  * Node for the automated tests.
  */
-import { assembleWire, basicFaceExtrusion, type Wire, cast, makePolygon, Vector, getOC, makeCompound, makeProjectedEdges, ProjectionCamera, makeBox, measureArea, measureDistanceBetween, measureLength, makeCylinder, makeVertex, makeSphere, measureVolume, type Vertex, type Edge, type Face, type Shape3D } from "replicad";
+import { assembleWire, basicFaceExtrusion, type Wire, cast, makePolygon, Vector, getOC, makeCompound, ProjectionCamera, makeBox, measureArea, measureDistanceBetween, measureLength, makeCylinder, makeVertex, makeSphere, measureVolume, type Vertex, type Edge, type Face, type Shape3D } from "replicad";
 
 import { analyzeMesh, estimateThickness, keptTriangles, withoutDegenerateTriangles } from "../geometry/meshCheck";
 import { writeBinaryStl } from "../geometry/stl";
@@ -1043,11 +1043,11 @@ export function findHoles(shape: Shape3D): FoundHole[] {
 }
 
 /**
- * Like replicad's makeProjectedEdges, but leaving out tangent edges (where
- * faces meet smoothly, e.g. along the sides of a fillet): only sharp edges and
- * outlines.
+ * Like replicad's makeProjectedEdges: sharp edges and outlines, and — with
+ * `keepSmooth` — the tangent edges (where faces meet smoothly, e.g. along the
+ * sides of a fillet) apart in `smooth` (hidden ones with the hidden lines).
  */
-function projectedEdgesWithoutTangents(shape: Shape3D, camera: ProjectionCamera, withHidden: boolean): { visible: Edge[]; hidden: Edge[] } {
+function projectedEdgesWithoutTangents(shape: Shape3D, camera: ProjectionCamera, withHidden: boolean, keepSmooth = false): { visible: Edge[]; hidden: Edge[]; smooth: Edge[] } {
   const oc = getOC();
   const algo = new oc.HLRBRep_Algo();
   const projector = new oc.HLRAlgo_Projector(camera.wrapped);
@@ -1064,8 +1064,11 @@ function projectedEdgesWithoutTangents(shape: Shape3D, camera: ProjectionCamera,
   try {
     const visible = [...edges(toShape.VCompound()), ...edges(toShape.OutLineVCompound())];
     const hidden = withHidden ? [...edges(toShape.HCompound()), ...edges(toShape.OutLineHCompound())] : [];
-    for (const e of [...visible, ...hidden]) oc.BRepLib.BuildCurves3d(e.wrapped as never);
-    return { visible, hidden };
+    // Tangent edges shown: the smooth ones kept apart, so dimensions can tell they aren't corners.
+    const smooth = keepSmooth ? edges(toShape.Rg1LineVCompound()) : [];
+    if (keepSmooth && withHidden) hidden.push(...edges(toShape.Rg1LineHCompound()));
+    for (const e of [...visible, ...hidden, ...smooth]) oc.BRepLib.BuildCurves3d(e.wrapped as never);
+    return { visible, hidden, smooth };
   } finally {
     toShape.delete();
     projector.delete();
@@ -1083,7 +1086,7 @@ function projectView(shape: Shape3D, kind: string, toward: Vec3, right: Vec3, wi
   const flat = (p: Vec3): [number, number] => [dot3(p, right), dot3(p, up)];
   const camera = new ProjectionCamera([0, 0, 0], toward, right);
   try {
-    const { visible, hidden } = tangent ? makeProjectedEdges(shape, camera, withHidden) : projectedEdgesWithoutTangents(shape, camera, withHidden);
+    const { visible, hidden, smooth } = projectedEdgesWithoutTangents(shape, camera, withHidden, tangent);
     const out: ViewProjection = { kind, visible: [], hidden: [], circles: [], points: [], bounds: null };
     let lo = [Infinity, Infinity];
     let hi = [-Infinity, -Infinity];
@@ -1121,6 +1124,12 @@ function projectView(shape: Shape3D, kind: string, toward: Vec3, right: Vec3, wi
     };
     visible.forEach((e) => {
       addEdge(e, false);
+      e.delete();
+    });
+    smooth.forEach((e) => {
+      addEdge(e, false);
+      // Drawn like any other line; listed again so dimensions don't take its ends for corners.
+      (out.tangent ??= []).push(out.visible[out.visible.length - 1].slice());
       e.delete();
     });
     hidden.forEach((e) => {

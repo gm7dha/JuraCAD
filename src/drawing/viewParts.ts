@@ -157,6 +157,20 @@ export function toggleProjected(d: Drawing, group: string, kind: ViewKind): Draw
   return out;
 }
 
+/**
+ * The dimensions on the views of `group` (null = the sheet's own part) taken off — for when those views are changed to
+ * show another part: they measured the one shown before (kept, they'd quietly measure something else, or hang off
+ * in red). A part that had gone missing keeps them, so choosing it again (remade) can bring them back.
+ */
+export function withoutDimensionsOf(d: Drawing, group: string | null): Drawing {
+  const dims = (d.dimensions ?? []).filter((x) => keyGroup(d, x.view) !== group);
+  if (dims.length === (d.dimensions ?? []).length) return d;
+  const out = { ...d };
+  if (dims.length) out.dimensions = dims;
+  else delete out.dimensions;
+  return out;
+}
+
 /** Change what a base view (and the views projected from it) shows. */
 export function setViewSource(d: Drawing, group: string, source: ViewSource): Drawing {
   return { ...d, views: d.views.map((v) => (v.id === group && v.source ? { ...v, source } : v)) };

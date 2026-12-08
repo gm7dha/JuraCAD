@@ -321,6 +321,12 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   edges along the view's edge stand in for missing corners (a plate rounded all round). Feature patterns/mirrors of cuts
   note copies whose box meets no part. `missingPick` also covers Boolean, Split part and Loft. Shell refuses clicks on
   its preview's own faces (`shellClickProblem`).
+  More (bug hunt 2): drawing views list their tangent edges (`ViewProjection.tangent`: copies of those `visible` lines —
+  engine projectView always runs its own HLR with EncodeRegularity, Rg1Line = tangent, RgN (seams) left out as before),
+  and auto dimension's `outlinePoints`/`extentPoints` skip them (`sharpLines`) and ends where one edge only carries
+  straight on into another (`runsOn`: a rounded corner seen edge-on meeting the flat side) — so a 60 mm plate with R4
+  corners gets 60, not 4/56/60. `missingPick(f, features?)`: a Rib needs a sketch with solid lines; Move / copy needs a
+  part and a move (`stillMove`: transformMotion still, scale 1; a copy or mate connector features count as ready).
 - Visibility (the eye in the feature list): `src/model/visibility.ts`. Sketches and Plane features have `Feature.visible`
   (missing = automatic: planes shown; a sketch shown until an unsuppressed feature uses it, `usedSketches` — as Onshape
   hides consumed sketches). The Origin and Top/Front/Right hidden per Part Studio: `doc.hiddenDatums` (first studio) /

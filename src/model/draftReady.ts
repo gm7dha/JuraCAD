@@ -5,14 +5,27 @@
  */
 import type { Feature } from "./types";
 import { measuredNameProblem, measuredProblem, otherMeasuredNames } from "./measuredVariable";
+import { resolveParams } from "./features";
+import { isStill, transformMode, transformMotion } from "./transformMath";
 
 const faces = (f: Feature) => (f.picks ?? []).filter((p) => p.ref.kind === "face");
 const edges = (f: Feature) => (f.picks ?? []).filter((p) => p.ref.kind === "edge");
 const none = (f: Feature) => !(f.picks ?? []).length;
 
-/** A plain-English "click this first", or null when the feature has what it needs to be accepted. */
-export function missingPick(f: Feature): string | null {
+/**
+ * A plain-English "click this first", or null when the feature has what it needs to be accepted. `features` (the
+ * Part Studio's) lets a Rib check its sketch has lines to make it from.
+ */
+export function missingPick(f: Feature, features?: readonly Feature[]): string | null {
   switch (f.type) {
+    case "rib": {
+      if (!f.sketchRef) return "Choose the sketch with the rib's lines first.";
+      const sketch = features?.find((x) => x.id === f.sketchRef);
+      if (sketch?.sketch && !sketch.sketch.data.curves.some((c) => c.type === "line" && !c.construction)) return "Choose a sketch with the rib drawn as straight lines (not construction) first.";
+      return null;
+    }
+    case "transform":
+      return stillMove(f);
     case "fillet":
     case "chamfer":
       return none(f) ? `Click the edges (or faces) to ${f.type === "fillet" ? "round" : "bevel"} first.` : null;
@@ -100,6 +113,22 @@ export function missingPick(f: Feature): string | null {
   }
 }
 
+/** Move / copy that doesn't move anything yet (no distance or turn typed, no copy): the engine refuses it. */
+function stillMove(f: Feature): string | null {
+  const t = f.transform;
+  if (!t) return null;
+  if (!t.partId) return "Click the part to move first.";
+  // (Mate connector features are only found as the part is built.)
+  if (t.copy || t.fromConnector || t.toConnector) return null;
+  const { values, errors } = resolveParams(f);
+  // Boxes with mistakes say so themselves.
+  if (Object.keys(errors).length) return null;
+  if (transformMode(t) === "scale") return values.factor === 1 ? "Type a scale other than 1 first (2 makes it twice the size, 0.5 half)." : null;
+  const motion = transformMotion(t, values, [0, 0, 0]);
+  if (typeof motion === "string") return motion;
+  return isStill(motion) ? "Enter a distance to move or an angle to turn first (or tick “Make a copy”)." : null;
+}
+
 /**
  * What stops Accept: `missingPick`, except when an existing feature being edited was already missing it when the dialog
  * opened (its picks lost to an upstream change, an older Shell saved Open with no face) — then Accept stays free, so
@@ -111,7 +140,7 @@ export function acceptBlocker(draft: Feature, original?: Feature | null, names?:
     const bad = measuredNameProblem(draft.measured, names.table, otherMeasuredNames(names.features, draft.id));
     if (bad) return bad;
   }
-  const missing = missingPick(draft);
+  const missing = missingPick(draft, names?.features);
   if (!missing || !original || original.id !== draft.id) return missing;
-  return missingPick(original) ? null : missing;
+  return missingPick(original, names?.features) ? null : missing;
 }

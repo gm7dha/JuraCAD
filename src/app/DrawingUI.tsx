@@ -9,7 +9,7 @@ import { guardZoom, sheetWheelFactor, SHEET_MIN_WIDTH, zoomBox } from "../viewpo
 import { eventTime, GestureTracker, gestureOptions, type Gesture } from "../viewport/gestures";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { create } from "zustand";
-import { addPage, changePage, FIRST_PAGE, knownPage, missingPartMessage, nextLetterOnAnySheet, pageIds, pageNumber, pageOf, removePage, addedSheetMessage } from "../drawing/pages";
+import { addPage, changePage, FIRST_PAGE, knownPage, missingPartMessage, nextLetterOnAnySheet, pageIds, pageNumber, pageOf, removePage, addedSheetMessage, sameSource } from "../drawing/pages";
 
 import { chooseProjections } from "./projectionChoice";
 import { arrangeViews, withProjection, withoutFit, nextRevision, PLACES, projectionKinds, putDimension, putNote, removeDimension, removeNote, SHEET_LABELS, SHEET_SIZES, toggleView, VIEW_KINDS, VIEW_LABELS } from "../drawing/drawing";
@@ -33,7 +33,7 @@ import type { Shortening, BreakOut, DetailView, Dimension, Drawing, DrawingNote,
 import { addSection, breakOutRequests, hostKindOf, missedSections, viewKey, putBreakOut, removeBreakOut, removeSection, SECTION_HOSTS, sectionRequests, toRel, updateSection } from "../drawing/sections";
 import { addDetail, DETAIL_ZOOMS, removeDetail, updateDetail, withDetails } from "../drawing/details";
 import { balloonsFor, drawingDate, sheetInfo, sheetParts, viewScales, withViewParts, type DrawingSubject, type SheetPart } from "../drawing/sheetSource";
-import { addViewOf, PROJECTED_KINDS, rekeyed, removeViewOf, setViewSource, toggleProjected, viewPartName, viewParts } from "../drawing/viewParts";
+import { addViewOf, PROJECTED_KINDS, rekeyed, removeViewOf, setViewSource, toggleProjected, viewPartName, viewParts, withoutDimensionsOf } from "../drawing/viewParts";
 import { drawingBom } from "../assembly/drawingBom";
 import { downloadFile, safeFileName } from "./download";
 import { Icons } from "./icons";
@@ -930,7 +930,12 @@ export function DrawingPanel({ drawing: whole }: { drawing: Drawing }) {
               onChange={(e) => {
                 const [kind, ...rest] = e.target.value.split(":");
                 const id = rest.join(":");
-                change((d) => ({ ...arrangeViews(d), source: kind === "part" || kind === "assembly" ? { kind, id } : null }));
+                const source: Drawing["source"] = kind === "part" || kind === "assembly" ? { kind, id } : null;
+                // Another part: its dimensions measured the one shown till now (a missing part's are kept for a remade one).
+                change((d) => {
+                  const moved = { ...arrangeViews(d), source };
+                  return subject && !sameSource(d.source, source) ? withoutDimensionsOf(moved, null) : moved;
+                });
               }}
             >
               {!drawing.source && <option value="">Choose a part…</option>}
@@ -1271,7 +1276,7 @@ function OtherPartViews({ drawing, change, drawn }: { drawing: Drawing; change: 
                 value={value}
                 onChange={(e) => {
                   const item = groups.flatMap((g) => g.items).find((it) => it.value === e.target.value);
-                  if (item) change((d) => setViewSource(d, b.id, item.source));
+                  if (item) change((d) => (missing ? setViewSource(d, b.id, item.source) : withoutDimensionsOf(setViewSource(d, b.id, item.source), b.id)));
                 }}
               >
                 {missing && <option value={value}>(missing — choose another)</option>}

@@ -43,6 +43,8 @@ export interface ViewProjection {
   visible: number[][];
   /** Lines hidden behind the part (drawn dashed). */
   hidden: number[][];
+  /** Tangent edges (where a round meets a flat face smoothly): copies of those lines in `visible`, which are no corners to dimension. */
+  tangent?: number[][];
   /** Circles and arcs, for dimensions. */
   circles: { cx: number; cy: number; r: number; hidden: boolean; full: boolean }[];
   /** Corner and end points, for dimensions to snap to. */
