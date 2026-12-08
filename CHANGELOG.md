@@ -8,6 +8,14 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.150 — Drawing and assembly fixes
+- Auto dimension no longer measures to where rounded corners meet flat sides (a 60 mm plate with R4 corners gets 60, not 4 / 56 / 60).
+- Auto dimension spreads ordinate numbers that would print on top of each other.
+- Choosing another part for a drawing takes the old part's dimensions off (Undo brings them back).
+- Rib and Move / copy keep ✓ greyed until there's something to make or move.
+- Mate dialog: the limit boxes are full width (the highest limit was cut off).
+- Claude: pattern copies described as following their original; clearer advice when a mirror would break.
+
 ## v0.149 — Everyday fixes: fillets on boxes, dialogs, drawings
 - Rounding the upright edges of a box drawn as a rectangle works again (it could fail at any radius); older designs are fixed too when opened.
 - Long feature dialogs (Linear pattern, Sweep, Frame) open with their name, ✓ and ✕ in sight, and keep them in sight as you scroll.
