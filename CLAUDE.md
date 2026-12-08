@@ -2449,6 +2449,13 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   and "Make a base in JuraCUT" → `sendPuzzleBase` (juraLinkApp) → a "puzzle-base" parcel (juraLink.ts `PuzzleBaseInfo`:
   width, height, seaTop, name, details from pure `src/terrain/baseDetails.ts`, islandId; `puzzleBaseText`/`readPuzzleBase`,
   checked; `outline` supported but not sent yet). Tests: tests/islandScotland.
+  The details are worded as Coast & Contour's island cards (the owner's wish: the base must match the card):
+  `puzzleCardDetails` → `cardDetails` "56.8° N  ·  4.2° W   ·   BEN NEVIS 1,345 m" (puzzle middle to a tenth of a degree, the
+  cards' separators `CARD_SEP1`/`CARD_SEP2`, the highest NAMED summit in capitals with its own height) — `highestNamedPeak`:
+  within the puzzle's grid box and within max(40 m, 10%) of `puzzle.high` (tiles read summits low; a higher one is on land
+  left out), from `NAMED_PEAKS` (the 12 cards' summits + peaks.ts) and the map's peaks (`peakFromLabel` of osm names
+  "Name 1345 m"); none = "HIGHEST POINT <high> m". JuraCUT replaces it with the card's own line (and lettering) for isles
+  with a card (its cardDetails.ts, by islandId — the list's ids are its public/brand names). Tests: tests/baseDetails.
   Base shaped to the coast (the owner's wish): every non-rectangle puzzle (no sea, or a border of sea) carries
   `IslandPuzzle.footprint` (buildIsland's `puzzleFootprint`: all cells pieces own, signed field less the fit as `pieceMesh`
   makes it, traced by pure `src/terrain/footprint.ts` `traceField` (pieceMesh's squares/saddle rule), outside loops only,
