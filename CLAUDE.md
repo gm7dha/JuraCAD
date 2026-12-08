@@ -2456,11 +2456,21 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   one more rests on the floor = the puzzle's lowest point, or on a resting piece; rooms between near pairs worked out once
   per phase from edges facing each other along a stretch of x (`roomDown`; side-by-side edges only sliding past never stop
   it), so dovetail knobs catch in their sockets), then the same to the left (x/y swapped), rounds until < `SETTLED`;
-  `settledFootprint` moves each footprint corner with its nearest piece; `pushedTogether` → `IslandPuzzle.pushed` (filled
-  by islandPuzzle.worker.ts only, not makeIslandPuzzle; none in one piece). The window shows "Pushed together: W × H mm"
-  and the parcel carries `pushed` {width, height, windows?} (juraLink; kept only ≤ the size as built and ≥ 0.8 of it);
-  JuraCUT cuts the window to it with `PUSHED_CLEARANCE` 0.2. Measured at fit 0.1: 35 mm pieces ~1.2 mm shorter / 0.5 narrower,
-  15 mm ~3.0 / 1.3 (~0.25–0.3 mm per row of joins). Tests: tests/puzzleSettle.
+  `settledFootprint` moves each footprint corner with its nearest piece; `pushedTogether` (meshes' loops). Measured at fit
+  0.1: 35 mm pieces ~1.2 mm shorter / 0.5 narrower, 15 mm ~3.0 / 1.3 (~0.25–0.3 mm per row of joins). Tests: tests/puzzleSettle.
+  Base fit gap (the owner's decision after v0.62's Arran base was ~1 mm/side loose and v0.67's Jura base too tight): the
+  window is the puzzle as if printed with `baseFit` (`BASE_FIT` 0.13 — the owner chose it: 0.02 measured as loose as v0.62, `LEAST_BASE_FIT` 0 … `MOST_BASE_FIT` 0.3; the dialog's
+  "Base fit gap" by "Make a base in JuraCUT", localStorage `juracad.baseFit` via `readBaseFit`, presets' `baseFit`), pushed
+  together, and JuraCUT cuts it EXACTLY (no room of its own). No rebuild: `IslandPuzzle.cells` (`PieceCells`: the piece grid,
+  cell, fit; not in one piece) → pure `src/terrain/baseOutline.ts` `baseOutline(cells, fit, shaped)` = `pieceOutlines` (each
+  piece's field traced at `fit`, exactly pieceMesh's rule — note a fit step moves a side fit/0.793, not fit) + `settlePieces`
+  + `puzzleOutline`/`settledFootprint` (shaped), else the pieces' box; run in `src/app/baseOutline.worker.ts` via
+  `useBaseOutline` (baseOutlineRunner.ts; ~0.9 s on a big island, 250 ms after the last change). The island worker no longer
+  works out `pushed`. The parcel's width/height/windows are as built AT the base fit gap (so pushed ≤ them) + `pushed` +
+  `baseFit`. Verified: the 0.02 build's own cells traced at 0.02 = its meshes pushed (≤ 0.02 mm); the printed puzzle's cells
+  at 0.02 = the 0.02 build's outline as built, pushed within 0.2 (a 0.02 build may join pieces differently). Measured (made-up
+  Jura 45 × 13 km with Loch Tarbert, and Arran, 35 mm pieces, put together on 256 mm): window at 0.02 = v0.67's + 1.0 a side
+  across, +1.3 up (≈ v0.62's across); ≈ halfway at a base fit gap of ~0.13. Tests: tests/baseOutline (support/testIslands.ts).
   Shetland (with Fair Isle and Foula): nearby "shetland", ticked, leaveOut 3 (e ≥ 300, n ≥ 1062 km). `NearbyIsland.edges`
   ({n,e,s,w} grid m) = where the area's sides come in when it's unticked; pure `placeArea(place, chosen)` (islands.ts; nothing
   to bring in = the place's own `sw` object) feeds the dialog's `areaFrom`, so heights, coast and lochs are fetched for the
