@@ -75,3 +75,58 @@ describe("tools that work on curves find the curve right by its end", () => {
     expect(d().curves.filter((k) => k.type === "line")).toHaveLength(2);
   });
 });
+
+describe("Trim a circle between lines that touch it", () => {
+  // Two circles joined by lines touching both (the line tool's tangent lines), as for a link or a slot: trimming
+  // each circle between the lines leaves the outline. The lines only touch the circles, so they never cross them.
+  const link = (c: SketchController) => {
+    s().setSketchTool("circle");
+    click(c, 0, 0);
+    click(c, 15, 0);
+    s().discardOfferedDimensions();
+    click(c, 60, 0);
+    click(c, 70, 0);
+    s().discardOfferedDimensions();
+    s().setSketchTool("line");
+    for (const y of [1, -1]) {
+      click(c, 0, 15 * y);
+      c.pointerMove(m(30, 13 * y), false);
+      click(c, 60, 10 * y);
+      s().discardOfferedDimensions();
+      c.cancel();
+    }
+    expect(d().curves.map((k) => k.type).sort()).toEqual(["circle", "circle", "line", "line"]);
+    expect(d().constraints.filter((k) => k.type === "tangent")).toHaveLength(4);
+  };
+
+  it("keeps the arc on the far side of each circle, cut where the lines touch", () => {
+    const c = new SketchController();
+    link(c);
+    s().setSketchTool("trim");
+    click(c, 15, 0);
+    click(c, 50, 0);
+    const arcs = d().curves.filter((k) => k.type === "arc");
+    expect(arcs).toHaveLength(2);
+    expect(d().curves.filter((k) => k.type === "line")).toHaveLength(2);
+    // The left arc goes round the left (through (-15, 0)), the right one round the right.
+    for (const a of arcs) {
+      if (a.type !== "arc") continue;
+      const [cx, cy] = pointPos(d(), a.center);
+      const [sx, sy] = pointPos(d(), a.start);
+      const [ex, ey] = pointPos(d(), a.end);
+      // Its ends are the lines' ends (where they touch), one above and one below.
+      const lineEnds = d().curves.flatMap((k) => (k.type === "line" ? [k.p1, k.p2] : []));
+      expect(lineEnds).toContain(a.start);
+      expect(lineEnds).toContain(a.end);
+      expect(Math.sign(sy) * Math.sign(ey)).toBe(-1);
+      // Its middle (anticlockwise from start to end) is on the far side of the circle from the other one.
+      const a0 = Math.atan2(sy - cy, sx - cx);
+      let sweep = Math.atan2(ey - cy, ex - cx) - a0;
+      if (sweep < 0) sweep += 2 * Math.PI;
+      const midX = Math.cos(a0 + sweep / 2);
+      expect(cx < 30 ? midX < -0.9 : midX > 0.9).toBe(true);
+    }
+    // The lines stay touching their arcs.
+    expect(d().constraints.filter((k) => k.type === "tangent")).toHaveLength(4);
+  });
+});

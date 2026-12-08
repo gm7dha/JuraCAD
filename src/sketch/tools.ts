@@ -398,6 +398,9 @@ function onArc(s: SketchData, c: SketchCircle | SketchArc, p: P2): boolean {
 }
 
 /** Points where curves `a` and `b` cross (each within its own extent). */
+/** How near a line must pass to a circle (mm) to count as touching it at one point. */
+const TOUCH_TOL = 1e-6;
+
 export function intersections(s: SketchData, a: SketchCurve, b: SketchCurve): P2[] {
   // A spline or ellipse crossing anything: found on short straight pieces, then homed in on the true curves.
   if (isWavy(a) || isWavy(b)) return crossings(curveParam(s, a), curveParam(s, b)).map((c) => c.p);
@@ -428,7 +431,19 @@ export function intersections(s: SketchData, a: SketchCurve, b: SketchCurve): P2
     const qb = 2 * dot(f, d);
     const qc = dot(f, f) - r * r;
     const disc = qb * qb - 4 * qa * qc;
-    if (disc < 0 || qa < 1e-12) return [];
+    if (qa < 1e-12) return [];
+    // A line touching the circle (a tangent, as the line tool draws them) meets it once — however the solver's last
+    // 1e-10 mm falls, which can make the two crossings just miss each other (disc < 0) or come apart by a hair.
+    const touching = Math.abs(Math.abs(cross(d, f)) / Math.sqrt(qa) - r) <= TOUCH_TOL;
+    if (disc < 0 && !touching) return [];
+    if (touching) {
+      // Where it touches is only known to about √(2·r·TOUCH_TOL) along the line: a touch that close past an end is at it.
+      const slack = Math.sqrt(2 * r * TOUCH_TOL / qa) + 1e-9;
+      const t = -qb / (2 * qa);
+      if (t < -slack || t > 1 + slack) return [];
+      const p = add(A, mul(d, Math.min(1, Math.max(0, t))));
+      return onArc(s, k, p) ? [p] : [];
+    }
     const root = Math.sqrt(disc);
     const ts = disc < 1e-12 ? [-qb / (2 * qa)] : [(-qb - root) / (2 * qa), (-qb + root) / (2 * qa)];
     return ts.filter((t) => t >= -1e-9 && t <= 1 + 1e-9).map((t) => add(A, mul(d, t))).filter((p) => onArc(s, k, p) && onSeg(l, p));
