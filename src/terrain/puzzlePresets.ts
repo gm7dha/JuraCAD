@@ -7,7 +7,7 @@
  */
 import { BOUNDARY_LEVELS, ISLANDS } from "./islands";
 import { ISLAND_DEFAULTS, LEAST_PIECE_SIZE, type IslandLand } from "./islandPuzzle";
-import { LEAST_BASE_FIT, MOST_BASE_FIT } from "./baseOutline";
+import { LEAST_BASE_ROOM, MOST_BASE_ROOM } from "./baseOutline";
 import { MOST_SEA_MARGIN, SEA_MARGIN } from "./islandSea";
 import { TIDY_MARKS, type MarkChoice } from "./mapMarks";
 import { MOST_TRIM, NO_TRIM, type Trim } from "./mountainCrop";
@@ -153,8 +153,9 @@ export interface IslandPresetValues {
   seaTop?: number;
   /** The sea a step this far (mm) below the coast (missing: flush with it, the usual since the owner asked). */
   seaStep?: number;
-  /** The base fit gap (mm) a base's window is made for (missing: the one kept in the browser, else the usual). */
-  baseFit?: number;
+  /** The room (mm) left round the puzzle in a base's window (missing: the one kept in the browser, else the usual). An older
+   *  preset's `baseFit` (v0.149–v0.152's "base fit gap") means something else and is left out. */
+  baseRoom?: number;
   /** A list island's nearby small islands taken in. */
   nearby: string[];
   /**
@@ -245,7 +246,7 @@ export function readIslandValues(v: unknown): IslandPresetValues {
     ...(r.seaFill === true ? { seaFill: true } : {}),
     ...(typeof r.seaTop === "number" && r.seaTop >= 1.5 && r.seaTop <= 25 ? { seaTop: r.seaTop } : {}),
     ...(typeof r.seaStep === "number" && r.seaStep >= 0.2 && r.seaStep <= 5 ? { seaStep: r.seaStep } : {}),
-    ...(typeof r.baseFit === "number" && r.baseFit >= LEAST_BASE_FIT && r.baseFit <= MOST_BASE_FIT ? { baseFit: r.baseFit } : {}),
+    ...(typeof r.baseRoom === "number" && r.baseRoom >= LEAST_BASE_ROOM && r.baseRoom <= MOST_BASE_ROOM ? { baseRoom: r.baseRoom } : {}),
     nearby: withFirstNearby(strings(r.nearby, 50).filter((id) => nearbyKnown.has(id)), islandId, Array.isArray(r.nearbyOff) ? strings(r.nearbyOff, 50) : null),
     ...(Array.isArray(r.nearbyOff) ? { nearbyOff: strings(r.nearbyOff, 50).filter((id) => nearbyKnown.has(id)) } : {}),
     detail: oneOf(r.detail, DETAILS, u.detail),

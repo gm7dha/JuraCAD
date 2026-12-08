@@ -1,10 +1,11 @@
 /**
- * The base's window at a "base fit gap" (pure): the puzzle's own cells traced at another fit gap and pushed together give
- * exactly what a whole build at that fit gap gives — checked on a Jura-like island (long and thin, with Loch Tarbert's
- * narrow inlet) and an Arran-like one — and the window comes out bigger than the puzzle as printed (0.02 vs 0.1 mm).
+ * The base's window (pure): the puzzle's own cells traced at its fit gap and pushed together give exactly what its meshes
+ * pushed together give — checked on a Jura-like island (long and thin, with Loch Tarbert's narrow inlet) and an Arran-like
+ * one — and the window is that grown by the room round the puzzle. (The owner's real Jura puzzle and base: baseFitJura.)
+ * Tracing at another fit gap (pieceOutlines) still gives what a build at that fit gap gives.
  */
 import { describe, expect, it } from "vitest";
-import { BASE_FIT, baseOutline, MOST_BASE_FIT, pieceOutlines, readBaseFit } from "../src/terrain/baseOutline";
+import { BASE_ROOM, baseOutline, grownRings, MOST_BASE_ROOM, pieceOutlines, readBaseRoom } from "../src/terrain/baseOutline";
 import { loopsBox } from "../src/terrain/footprint";
 import { ISLAND_DEFAULTS, makeIslandPuzzle, type IslandSpec, type PieceCells } from "../src/terrain/islandPuzzle";
 import { pushedTogether } from "../src/terrain/settle";
@@ -13,20 +14,22 @@ import { arranLike, crossingsAlong, juraLike, tarbertLine } from "./support/test
 
 type XY = [number, number];
 
+/** The distance from p to the nearest side of the rings (mm). */
+function toSides(p: XY, rings: XY[][]): number {
+  let best = Infinity;
+  for (const r of rings)
+    for (let i = 0; i < r.length; i++) {
+      const [s, e] = [r[i], r[(i + 1) % r.length]];
+      const [dx, dy] = [e[0] - s[0], e[1] - s[1]];
+      const L = dx * dx + dy * dy;
+      const t = L ? Math.max(0, Math.min(1, ((p[0] - s[0]) * dx + (p[1] - s[1]) * dy) / L)) : 0;
+      best = Math.min(best, Math.hypot(p[0] - s[0] - t * dx, p[1] - s[1] - t * dy));
+    }
+  return best;
+}
+
 /** The largest distance from any corner of one outline to the other's sides, both ways (mm). */
 function farthest(a: XY[][], b: XY[][]): number {
-  const toSides = (p: XY, rings: XY[][]) => {
-    let best = Infinity;
-    for (const r of rings)
-      for (let i = 0; i < r.length; i++) {
-        const [s, e] = [r[i], r[(i + 1) % r.length]];
-        const [dx, dy] = [e[0] - s[0], e[1] - s[1]];
-        const L = dx * dx + dy * dy;
-        const t = L ? Math.max(0, Math.min(1, ((p[0] - s[0]) * dx + (p[1] - s[1]) * dy) / L)) : 0;
-        best = Math.min(best, Math.hypot(p[0] - s[0] - t * dx, p[1] - s[1] - t * dy));
-      }
-    return best;
-  };
   let most = 0;
   for (const r of a) for (const p of r) most = Math.max(most, toSides(p, b));
   for (const r of b) for (const p of r) most = Math.max(most, toSides(p, a));
@@ -38,16 +41,39 @@ const size = (r: XY[][]) => {
   return [b[2] - b[0], b[3] - b[1]];
 };
 
-describe("the base fit gap kept", () => {
-  it("reads what was kept, else the usual 0.13 mm", () => {
-    expect(BASE_FIT).toBe(0.13);
-    expect(readBaseFit(null)).toBe(BASE_FIT);
-    expect(readBaseFit("")).toBe(BASE_FIT);
-    expect(readBaseFit("nonsense")).toBe(BASE_FIT);
-    expect(readBaseFit("0.15")).toBe(0.15);
-    expect(readBaseFit("0")).toBe(0);
-    expect(readBaseFit(String(MOST_BASE_FIT + 0.1))).toBe(BASE_FIT);
-    expect(readBaseFit("-0.1")).toBe(BASE_FIT);
+describe("the room round the puzzle kept", () => {
+  it("reads what was kept, else the usual 0.2 mm", () => {
+    expect(BASE_ROOM).toBe(0.2);
+    expect(readBaseRoom(null)).toBe(BASE_ROOM);
+    expect(readBaseRoom("")).toBe(BASE_ROOM);
+    expect(readBaseRoom("nonsense")).toBe(BASE_ROOM);
+    expect(readBaseRoom("0.15")).toBe(0.15);
+    expect(readBaseRoom("0")).toBe(0);
+    expect(readBaseRoom(String(MOST_BASE_ROOM + 0.1))).toBe(BASE_ROOM);
+    expect(readBaseRoom("-0.1")).toBe(BASE_ROOM);
+  });
+});
+
+describe("an outline grown by the room", () => {
+  it("moves every side out by the room, the same way round either way", () => {
+    const sq: XY[] = [[0, 0], [10, 0], [10, 10], [0, 10]];
+    for (const r of [sq, [...sq].reverse()]) {
+      const g = grownRings([r], 0.24);
+      expect(g.length).toBe(1);
+      const b = loopsBox(g)!;
+      for (const [v, want] of [[b[0], -0.24], [b[1], -0.24], [b[2], 10.24], [b[3], 10.24]]) expect(Math.abs(v - want)).toBeLessThan(0.005);
+      // Every corner of the grown outline 0.24 from the square (its corners rounded, within the outline's 0.05 mm tolerance).
+      for (const p of g[0]) expect(Math.abs(toSides(p, [r]) - 0.24)).toBeLessThan(0.06);
+    }
+    expect(grownRings([sq], 0)).toEqual([sq]);
+  });
+
+  it("closes a notch narrower than twice the room", () => {
+    // A 10 × 10 square with a 0.3 mm wide slot 5 mm deep from the top: grown 0.24 the slot is gone.
+    const notched: XY[] = [[0, 0], [10, 0], [10, 10], [5.15, 10], [5.15, 5], [4.85, 5], [4.85, 10], [0, 10]];
+    const g = grownRings([notched], 0.24);
+    expect(g.length).toBe(1);
+    expect(farthest(g, grownRings([[[0, 0], [10, 0], [10, 10], [0, 10]]], 0.24))).toBeLessThan(0.06);
   });
 });
 
@@ -69,75 +95,66 @@ describe("pieces traced at another fit gap", () => {
     const slope = 1 - Math.SQRT1_2 + 0.5;
     expect(b[1][0] - b[0][1] - (a[1][0] - a[0][1])).toBeCloseTo(0.16 / slope, 9);
     expect(a[0][1] - a[0][0] - (b[0][1] - b[0][0])).toBeCloseTo(0.16 / slope, 9);
-    // Pushed together they close up by exactly their gap.
-    const pa = baseOutline(cells, 0.02, false)!;
-    const pb = baseOutline(cells, 0.1, false)!;
-    expect(Math.abs(pa.width - pa.pushedWidth - (a[1][0] - a[0][1]))).toBeLessThan(0.011);
+    // Pushed together they close up by exactly their gap; the room is added all round.
+    const pb = baseOutline(cells, 0, false)!;
     expect(Math.abs(pb.width - pb.pushedWidth - (b[1][0] - b[0][1]))).toBeLessThan(0.011);
+    const room = baseOutline(cells, 0.24, false)!;
+    expect(room.pushedWidth - pb.pushedWidth).toBeCloseTo(0.48, 2);
+    expect(room.pushedHeight - pb.pushedHeight).toBeCloseTo(0.48, 2);
+    expect(room.width - pb.width).toBeCloseTo(0.48, 2);
   });
 });
 
-describe("the same as building the puzzle again at the base fit gap", () => {
+describe("the puzzle's own pieces pushed together, with room round them", () => {
   const spec = (fit: number, extra: Partial<IslandSpec> = {}): IslandSpec => ({ ...ISLAND_DEFAULTS, bed: [256, 256, 260], land: "all", piece: 35, fit, inPlace: true, ...extra });
   for (const [name, isl] of [
     ["Jura-like", juraLike()],
     ["Arran-like", arranLike()],
   ] as const)
-    it(`${name}: the cells traced at 0.02 mm = a whole build at 0.02 mm, pushed together`, () => {
+    it(`${name}: the cells traced at the puzzle's fit gap = its meshes pushed together; the room added all round`, () => {
       const p1 = makeIslandPuzzle(isl.grid, isl.sw, isl.width, isl.height, spec(0.1));
-      const p2 = makeIslandPuzzle(isl.grid, isl.sw, isl.width, isl.height, spec(0.02));
       expect(p1.cells?.fit).toBe(0.1);
-      // The puzzle's outside is the same land whatever the fit gap (only dovetails move cells between pieces).
-      expect(p1.cells!.piece.every((v, i) => v >= 0 === p2.cells!.piece[i] >= 0)).toBe(true);
-      // Exact, given the same cells: the 0.02 build's own cells traced at 0.02 = its meshes, as built and pushed together.
-      const same = baseOutline(p2.cells!, 0.02, true)!;
-      expect(farthest(same.built!, p2.footprint!)).toBeLessThan(0.02);
-      const full = pushedTogether(p2.pieces, p2.footprint)!;
-      expect(farthest(same.pushed!, full.footprint!)).toBeLessThan(0.02);
-      expect(Math.abs(same.pushedWidth - full.width)).toBeLessThan(0.02);
-      expect(Math.abs(same.pushedHeight - full.height)).toBeLessThan(0.02);
-      // The printed (0.1) puzzle's cells at 0.02: the same outline as built; pushed together within a couple of tenths
-      // (a build at 0.02 may join pieces differently — its dovetails catch at other sizes — so it closes up a little
-      // differently; the base is for the puzzle as printed, so its own pieces are the ones pushed together).
-      const base = baseOutline(p1.cells!, 0.02, true)!;
-      expect(farthest(base.built!, p2.footprint!)).toBeLessThan(0.02);
-      expect(Math.abs(base.pushedWidth - full.width)).toBeLessThan(0.2);
-      expect(Math.abs(base.pushedHeight - full.height)).toBeLessThan(0.2);
-      // At the puzzle's own fit gap it's what the meshes pushed together give.
-      const own = baseOutline(p1.cells!, 0.1, true)!;
-      expect(farthest(own.pushed!, pushedTogether(p1.pieces, p1.footprint)!.footprint!)).toBeLessThan(0.02);
-      // At 0.02 the window is bigger than the puzzle printed at 0.1 and pushed together: 0.08 a side across or more,
-      // more up (its gaps close up less), never smaller than the puzzle as built at 0.1 less a mm.
-      const [w1, h1] = size(own.pushed!);
-      const [w2, h2] = size(base.pushed!);
-      expect((w2 - w1) / 2).toBeGreaterThan(0.07);
-      expect((h2 - h1) / 2).toBeGreaterThan((w2 - w1) / 2);
-      expect((h2 - h1) / 2).toBeLessThan(1);
-      // The parcel carries it: the pushed size never bigger than as built (at the base fit gap), and the base fit gap.
+      const own = baseOutline(p1.cells!, 0, true)!;
+      expect(farthest(own.built!, p1.footprint!)).toBeLessThan(0.02);
+      const full = pushedTogether(p1.pieces, p1.footprint)!;
+      expect(farthest(own.pushed!, full.footprint!)).toBeLessThan(0.02);
+      expect(Math.abs(own.pushedWidth - full.width)).toBeLessThan(0.02);
+      expect(Math.abs(own.pushedHeight - full.height)).toBeLessThan(0.02);
+      // With the room: every side that much further out (corners rounded), so 0.48 wider and longer.
+      const base = baseOutline(p1.cells!, BASE_ROOM, true)!;
+      for (const r of base.pushed!) for (const p of r) expect(Math.abs(toSides(p, own.pushed!) - BASE_ROOM)).toBeLessThan(0.06);
+      expect(Math.abs(base.pushedWidth - own.pushedWidth - 2 * BASE_ROOM)).toBeLessThan(0.05);
+      expect(Math.abs(base.pushedHeight - own.pushedHeight - 2 * BASE_ROOM)).toBeLessThan(0.05);
+      const [w0, h0] = size(own.built!);
+      const [w1, h1] = size(base.built!);
+      expect(Math.abs(w1 - w0 - 2 * BASE_ROOM)).toBeLessThan(0.05);
+      expect(Math.abs(h1 - h0 - 2 * BASE_ROOM)).toBeLessThan(0.05);
+      // The pushed size never bigger than as built (both with the room); the parcel carries both.
+      expect(base.pushedWidth).toBeLessThanOrEqual(base.width);
+      expect(base.pushedHeight).toBeLessThanOrEqual(base.height);
       const at0 = (r: XY[][]) => {
         const b = loopsBox(r)!;
         return r.map((l) => l.map(([x, y]): XY => [x - b[0], y - b[1]]));
       };
       const sent = readPuzzleBase(
-        puzzleBaseText({ width: base.width, height: base.height, name, windows: at0(base.built!), pushed: { width: base.pushedWidth, height: base.pushedHeight, windows: at0(base.pushed!) }, baseFit: 0.02 }),
+        puzzleBaseText({ width: base.width, height: base.height, name, windows: at0(base.built!), pushed: { width: base.pushedWidth, height: base.pushedHeight, windows: at0(base.pushed!) } }),
       )!;
-      expect(sent.baseFit).toBe(0.02);
+      expect(sent.baseFit).toBeUndefined();
       expect(sent.pushed?.windows?.length).toBe(base.pushed!.length);
     });
 
-  it("a rectangle of sea: the pieces' box at the base fit gap, pushed together", () => {
+  it("a rectangle of sea: the pieces' box pushed together, with the room round it", () => {
     const isl = arranLike();
     const p1 = makeIslandPuzzle(isl.grid, isl.sw, isl.width, isl.height, spec(0.1, { seaFill: true, piece: 40 }));
-    const p2 = makeIslandPuzzle(isl.grid, isl.sw, isl.width, isl.height, spec(0.02, { seaFill: true, piece: 40 }));
-    expect(baseOutline(p1.cells!, 0.02, false)!.pushed).toBeUndefined();
-    const base = baseOutline(p2.cells!, 0.02, false)!;
-    const full = pushedTogether(p2.pieces)!;
-    expect(Math.abs(base.pushedWidth - full.width)).toBeLessThan(0.02);
-    expect(Math.abs(base.pushedHeight - full.height)).toBeLessThan(0.02);
-    // The rectangle as built is the area less a little over the fit gap each side.
-    const cellsWide = p2.cells!.nx * p2.cells!.cell;
-    expect(base.width).toBeLessThan(cellsWide);
-    expect(base.width).toBeGreaterThan(cellsWide - 0.3);
+    expect(baseOutline(p1.cells!, BASE_ROOM, false)!.pushed).toBeUndefined();
+    const base = baseOutline(p1.cells!, BASE_ROOM, false)!;
+    const full = pushedTogether(p1.pieces)!;
+    expect(Math.abs(base.pushedWidth - full.width - 2 * BASE_ROOM)).toBeLessThan(0.02);
+    expect(Math.abs(base.pushedHeight - full.height - 2 * BASE_ROOM)).toBeLessThan(0.02);
+    // The rectangle as built is the area less a little over the fit gap each side, plus the room.
+    const cellsWide = p1.cells!.nx * p1.cells!.cell;
+    expect(base.width).toBeLessThan(cellsWide + 2 * BASE_ROOM);
+    expect(base.width).toBeGreaterThan(cellsWide - 0.5 + 2 * BASE_ROOM);
   });
 });
 
@@ -145,7 +162,7 @@ describe("Loch Tarbert", () => {
   it("the inlet in the window's outline is as wide as in the printed puzzle pushed together (350 m channel, ~5 mm/km)", () => {
     const isl = juraLike(350);
     const p = makeIslandPuzzle(isl.grid, isl.sw, isl.width, isl.height, { ...ISLAND_DEFAULTS, bed: [256, 256, 260], land: "all", piece: 35, fit: 0.1, inPlace: true });
-    const base = baseOutline(p.cells!, 0.02, true)!;
+    const base = baseOutline(p.cells!, BASE_ROOM, true)!;
     const printed = pushedTogether(p.pieces, p.footprint)!.footprint!;
     for (const into of [800, 1900]) {
       const [A, B] = tarbertLine(isl, p, into);
@@ -157,9 +174,9 @@ describe("Loch Tarbert", () => {
       // As built at 0.1 the sea between the land is the channel's 1.83 mm on the puzzle plus the fit each side.
       expect(inlet(p.footprint!)).toBeGreaterThan(1.8);
       expect(inlet(p.footprint!)).toBeLessThan(2.1);
-      // Pushed together the north side comes down a little; the outline at 0.02 agrees with the printed puzzle there.
-      expect(inlet(base.pushed!)).toBeGreaterThan(1.5);
-      expect(Math.abs(inlet(base.pushed!) - inlet(printed))).toBeLessThan(0.1);
+      // Pushed together the north side comes down a little; the window's inlet is the printed puzzle's, less the room each side.
+      expect(inlet(base.pushed!)).toBeGreaterThan(1.0);
+      expect(Math.abs(inlet(base.pushed!) - (inlet(printed) - 2 * BASE_ROOM))).toBeLessThan(0.1);
     }
   });
 });

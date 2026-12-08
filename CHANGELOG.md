@@ -8,6 +8,10 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.153 — The base's window matches your real Jura base
+- "Make a base in JuraCUT" now makes the window from your real Jura puzzle and the window you trimmed to fit it: the puzzle's pieces as printed, pushed together, with 0.2 mm of room all round. Checked against your own print and window, it matches to within 0.05 mm along most of the outline, and the same on every side.
+- The "Base fit gap" box is now "Room round the puzzle in the base" (usual 0.2 mm). More room makes the window bigger by the same amount all round. The old base fit gap made tall puzzles' windows several mm too long, so it's gone (a preset's old base fit gap is ignored).
+
 ## v0.152 — Base fit gap for the puzzle base
 - The Island puzzle window has a **Base fit gap** box (0.13 mm at first) by "Make a base in JuraCUT". The base's window is made as if the puzzle were printed with that fit gap, with its pieces pushed together, and JuraCUT cuts it exactly to that. A smaller base fit gap makes the window bigger.
 - The window shows how big the base's window comes out.

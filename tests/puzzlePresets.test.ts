@@ -63,12 +63,13 @@ describe("preset values", () => {
     expect(readMountainValues(JSON.parse(JSON.stringify(m)))).toEqual(m);
   });
 
-  it("keep the base fit gap only when it's one the window offers", () => {
-    expect(readIslandValues({ baseFit: 0.02 }).baseFit).toBe(0.02);
-    expect(readIslandValues({ baseFit: 0.15 }).baseFit).toBe(0.15);
-    expect(readIslandValues({ baseFit: 0.9 }).baseFit).toBeUndefined();
-    expect(readIslandValues({ baseFit: "0.1" }).baseFit).toBeUndefined();
-    expect(readIslandValues({}).baseFit).toBeUndefined();
+  it("keep the room round the puzzle only when it's one the window offers; an old base fit gap is left out", () => {
+    expect(readIslandValues({ baseRoom: 0.24 }).baseRoom).toBe(0.24);
+    expect(readIslandValues({ baseRoom: 0 }).baseRoom).toBe(0);
+    expect(readIslandValues({ baseRoom: 1.5 }).baseRoom).toBeUndefined();
+    expect(readIslandValues({ baseRoom: "0.2" }).baseRoom).toBeUndefined();
+    expect(readIslandValues({}).baseRoom).toBeUndefined();
+    expect("baseFit" in readIslandValues({ baseFit: 0.02 })).toBe(false);
   });
 
   it("fall back to the window's usual ones when bad, missing or unknown", () => {

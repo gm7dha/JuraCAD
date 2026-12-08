@@ -38,7 +38,7 @@ import { fetchTilesOf } from "../terrain/coastTiles";
 import { lochFeatures, lochKeepBox, lochLeastArea, lochPerimeter, lochTileQuery, lochTolerance, readLochTile, stitchLochs, LEAST_BIG_LOCH } from "../terrain/lochTiles";
 import { sendPuzzleBase } from "./juraLinkApp";
 import { loopsBox } from "../terrain/footprint";
-import { BASE_FIT, BASE_FIT_KEY, LEAST_BASE_FIT, MOST_BASE_FIT, readBaseFit } from "../terrain/baseOutline";
+import { BASE_ROOM, BASE_ROOM_KEY, LEAST_BASE_ROOM, MOST_BASE_ROOM, readBaseRoom } from "../terrain/baseOutline";
 import { useBaseOutline } from "./baseOutlineRunner";
 import { gridToLatLon } from "../terrain/osGrid";
 import { baseDetails } from "../terrain/baseDetails";
@@ -154,10 +154,10 @@ const NO_NEARBY: ReadonlySet<string> = new Set<string>();
 const FLUSH_USUAL = 3;
 const areaKey = (a: Area) => `${a.sw.e},${a.sw.n},${a.width},${a.height}`;
 
-/** The base fit gap kept in the browser (null when there's none or it can't be read). */
-function storedBaseFit(): string | null {
+/** The room round the puzzle in a base's window kept in the browser (null when there's none or it can't be read). */
+function storedBaseRoom(): string | null {
   try {
-    return localStorage.getItem(BASE_FIT_KEY);
+    return localStorage.getItem(BASE_ROOM_KEY);
   } catch {
     return null;
   }
@@ -208,13 +208,12 @@ export function IslandPuzzleDialog() {
   // The sea's top at a set height, so the puzzle sits flush in a base board that thick (JuraCUT's base): off, or the height (mm).
   const [flush, setFlush] = useState(false);
   const [seaTop, setSeaTop] = useState(FLUSH_USUAL);
-  // The fit gap a base's window is made for (the owner prints at 0.1 mm, but the window is made as if printed at this):
-  // kept in the browser and in presets.
-  const [baseFit, setBaseFitShown] = useState(() => readBaseFit(storedBaseFit()));
-  const setBaseFit = (v: number) => {
-    setBaseFitShown(v);
+  // The room left round the puzzle (pushed together) in a base's window: kept in the browser and in presets.
+  const [baseRoom, setBaseRoomShown] = useState(() => readBaseRoom(storedBaseRoom()));
+  const setBaseRoom = (v: number) => {
+    setBaseRoomShown(v);
     try {
-      localStorage.setItem(BASE_FIT_KEY, String(v));
+      localStorage.setItem(BASE_ROOM_KEY, String(v));
     } catch {
       /* not kept: fine for this visit */
     }
@@ -682,7 +681,7 @@ export function IslandPuzzleDialog() {
     ...(seaFill ? { seaFill: true } : {}),
     ...(flush ? { seaTop } : {}),
     ...(stepOn ? { seaStep } : {}),
-    baseFit,
+    baseRoom,
     nearby: [...nearby],
     nearbyOff: [...nearbyAtFirst(ISLANDS.find((i) => i.id === islandId)?.only)].filter((id) => !nearby.has(id)),
     detail,
@@ -710,7 +709,7 @@ export function IslandPuzzleDialog() {
     if (v.seaTop !== undefined) setSeaTop(v.seaTop);
     setStepOn(v.seaStep !== undefined);
     if (v.seaStep !== undefined) setSeaStep(v.seaStep);
-    if (v.baseFit !== undefined) setBaseFit(v.baseFit);
+    if (v.baseRoom !== undefined) setBaseRoom(v.baseRoom);
     setDetail(v.detail);
     setMarks(v.marks);
     setTowerOff(v.towerOff);
@@ -890,9 +889,9 @@ export function IslandPuzzleDialog() {
   const shape = !fullSpec.seaFill && puzzle?.footprint?.length ? puzzle.footprint : null;
   const shapeBox = shape ? loopsBox(shape) : null;
   const finished: [number, number] = shapeBox ? [shapeBox[2] - shapeBox[0], shapeBox[3] - shapeBox[1]] : puzzle ? [puzzle.width, puzzle.height] : [0, 0];
-  // The base's window: the puzzle as if printed with the base fit gap, pushed together (as the pieces close up when the
-  // base stands on a stand). JuraCUT cuts the window exactly to it.
-  const { base: baseShape, working: baseWorking } = useBaseOutline(puzzle?.cells, baseFit, !!shape);
+  // The base's window: the puzzle pushed together (as the pieces close up when the base stands on a stand), with a little
+  // room round it. JuraCUT cuts the window exactly to it.
+  const { base: baseShape, working: baseWorking } = useBaseOutline(puzzle?.cells, baseRoom, !!shape);
   const baseBuilt = baseShape && shape ? (baseShape.built ?? null) : null;
   const pushedShape = shape && baseShape?.pushed?.length ? baseShape.pushed : null;
   const pushedBox = pushedShape ? loopsBox(pushedShape) : null;
@@ -903,7 +902,7 @@ export function IslandPuzzleDialog() {
   const oneModel = !puzzle?.cells;
   const makeBase = () => {
     if (!puzzle || (!oneModel && !baseShape)) return;
-    // As built and pushed together, both as if printed with the base fit gap (so the pushed size is never bigger).
+    // As built and pushed together, both with the room round them (so the pushed size is never bigger).
     const builtBox = baseBuilt ? loopsBox(baseBuilt) : null;
     const windows = baseBuilt && builtBox ? atOrigin(baseBuilt, builtBox) : oneModel && shape && shapeBox ? atOrigin(shape, shapeBox) : null;
     const o = puzzle.origin ?? used?.sw ?? loaded?.area.sw ?? { e: 0, n: 0 };
@@ -914,7 +913,7 @@ export function IslandPuzzleDialog() {
       ...(flushTop !== null ? { seaTop: flushTop } : {}),
       ...(windows ? { windows } : {}),
       ...(baseShape
-        ? { pushed: { width: baseShape.pushedWidth, height: baseShape.pushedHeight, ...(pushedShape && pushedBox ? { windows: atOrigin(pushedShape, pushedBox) } : {}) }, baseFit }
+        ? { pushed: { width: baseShape.pushedWidth, height: baseShape.pushedHeight, ...(pushedShape && pushedBox ? { windows: atOrigin(pushedShape, pushedBox) } : {}) } }
         : {}),
       name: (source === "island" ? ISLANDS.find((i) => i.id === islandId)?.title : undefined) ?? loaded?.area.name ?? "Island",
       details: baseDetails(mid.lat, mid.lon, puzzle.high, puzzle.k),
@@ -1452,11 +1451,11 @@ export function IslandPuzzleDialog() {
                   {!oneModel && (
                     <>
                       <label className="mountain-row small">
-                        Base fit gap{" "}
-                        {numberBox(baseFit, (v) => setBaseFit(Math.min(MOST_BASE_FIT, Math.max(LEAST_BASE_FIT, Math.round(v * 1000) / 1000))), 0.01, LEAST_BASE_FIT, MOST_BASE_FIT, "mm")}
-                        {baseFit !== BASE_FIT && (
-                          <button className="text-button" onClick={() => setBaseFit(BASE_FIT)}>
-                            Usual ({BASE_FIT} mm)
+                        Room round the puzzle in the base{" "}
+                        {numberBox(baseRoom, (v) => setBaseRoom(Math.min(MOST_BASE_ROOM, Math.max(LEAST_BASE_ROOM, Math.round(v * 1000) / 1000))), 0.01, LEAST_BASE_ROOM, MOST_BASE_ROOM, "mm")}
+                        {baseRoom !== BASE_ROOM && (
+                          <button className="text-button" onClick={() => setBaseRoom(BASE_ROOM)}>
+                            Usual ({BASE_ROOM} mm)
                           </button>
                         )}
                       </label>
@@ -1465,8 +1464,8 @@ export function IslandPuzzleDialog() {
                           <>
                             The base's window: {fmt2(pushed[0])} × {fmt2(pushed[1])} mm{" "}
                             <span className="muted">
-                              — the puzzle's outline as if it were printed with a {fmt2(baseFit)} mm fit gap (it's printed with {fmt2(spec.fit)} mm), with its pieces pushed
-                              together as they close up when it stands in a base. JuraCUT cuts the window exactly to this: a smaller base fit gap makes the window bigger.
+                              — the puzzle's outline with its pieces pushed together, as they close up when it stands in a base, and {fmt2(baseRoom)} mm of room all
+                              round. JuraCUT cuts the window exactly to this: more room makes the window bigger all round.
                             </span>
                           </>
                         ) : (
