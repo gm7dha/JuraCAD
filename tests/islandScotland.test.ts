@@ -14,7 +14,7 @@ import { LEAST_BIG_LOCH, lochFeatures, lochLeastArea, lochPerimeter, lochsFrom, 
 import { OverpassError } from "../src/terrain/overpass";
 import { ISLAND_MOST } from "../src/terrain/islandArea";
 import { MOST_OUTLINE_POINTS, puzzleBaseText, readMessage, readPuzzleBase } from "../src/link/juraLink";
-import { baseDetails } from "../src/terrain/baseDetails";
+import { cardDetails } from "../src/terrain/baseDetails";
 import { ISLAND_PRESET_USUAL, readIslandValues } from "../src/terrain/puzzlePresets";
 
 const inside = (r: { e: number; n: number }[], p: { e: number; n: number }) => {
@@ -420,7 +420,7 @@ describe("the base JuraCUT makes", () => {
     expect(m && m.type === "parcel" && m.parcel.kind).toBe("puzzle-base");
   });
 
-  it("names where it is, its highest ground and its scale", () => {
-    expect(baseDetails(56.82, -4.2, 1344.6, 1 / 2840)).toBe("56°49' N  4°12' W · Highest point 1,345 m · Scale 1:2,800,000");
+  it("names where it is and its highest summit, as the island cards do", () => {
+    expect(cardDetails(56.82, -4.2, { name: "Ben Nevis", height: 1345 }, 1344.6)).toBe("56.8° N  ·  4.2° W   ·   BEN NEVIS 1,345 m");
   });
 });
