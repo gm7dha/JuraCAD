@@ -8,6 +8,14 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.156 — Hems like Onshape's, and tabs that make room
+- Hem has types: **Straight** (folded flat, or round an inner radius) and **Rolled** (rolled round past half a turn).
+- A hem's length is measured from the outside of the fold, as in Onshape. Older hems keep their old sizes.
+- **Outer** lines the hem's fold up with the edge, so the sheet keeps its size.
+- The flat pattern, laser files and bend lists include each hem's fold.
+- Hems that would run into each other at a corner, or onto an edge that's already bent, say so.
+- Tab: new **Cut it out of the walls it runs into**, so overlapping metal isn't in the flat pattern twice; tabs that don't touch their wall or run into a bend say so.
+
 ## v0.155 — Sketching fixes
 - Extend, Trim, Split, Offset and Mirror now work when you click right by a line's end (Extend used to refuse exactly there).
 - Trimming a circle between lines that touch it (tangent lines) leaves an arc, instead of deleting the whole circle.
