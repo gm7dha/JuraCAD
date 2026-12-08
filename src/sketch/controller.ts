@@ -820,6 +820,20 @@ export class SketchController {
     return hitTest(d, e.x, e.y, POINT_PX * pickMm(e), CURVE_PX * pickMm(e), { ignore: this.notHidden(ignore) });
   }
 
+  /**
+   * Clicks placed on a point of the sketch (a line chain's last end) follow it when the sketch changes under the tool —
+   * a length typed in the offered box moves that end — so the next line starts, and lines up, where the end now is.
+   */
+  private followPlaced(d: SketchData): void {
+    if (!this.placed.some((q) => q.snap?.kind === "point")) return;
+    this.placed = this.placed.map((q) => {
+      if (q.snap?.kind !== "point") return q;
+      const id = q.snap.id;
+      const at = d.points.find((k) => k.id === id);
+      return at && (at.x !== q.x || at.y !== q.y) ? { ...q, x: at.x, y: at.y } : q;
+    });
+  }
+
   /** The curve under the pointer, passing over points (for tools that only work on curves: a click by a line's end finds the line). */
   private curveAt(e: SketchPointer): Hit | null {
     const d = this.data;
@@ -881,6 +895,7 @@ export class SketchController {
   pointerDown(e: SketchPointer): void {
     let d = this.data;
     if (!d) return;
+    this.followPlaced(d);
     const tool = this.tool;
     this.press = null;
     // (The pointer is here now: a release with no move since is a plain click.)
@@ -940,6 +955,7 @@ export class SketchController {
     // sketch is read again after: drawing on the copy from before would bring the dropped sizes back.
     this.state.discardOfferedDimensions(true);
     d = this.data ?? d;
+    this.followPlaced(d);
     const p = this.placeAt(e);
     // Something from a sketch further down the list can't be used (they'd depend on each other).
     if (p.snap?.kind === "ref" && p.snap.edge.source?.later) {
@@ -1232,6 +1248,7 @@ export class SketchController {
   pointerMove(e: SketchPointer, dragging: boolean): void {
     const d = this.data;
     if (!d) return;
+    this.followPlaced(d);
     const tool = this.tool;
     this.lastPointer = [e.x, e.y];
     this.lastMmPerPx = e.mmPerPx;

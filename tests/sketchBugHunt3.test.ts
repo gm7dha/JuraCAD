@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { emptyDocument, historyOf } from "../src/model/document";
 import { useStore } from "../src/model/store";
 import { SketchController, type SketchPointer } from "../src/sketch/controller";
-import { addLine, curvePoints, pointPos } from "../src/sketch/ops";
+import { addLine, curvePoints, pointPos, setDimensionValue } from "../src/sketch/ops";
 import { intersections } from "../src/sketch/tools";
 import type { SketchData } from "../src/sketch/types";
 
@@ -229,5 +229,40 @@ describe("Slot: its centre line is kept level or upright when drawn nearly so (a
     useStore.setState({ history: historyOf(emptyDocument()), editing: null, sketch: null });
     s().startSketch({ kind: "default", name: "Top" });
     expect(slot(new SketchController(), [50, 20.6], true).types).toEqual([]);
+  });
+});
+
+describe("a line chain carries on from where a typed length moved its end", () => {
+  it("the next line starts at the moved end and lines up with it there (not where it was clicked)", () => {
+    s().setSketchTool("line");
+    const c = new SketchController();
+    click(c, 0, 0);
+    click(c, 40, 10);
+    // The length offered for the first line, typed as 50 (as the box does): its end moves out along the line.
+    const first = d().curves.find((k) => k.type === "line")!;
+    const offered = d().constraints.find((k) => k.type === "length" && k.refs[0] === first.id)!;
+    const r = setDimensionValue(d(), offered.id, "50");
+    expect(r.error).toBeUndefined();
+    s().updateSketch(r.sketch, { record: true });
+    s().keepOfferedDimension(offered.id);
+    const [, moved] = ends(first.id);
+    expect(Math.hypot(moved[0], moved[1])).toBeCloseTo(50, 6);
+    // Straight up from the end as it is now (x ≈ 48.5), not from the click at x = 40.
+    c.pointerMove(m(moved[0] + 0.3, 40), false);
+    expect(c.current.inference?.text).toBe("V");
+    const preview = c.current.preview.find((p) => p.kind === "line");
+    expect(preview && "a" in preview ? preview.a[0] : NaN).toBeCloseTo(moved[0], 6);
+    click(c, moved[0] + 0.3, 40);
+    s().discardOfferedDimensions();
+    // The first line is still 50 long, where it was (to the size offered for the new line, rounded to 0.01 mm); the
+    // second is upright from its end.
+    const [a, b] = ends(first.id);
+    expect(a[0]).toBeCloseTo(0, 6);
+    expect(b[0]).toBeCloseTo(moved[0], 2);
+    expect(b[1]).toBeCloseTo(moved[1], 2);
+    const second = d().curves.filter((k) => k.type === "line")[1];
+    const [p, q] = ends(second.id);
+    expect(p).toEqual(b);
+    expect(q[0]).toBeCloseTo(p[0], 9);
   });
 });
