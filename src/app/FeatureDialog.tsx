@@ -2697,7 +2697,7 @@ export function FeatureDialog() {
   const needsRef = draft.type === "mirror" ? !!draft.mirror?.unset : (draft.type === "circularPattern" || draft.type === "linearPattern") && !!draft.pattern?.unset;
   const refHint = draft.type === "mirror" ? "Choose the mirror plane first" : draft.type === "circularPattern" ? "Choose the axis first" : "Choose the direction first";
   // Nothing picked yet where something must be (a fillet with no edges): the ✓ waits, saying what to click.
-  const missing = needsRef ? null : acceptBlocker(draft, mode === "edit" ? original : null, draft.type === "variable" ? { table: (useStore.getState().history.present.variables ?? []).map((v) => v.name), features: activeFeatures(useStore.getState()) } : undefined);
+  const missing = needsRef ? null : acceptBlocker(draft, mode === "edit" ? original : null, draft.type === "variable" || draft.type === "rib" ? { table: (useStore.getState().history.present.variables ?? []).map((v) => v.name), features: activeFeatures(useStore.getState()) } : undefined);
   // Picking a Fillet/Chamfer's edges (its result not shown): one that fails can't be accepted unseen.
   const blindFailure = draft.edgesPicking && buildError ? buildError : null;
   const groups: { title: string; params: ParamDef[] }[] = [

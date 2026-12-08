@@ -210,4 +210,37 @@ describe("auto dimension", () => {
     expect(dims).toContain("top horizontal 15"); // the left hole from the left edge
     expect(dims).toContain("front horizontal 60");
   });
+
+  it("doesn't take where a rounded corner meets a flat side for a corner (its side view)", () => {
+    // A 60 × 5 plate with R4 upright corners, seen from the front: the rounded corners' top and bottom edges are seen
+    // edge-on, carrying straight on into the flat side's edges at x = 4 and 56, where tangent edges run up.
+    const edges = [
+      [0, 0, 0, 5],
+      [60, 0, 60, 5],
+      [0, 5, 2, 5, 4, 5],
+      [4, 5, 56, 5],
+      [60, 5, 58, 5, 56, 5],
+      [0, 0, 2, 0, 4, 0],
+      [4, 0, 56, 0],
+      [60, 0, 58, 0, 56, 0],
+    ];
+    const tangent = [
+      [4, 0, 4, 5],
+      [56, 0, 56, 5],
+    ];
+    const visible = [...edges, ...tangent];
+    const front: ViewProjection = {
+      kind: "front",
+      visible,
+      tangent: tangent.map((l) => l.slice()),
+      hidden: [],
+      circles: [],
+      points: visible.flatMap((l) => [l[0], l[1], l[l.length - 2], l[l.length - 1]]),
+      bounds: [0, 0, 60, 5],
+    };
+    expect(outlinePoints(front).map((q) => q[0]).sort((a, b) => a - b)).toEqual([0, 0, 60, 60]);
+    const projections = { front };
+    const dims = sizes(autoDimensions(projections, ["front"], [], 1, id), projections);
+    expect(dims).toEqual(["front horizontal 60", "front vertical 5"]);
+  });
 });

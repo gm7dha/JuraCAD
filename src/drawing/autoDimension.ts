@@ -76,18 +76,45 @@ export function outlinePoints(p: ViewProjection): P2[] {
   const [bx0, by0, bx1, by1] = p.bounds ?? [0, 0, 0, 0];
   const onEdge = (x: number, y: number) => Math.min(Math.abs(x - bx0), Math.abs(x - bx1), Math.abs(y - by0), Math.abs(y - by1)) < 1e-4;
   const ends: P2[] = [];
-  for (const line of p.visible) {
+  const lines = sharpLines(p);
+  for (const line of lines) {
     if (line.length < 4) continue;
     const straight = line.length === 4;
     for (const q of [[line[0], line[1]], [line[line.length - 2], line[line.length - 1]]] as P2[]) if (straight || onEdge(q[0], q[1])) ends.push(q);
   }
-  const seen = (x: number, y: number) => ends.some((q) => Math.abs(q[0] - x) < 1e-4 && Math.abs(q[1] - y) < 1e-4) && !inThread(p, x, y);
+  const seen = (x: number, y: number) => ends.some((q) => Math.abs(q[0] - x) < 1e-4 && Math.abs(q[1] - y) < 1e-4) && !inThread(p, x, y) && !runsOn(lines, x, y);
   for (let i = 0; i + 1 < p.points.length; i += 2) {
     const [x, y] = [p.points[i], p.points[i + 1]];
     if (onCircle(x, y) || !seen(x, y)) continue;
     if (!out.some((q) => Math.abs(q[0] - x) < 1e-6 && Math.abs(q[1] - y) < 1e-6)) out.push([x, y]);
   }
   return out;
+}
+
+/** The view's visible lines less its tangent edges (where a round meets a flat face: no corner to measure to). */
+function sharpLines(p: ViewProjection): number[][] {
+  if (!p.tangent?.length) return p.visible;
+  const sameLine = (a: number[], b: number[]) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
+  return p.visible.filter((l) => !p.tangent!.some((t) => sameLine(l, t)));
+}
+
+/**
+ * Is (x, y) only where one edge carries straight on into another — exactly two lines end there, heading opposite
+ * ways? A rounded corner seen from the side meets the flat side's edge like that: no corner, so not dimensioned.
+ */
+function runsOn(lines: number[][], x: number, y: number): boolean {
+  const ways: P2[] = [];
+  for (const l of lines) {
+    const n = l.length;
+    if (n < 4) continue;
+    for (const [i, j] of [[0, 2], [n - 2, n - 4]]) {
+      if (Math.abs(l[i] - x) > 1e-4 || Math.abs(l[i + 1] - y) > 1e-4) continue;
+      const d = Math.hypot(l[j] - l[i], l[j + 1] - l[i + 1]);
+      if (d < 1e-9) return false;
+      ways.push([(l[j] - l[i]) / d, (l[j + 1] - l[i + 1]) / d]);
+    }
+  }
+  return ways.length === 2 && ways[0][0] * ways[1][0] + ways[0][1] * ways[1][1] < -1 + 1e-6;
 }
 
 /**
@@ -98,7 +125,7 @@ export function outlinePoints(p: ViewProjection): P2[] {
 export function extentPoints(p: ViewProjection, i: 0 | 1): P2[] {
   const out = outlinePoints(p);
   if (!p.bounds) return out;
-  const lines = p.visible.filter((l) => l.length === 4);
+  const lines = sharpLines(p).filter((l) => l.length === 4);
   for (const edge of [p.bounds[i], p.bounds[i + 2]]) {
     if (out.some((q) => Math.abs(q[i] - edge) < 1e-4)) continue;
     // Ends of straight edges running along that edge of the view.
