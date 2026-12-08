@@ -150,6 +150,8 @@ describe("more assembly tools for Claude", () => {
     // The copies follow their original.
     await ok(s, "place_instance", { instance: "Cube <1>", at: [0, 60, 0] });
     near(shownBox(s, "Rows", "Cube <3>").min, [30, 60, 0]);
+    // Described as following it (not as loose copies).
+    expect(await ok(s, "describe_assembly", {})).toMatch(/Cube <3>: placed by Pattern 1 \(follows its original\)/);
 
     // Circular: four round Z through the origin (a quarter turn each).
     await ok(s, "insert_into_assembly", { part: "Cube", at: [100, 0, 0] });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { autoDimensions, outlinePoints } from "../src/drawing/autoDimension";
+import { autoDimensions, ORDINATE_PITCH, outlinePoints, spreadLabels } from "../src/drawing/autoDimension";
 import { measureDim, resolveDim } from "../src/drawing/dimensions";
 import type { ViewProjection } from "../src/kernel/protocol";
 
@@ -155,6 +155,36 @@ describe("auto dimension", () => {
     // Running it again adds nothing.
     const all = autoDimensions({ top: plate }, ["top"], [], 1, id);
     expect(autoDimensions({ top: plate }, ["top"], all, 1, id)).toEqual([]);
+  });
+
+  it("spreads ordinate numbers that would be printed on top of each other", () => {
+    // Holes at 7, 15, 26, 28 and 30 on a 60 mm plate at 1:1: 26, 28 and 30 are closer than their numbers are tall.
+    const plate = view(
+      "top",
+      [
+        [0, 0],
+        [60, 0],
+        [60, 10],
+        [0, 10],
+      ],
+      [7, 15, 26, 28, 30].map((cx) => ({ cx, cy: 5, r: 1, hidden: false, full: true })),
+    );
+    const dims = autoDimensions({ top: plate }, ["top"], [], 1, id).filter((d) => d.type === "ordinate");
+    expect(sizes(dims, { top: plate })).toEqual(["top ordinate 0", "top ordinate 15", "top ordinate 26", "top ordinate 28", "top ordinate 30", "top ordinate 60", "top ordinate 7"]);
+    const label = (d: (typeof dims)[number]) => d.b!.at[0] + (d.textAlong ?? 0);
+    const spots = dims.map(label).sort((a, b) => a - b);
+    for (let k = 1; k < spots.length; k++) expect(spots[k] - spots[k - 1]).toBeGreaterThanOrEqual(ORDINATE_PITCH - 1e-6);
+    // Those with room stay put; the crowded three are spread evenly round the middle one.
+    expect(dims.filter((d) => d.textAlong).map((d) => d.b!.at[0]).sort((a, b) => a - b)).toEqual([26, 30]);
+    expect(label(dims.find((d) => d.b!.at[0] === 26)!)).toBeCloseTo(28 - ORDINATE_PITCH, 6);
+  });
+
+  it("spreads labels only as far as they must go", () => {
+    expect(spreadLabels([0, 10, 20], 4)).toEqual([0, 10, 20]);
+    expect(spreadLabels([5, 4], 4)).toEqual([6.5, 2.5]);
+    // Spreading one group can push it into the next: both become one, spread round their middle.
+    const out = spreadLabels([0, 1, 2, 7], 4);
+    expect(out.map((v) => Math.round(v * 1e9) / 1e9)).toEqual([-3.5, 0.5, 4.5, 8.5]);
   });
 
   it("dimensions a threaded rod by its size, not each turn of the thread", () => {

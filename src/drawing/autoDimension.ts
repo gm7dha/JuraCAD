@@ -358,7 +358,16 @@ function baseline(p: ViewProjection, row: Row, existing: Dimension[], scale: num
     offset: rowOffset(p, where, a, b, scale, rowNo),
     ...(kind === "ordinate" ? { axis: row.dir } : {}),
   });
-  if (style === "ordinate") return [datum, ...targets].map((q) => dim(datum, q, firstRow, "ordinate"));
+  if (style === "ordinate") {
+    // Numbers closer than they can be read side by side are spread apart, each leader jogging across to its own.
+    const all = [datum, ...targets];
+    const at = all.map((q) => q[i] * scale);
+    const spread = spreadLabels(at, ORDINATE_PITCH);
+    return all.map((q, k) => {
+      const jog = Math.round((spread[k] - at[k]) * 100) / 100;
+      return { ...dim(datum, q, firstRow, "ordinate"), ...(Math.abs(jog) > 0.01 ? { textAlong: jog } : {}) };
+    });
+  }
   if (style === "chain") {
     const last = targets[targets.length - 1];
     const links = targets.slice(0, -1).map((q, k) => dim(k === 0 ? datum : targets[k - 1], q, firstRow));
@@ -367,6 +376,36 @@ function baseline(p: ViewProjection, row: Row, existing: Dimension[], scale: num
   }
   // Baseline: shortest nearest the view, each from the corner.
   return targets.map((q, n) => dim(datum, q, firstRow + n));
+}
+
+/** Paper mm between neighbouring ordinate numbers: 1.3 × their text's height (dimensions.ts's TEXT_SIZE, 3.5 — not imported: the modules import each other). */
+export const ORDINATE_PITCH = 4.55;
+
+/**
+ * Where to put labels wanted at `at` (paper mm along a row) so that none are closer than `pitch`: crowded ones are
+ * spread evenly about where they'd be, groups merged until none overlap. Labels with room stay where they are. Pure.
+ */
+export function spreadLabels(at: number[], pitch: number): number[] {
+  const order = at.map((_, k) => k).sort((a, b) => at[a] - at[b]);
+  // Runs of labels, each centred on the mean of where its labels want to be.
+  let groups = order.map((k) => ({ members: [k], centre: at[k] }));
+  const start = (g: { members: number[]; centre: number }) => g.centre - ((g.members.length - 1) * pitch) / 2;
+  for (let merged = true; merged; ) {
+    merged = false;
+    for (let g = 0; g + 1 < groups.length; g++) {
+      const a = groups[g];
+      const b = groups[g + 1];
+      if (start(b) - (start(a) + (a.members.length - 1) * pitch) < pitch - 1e-9) {
+        const members = [...a.members, ...b.members];
+        groups = [...groups.slice(0, g), { members, centre: members.reduce((t, k) => t + at[k], 0) / members.length }, ...groups.slice(g + 2)];
+        merged = true;
+        break;
+      }
+    }
+  }
+  const out = [...at];
+  for (const g of groups) if (g.members.length > 1) g.members.forEach((k, n) => (out[k] = start(g) + n * pitch));
+  return out;
 }
 
 /** Is a callout already describing a hole just like this one (same sizes, so its "N×" covers it)? */

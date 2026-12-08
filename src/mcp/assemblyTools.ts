@@ -343,7 +343,9 @@ function instancesText(asm: Assembly, solved: SolveResult): string[] {
   return asm.instances.map((i) => {
     const by = solved.drivenBy[i.id] ? asm.mates?.find((m) => m.id === solved.drivenBy[i.id])?.name : null;
     const kind = i.subAssembly ? " (sub-assembly)" : "";
-    const state = i.suppressed ? "suppressed (switched off)" : i.fixed ? "fixed" : by ? `placed by ${by}` : "free (not fixed or mated)";
+    // Pattern and replicate copies follow their originals (they're no mate's, and not loose either).
+    const follows = i.copyOf ? asm.patterns?.find((p) => p.id === i.copyOf!.pattern)?.name : i.replicaOf ? asm.replicates?.find((r) => r.id === i.replicaOf!.replicate)?.name : undefined;
+    const state = i.suppressed ? "suppressed (switched off)" : i.fixed ? "fixed" : by ? `placed by ${by}` : follows ? `placed by ${follows} (follows its original)` : "free (not fixed or mated)";
     return `- ${i.name}${kind}: ${state}, ${placementText(solved.placements[i.id] ?? i.placement)}`;
   });
 }
