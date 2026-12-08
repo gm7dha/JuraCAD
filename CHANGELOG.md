@@ -8,6 +8,11 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.152 — Base fit gap for the puzzle base
+- The Island puzzle window has a **Base fit gap** box (0.13 mm at first) by "Make a base in JuraCUT". The base's window is made as if the puzzle were printed with that fit gap, with its pieces pushed together, and JuraCUT cuts it exactly to that. A smaller base fit gap makes the window bigger.
+- The window shows how big the base's window comes out.
+- The base fit gap is remembered, and saved in presets.
+
 ## v0.151 — Linkages in assemblies
 - Closed loops of mates (four-bar linkages, slider-cranks, parallel clamps, a part fastened between two fixed parts) are now solved properly: every mate is met at once, on the same branch it was put together on.
 - Drag any part of a linkage by a point and the whole linkage follows the pointer, every joint staying joined.
