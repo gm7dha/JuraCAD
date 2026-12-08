@@ -6,10 +6,11 @@
  *
  * Solving works outwards from the fixed parts: a part joined by a mate to an
  * already placed part is placed by that mate. Closed loops of mates (where a
- * part is reached two ways) are closed by adjusting the mates' movements.
+ * part is reached two ways — a four-bar linkage, a slider-crank) are closed by
+ * adjusting the movements of the mates round them (see solveAssembly).
  */
 import { applyRelations } from "./relations";
-import { evaluate, getCurrentScope, type Scope } from "../model/expr";
+import { evaluate, getCurrentScope, namesIn, type Scope } from "../model/expr";
 import type { Assembly, AssemblyPattern, Instance, Mate, MateConnector, MateType } from "../model/types";
 import { sameRef } from "../geometry/topoRef";
 import { applyPlacement, compose, IDENTITY, invert, quatConjugate, quatFromAxisAngle, quatFromEulerDeg, quatMultiply, rotate, sub, type Placement, type Vec3 } from "./math";
@@ -354,6 +355,11 @@ export interface SolveResult {
   drivenBy: Record<string, string>;
   /** Movements changed to close loops of mates (mate id → amount key → value). */
   adjusted?: Record<string, Record<string, number>>;
+  /**
+   * Closed loops of mates (a part reached two ways, as in a four-bar linkage): the mates round each one (the mate that
+   * closes it first) and whether it closed. Missing when there are none.
+   */
+  loops?: { mates: string[]; closed: boolean }[];
   /** Pattern id → plain-English reason its copies couldn't be placed. */
   patternErrors?: Record<string, string>;
   /** Group id → plain-English reason its parts couldn't be kept together. */
@@ -370,6 +376,19 @@ export interface SolveResult {
 
 /** How much a turn counts against a gap when closing loops: 1 radian ≈ this many mm. */
 const TURN_WEIGHT = 20;
+/** Dragging a part in a loop: the pointer's move is followed in steps of at most this (mm), at most DRAG_STEPS of them. */
+const DRAG_STEP = 5;
+const DRAG_STEPS = 16;
+/** …each step at most this many tries to get nearer. */
+const DRAG_ITERATIONS = 12;
+/** …and, while working out which way to go, a loop's gap counts this many times the distance to the pointer. */
+const LOOP_WEIGHT = 1000;
+
+/** What a mate closing a loop that can't close says: the other mates in the loop, by name. */
+function loopProblem(others: readonly string[]): string {
+  const list = others.length > 1 ? `${others.slice(0, -1).join(", ")} and ${others[others.length - 1]}` : others[0];
+  return `This mate can't be met together with the other mates in its loop${others.length ? ` (${list})` : ""} — the parts can't reach that far, or the mates pull against each other. Change a size or an amount, suppress one of them, or let one of them move (a Hinge or Slider instead of Fasten).`;
+}
 
 /**
  * Place every instance, starting from the fixed ones and following the mates.
@@ -405,6 +424,12 @@ export interface SolveOptions {
    * parts where the document has them (`storedCutInputs` in placed.ts), so they never depend on the solve. Missing = none.
    */
   cutMeshes?: CutMeshes;
+  /**
+   * A part being dragged by a point (a part in a loop of mates): `local` is the point on the part (in its own
+   * coordinates), `point` where the pointer wants it. The movements of the mates leading to it and round the loops are
+   * changed so it follows as near as the mates allow, every loop kept closed.
+   */
+  dragTarget?: { instance: string; local: Vec3; point: Vec3 };
   /** (Inside the solver) a flattened assembly's flexible sub-assembly parts (see flexible.ts). */
   flex?: { bodies: Record<string, FlexBody>; patternFrames: Record<string, string> };
 }
@@ -600,6 +625,8 @@ export function solveAssembly(input: Assembly, frameOf: FrameLookup, options: So
     const { limits } = mateLimits(u.mate);
     for (const def of MATE_TYPES[u.mate.type].values) {
       if (!def.free || related.driven.has(`${u.mate.id}:${def.key}`)) continue;
+      // An amount set by a variable drives the loop (as a typed dimension does): it's never changed to close one.
+      if (namesIn(u.mate.values[def.key] ?? "").length) continue;
       const l = limits[def.key];
       free.push({ u, key: def.key, min: l ? l.min : -Infinity, max: l ? l.max : Infinity });
     }
@@ -687,6 +714,38 @@ export function solveAssembly(input: Assembly, frameOf: FrameLookup, options: So
     return t.swapped ? invert(rel) : rel;
   };
 
+  // Every link in a fixed order (mates, pattern copies, groups), and which of them touch each instance — so a
+  // pass outwards only looks at a part's own links (the same order as walking the whole list, so the same answer).
+  const fixedLinks: Link[] = [...copyLinks, ...groupLinks];
+  const touching = new Map<string, number[]>();
+  const note = (id: string, k: number) => {
+    const list = touching.get(id);
+    if (list) list.push(k);
+    else touching.set(id, [k]);
+  };
+  usable.forEach((u, k) => {
+    note(u.a, k);
+    if (u.b !== u.a) note(u.b, k);
+  });
+  fixedLinks.forEach((l, k) => {
+    note(l.a, usable.length + k);
+    if (l.b !== l.a) note(l.b, usable.length + k);
+  });
+
+  /** A link reaching a part already placed: where it would put `other` (target) and where `other` is (already). */
+  interface Closure {
+    link: Link;
+    target: Placement;
+    already: Placement;
+    fixedPair: boolean;
+    /** The instance the pass came from, and the one already placed. */
+    from: string;
+    other: string;
+    /** Where on `other` the two are compared (the mate's connector on it; else the part's own origin). */
+    anchor: Vec3;
+  }
+  const anchorOf = (link: Link, other: string): Vec3 => (link.u ? (other === link.u.b ? link.u.fb.origin : link.u.fa.origin) : [0, 0, 0]);
+
   /** One pass outwards from the fixed parts with these free amounts; closures = links reaching a part already placed. */
   const spread = (x: number[]) => {
     const values = new Map(usable.map((u) => [u, { ...u.values }]));
@@ -697,12 +756,14 @@ export function solveAssembly(input: Assembly, frameOf: FrameLookup, options: So
         const inv = invert(rel);
         return { u, patternId: null, a: u.a, b: u.b, fwd: (q) => compose(q, rel), back: (q) => compose(q, inv) };
       }),
-      ...copyLinks,
-      ...groupLinks,
+      ...fixedLinks,
     ];
     const placements: Record<string, Placement> = {};
     const drivenBy: Record<string, string> = {};
-    const closures: { link: Link; target: Placement; already: Placement; fixedPair: boolean }[] = [];
+    const closures: Closure[] = [];
+    /** How each part was reached: the link and the part it came from (none for where a pass started). */
+    const parent = new Map<string, { link: Link; from: string }>();
+    const used = new Uint8Array(links.length);
     const starts = [
       ...everything.filter((i) => i.fixed),
       ...everything.filter((i) => !i.fixed && !followers.has(i.id) && !isAnchored.has(i.id)),
@@ -715,28 +776,29 @@ export function solveAssembly(input: Assembly, frameOf: FrameLookup, options: So
       const b = isAnchored.has(st.id) ? bodies[st.id] : undefined;
       placements[st.id] = b ? compose(placements[b.frame] ?? instances.get(b.frame)?.placement ?? IDENTITY, b.rel) : st.placement;
       const queue = [st.id];
-      const used = new Set<Link>();
       while (queue.length) {
         const id = queue.shift()!;
-        for (const link of links) {
-          if ((link.a !== id && link.b !== id) || used.has(link)) continue;
-          used.add(link);
+        for (const k of touching.get(id) ?? []) {
+          if (used[k]) continue;
+          used[k] = 1;
+          const link = links[k];
           const other = link.a === id ? link.b : link.a;
           const target = link.a === id ? link.fwd(placements[id]) : link.back(placements[id]);
           const already = placements[other];
           if (already) {
-            closures.push({ link, target, already, fixedPair: held(link.a) && held(link.b) });
+            closures.push({ link, target, already, fixedPair: held(link.a) && held(link.b), from: id, other, anchor: anchorOf(link, other) });
             continue;
           }
           const o = instances.get(other)!;
           if (o.fixed) {
             // Reached a second fixed part: it stays put; the link closes the loop only if it fits.
             placements[other] = o.placement;
-            closures.push({ link, target, already: o.placement, fixedPair: held(id) });
+            closures.push({ link, target, already: o.placement, fixedPair: held(id), from: id, other, anchor: anchorOf(link, other) });
             queue.push(other);
             continue;
           }
           placements[other] = target;
+          parent.set(other, { link, from: id });
           if (link.u) drivenBy[other] = link.u.mate.id;
           else if (link.groupId) drivenBy[other] = `group:${link.groupId}`;
           else if (link.flexTop) drivenBy[other] = `flexible:${link.flexTop}`;
@@ -745,54 +807,178 @@ export function solveAssembly(input: Assembly, frameOf: FrameLookup, options: So
         }
       }
     }
-    return { placements, drivenBy, closures, values };
+    return { placements, drivenBy, closures, values, parent };
   };
+  type Spread = ReturnType<typeof spread>;
 
-  /** How far each closing mate is from fitting: position gap (mm) and turn (weighted), 6 numbers per closure. */
-  const residual = (x: number[]): number[] => {
+  /**
+   * How far each closing link is from fitting, 6 numbers each: the gap at its connector and the turn (weighted), both
+   * seen from the part already placed — so they don't depend on where the part's origin happens to be.
+   */
+  const residualOf = (s: Spread): number[] => {
     const out: number[] = [];
-    for (const c of spread(x).closures) {
-      const d = sub(c.target.position, c.already.position);
-      let q = quatMultiply(quatConjugate(c.already.rotation), c.target.rotation);
+    for (const c of s.closures) {
+      const back = quatConjugate(c.already.rotation);
+      const d = rotate(back, sub(applyPlacement(c.target, c.anchor), applyPlacement(c.already, c.anchor)));
+      let q = quatMultiply(back, c.target.rotation);
       if (q[3] < 0) q = [-q[0], -q[1], -q[2], -q[3]];
       out.push(d[0], d[1], d[2], 2 * TURN_WEIGHT * q[0], 2 * TURN_WEIGHT * q[1], 2 * TURN_WEIGHT * q[2]);
     }
     return out;
   };
+  const residual = (x: number[]): number[] => residualOf(spread(x));
   const size = (r: number[]) => Math.sqrt(r.reduce((t, v) => t + v * v, 0));
   const clampX = (x: number[]) => x.map((v, i) => Math.max(free[i].min, Math.min(free[i].max, v)));
 
+  // The loops: which links go round each closing link (found once — which part is reached how doesn't depend on the amounts).
+  const tree = spread(start);
+  /** A part and the parts above it, back to where its pass started, with the links between. */
+  const chain = (id: string) => {
+    const ids = [id];
+    const links: Link[] = [];
+    for (let p = tree.parent.get(id); p; p = tree.parent.get(p.from)) {
+      links.push(p.link);
+      ids.push(p.from);
+    }
+    return { ids, links };
+  };
+  const loopLinks = tree.closures.map((c): Link[] => {
+    const a = chain(c.from);
+    const b = chain(c.other);
+    const meet = b.ids.find((id) => a.ids.includes(id));
+    const upTo = (ch: { ids: string[]; links: Link[] }) => (meet === undefined ? ch.links : ch.links.slice(0, ch.ids.indexOf(meet)));
+    return [c.link, ...upTo(a), ...upTo(b)];
+  });
+  const loopMates = loopLinks.map((links) => [...new Set(links.flatMap((l) => (l.u ? [l.u.mate.id] : [])))]);
+  const inLoops = new Set(loopMates.flat());
+  /** The free amounts that can close loops (amounts of mates elsewhere can't change whether they close). */
+  const loopVars = free.map((_, i) => i).filter((i) => inLoops.has(free[i].u.mate.id));
+  /** These loops (by index) and every loop sharing a mate with one of them, over and over. */
+  const withSharedMates = (seed: number[]): number[] => {
+    const out = [...seed];
+    const mates = new Set(seed.flatMap((k) => loopMates[k]));
+    for (let grew = true; grew; ) {
+      grew = false;
+      loopMates.forEach((list, k) => {
+        if (out.includes(k) || !list.some((m) => mates.has(m))) return;
+        out.push(k);
+        list.forEach((m) => mates.add(m));
+        grew = true;
+      });
+    }
+    return out.sort((a, b) => a - b);
+  };
+
+  /** Move only the amounts `vars` (from `from`) to bring `res` to zero, within limits unless `loose`. */
+  const over = (vars: number[], from: number[], res: (x: number[]) => number[], loose = false): number[] => {
+    const put = (xs: number[]) => {
+      const full = [...from];
+      vars.forEach((i, k) => (full[i] = xs[k]));
+      return full;
+    };
+    const pick = (full: number[]) => vars.map((i) => full[i]);
+    return put(closeLoops(pick(from), (xs) => res(put(xs)), loose ? undefined : (xs) => pick(clampX(put(xs)))));
+  };
+
   let x = start;
+  // Dragging a part by a point (a part in a loop): pull that point towards the pointer, a little at a time from where
+  // it was, the loops kept closed all the way — so a linkage follows the pointer and stays on the branch it's on.
+  const dt = options.dragTarget;
+  if (dt && tree.placements[dt.instance] && !held(dt.instance)) {
+    const onPath = new Set(chain(dt.instance).links.flatMap((l) => (l.u ? [l.u.mate.id] : [])));
+    // The loops it moves: those sharing a mate with the way to it, or with a loop that does (the others stay as they are).
+    const moving = new Set(onPath);
+    for (const u of usable) if (u.a === dt.instance || u.b === dt.instance) moving.add(u.mate.id);
+    const near = withSharedMates(loopMates.map((_, k) => k).filter((k) => loopMates[k].some((m) => moving.has(m))));
+    const nearMates = new Set(near.flatMap((k) => loopMates[k]));
+    const nearVars = loopVars.filter((i) => nearMates.has(free[i].u.mate.id));
+    const vars = free.map((_, i) => i).filter((i) => onPath.has(free[i].u.mate.id) || nearMates.has(free[i].u.mate.id));
+    if (vars.length) {
+      const pointOf = (s: Spread) => applyPlacement(s.placements[dt.instance], dt.local);
+      // Each try is closed up again before it's judged (moving along a loop bends off its straight-line guess).
+      // (Only these loops' gaps: the others aren't moved.)
+      const nearOf = (all: number[]) => near.flatMap((k) => all.slice(6 * k, 6 * k + 6));
+      const nearResidual = (full: number[]) => nearOf(residual(full));
+      const project = (full: number[]) => (nearVars.length && size(nearResidual(full)) > 1e-6 ? over(nearVars, full, nearResidual) : full);
+      const both = (full: number[]) => {
+        const s = spread(full);
+        return { c: nearOf(residualOf(s)), p: pointOf(s) };
+      };
+      x = project(x);
+      const p0 = pointOf(spread(x));
+      const steps = Math.min(DRAG_STEPS, Math.max(1, Math.ceil(Math.hypot(...sub(dt.point, p0)) / DRAG_STEP)));
+      const w2 = LOOP_WEIGHT * LOOP_WEIGHT;
+      for (let k = 1; k <= steps; k++) {
+        const goal = p0.map((v, j) => v + ((dt.point[j] - v) * k) / steps) as Vec3;
+        let mu = 1e-3;
+        for (let iter = 0; iter < DRAG_ITERATIONS; iter++) {
+          const now = both(x);
+          const off = sub(now.p, goal);
+          const err = Math.hypot(...off);
+          if (err < 1e-7) break;
+          // Slopes of the loops' gaps and of the dragged point against each amount.
+          const cols = vars.map((i) => {
+            const h = 1e-5 * Math.max(1, Math.abs(x[i]));
+            const xp = [...x];
+            xp[i] += h;
+            const b = both(xp);
+            return { c: b.c.map((v, m) => (v - now.c[m]) / h), t: sub(b.p, now.p).map((v) => v / h) };
+          });
+          const dotC = (u: number[], v: number[]) => u.reduce((t, a, m) => t + a * v[m], 0);
+          const A = cols.map((ci) => cols.map((ck) => w2 * dotC(ci.c, ck.c) + dotC(ci.t, ck.t)));
+          const g = cols.map((ci) => w2 * dotC(ci.c, now.c) + dotC(ci.t, off));
+          let moved = false;
+          for (let tries = 0; tries < 8 && !moved; tries++) {
+            const M = A.map((row, i) => row.map((v, j) => (i === j ? v + mu * (v + 1e-9) + mu * 1e-6 : v)));
+            const step = solveLinear(M, g.map((v) => -v));
+            if (step) {
+              const trial = [...x];
+              vars.forEach((i, j) => (trial[i] += step[j]));
+              const next = project(clampX(trial));
+              const there = both(next);
+              if (size(there.c) < 1e-4 && Math.hypot(...sub(there.p, goal)) < err - 1e-9) {
+                x = next;
+                mu = Math.max(mu / 10, 1e-9);
+                moved = true;
+                continue;
+              }
+            }
+            mu *= 10;
+          }
+          if (!moved) break;
+        }
+      }
+    }
+  }
+
   let r = residual(x);
-  if (r.length && free.length && size(r) > 1e-6) {
+  if (r.length && loopVars.length && size(r) > 1e-6) {
+    // Only the loops that are open, and loops sharing a mate with them, are worked on (a big assembly's other loops stay put).
+    const open = loopMates.map((_, k) => k).filter((k) => size(r.slice(6 * k, 6 * k + 6)) > 1e-7);
+    const group = withSharedMates(open);
+    const groupMates = new Set(group.flatMap((k) => loopMates[k]));
+    const groupVars = loopVars.filter((i) => groupMates.has(free[i].u.mate.id));
+    const groupResidual = (full: number[]) => {
+      const all = residual(full);
+      return group.flatMap((k) => all.slice(6 * k, 6 * k + 6));
+    };
     // First move only the mates that weren't just set; then, if that can't close the loop, all of them.
     const hold = new Set(options.hold ?? []);
-    const movable = free.map((_, i) => i).filter((i) => !hold.has(free[i].u.mate.id));
-    if (movable.length && movable.length < free.length) {
-      const expand = (xs: number[]) => {
-        const full = [...start];
-        movable.forEach((i, k) => (full[i] = xs[k]));
-        return full;
-      };
-      const pickMovable = (full: number[]) => movable.map((i) => full[i]);
-      x = expand(closeLoops(pickMovable(start), (xs) => residual(expand(xs)), (xs) => pickMovable(clampX(expand(xs)))));
-    }
-    if (size(residual(x)) > 1e-6) x = closeLoops(x, residual, clampX);
+    const movable = groupVars.filter((i) => !hold.has(free[i].u.mate.id));
+    if (movable.length && movable.length < groupVars.length) x = over(movable, x, groupResidual);
+    if (groupVars.length && size(groupResidual(x)) > 1e-6) x = over(groupVars, x, groupResidual);
   }
   const result = spread(x);
-  r = residual(x);
+  r = residualOf(result);
   // When a loop can't close, is a limit what's stopping it? Try again without limits: blame the
   // amounts that would then go past their limits, if the loop closes that way.
   const failed = r.some((v) => Math.abs(v) > 1e-3);
   let atLimit: string | null = null;
-  if (failed && free.some((f) => Number.isFinite(f.min) || Number.isFinite(f.max))) {
-    const loose = closeLoops(x, residual);
+  if (failed && loopVars.some((i) => Number.isFinite(free[i].min) || Number.isFinite(free[i].max))) {
+    const loose = over(loopVars, x, residual, true);
     if (size(residual(loose)) < 1e-4) {
-      const beyond = free.findIndex((f, i) => loose[i] < f.min - 1e-6 || loose[i] > f.max + 1e-6);
-      if (beyond >= 0) {
-        const f = free[beyond];
-        atLimit = `${f.u.mate.name} (${MATE_TYPES[f.u.mate.type].values.find((d) => d.key === f.key)?.label ?? f.key})`;
-      }
+      const beyond = free.flatMap((f, i) => (loose[i] < f.min - 1e-6 || loose[i] > f.max + 1e-6 ? [`${f.u.mate.name} (${MATE_TYPES[f.u.mate.type].values.find((d) => d.key === f.key)?.label ?? f.key})`] : []));
+      if (beyond.length) atLimit = beyond.length > 1 ? `${beyond.slice(0, -1).join(", ")} and ${beyond[beyond.length - 1]}` : beyond[0];
     }
   }
   // Report the closing mates that still don't fit.
@@ -819,10 +1005,12 @@ export function solveAssembly(input: Assembly, frameOf: FrameLookup, options: So
       mateErrors[c.link.u.mate.id] = c.fixedPair
         ? "Both parts are fixed, so this mate can't move either of them. Unfix one."
         : atLimit
-          ? `This mate can't be met: ${atLimit} has reached its limit. Widen the limit, or move the parts back.`
-          : "This mate can't be met together with the other mates on the same parts — they pull against each other. Suppress or delete one, or let one of them move (a Hinge or Slider instead of Fasten).";
+          ? `This mate can't be met: ${atLimit} ${atLimit.includes(" and ") ? "have reached their limits" : "has reached its limit"}. Widen the limit, or move the parts back.`
+          : loopProblem(loopMates[i].filter((m) => m !== c.link.u!.mate.id).map((m) => usable.find((u) => u.mate.id === m)?.mate.name ?? m));
     }
   });
+  // The loops of mates and whether each closed (for describe_assembly and dragging).
+  const loops = loopMates.flatMap((mates, i) => (mates.length ? [{ mates, closed: !r.slice(6 * i, 6 * i + 6).some((v) => Math.abs(v) > 1e-3) }] : []));
   // Movements the loop solver changed, so they can be stored and the next solve starts there —
   // only when every loop closed (a failed attempt's amounts mean nothing).
   const adjusted: Record<string, Record<string, number>> = {};
@@ -839,6 +1027,7 @@ export function solveAssembly(input: Assembly, frameOf: FrameLookup, options: So
     mateErrors,
     drivenBy: result.drivenBy,
     adjusted,
+    ...(loops.length ? { loops } : {}),
     ...(Object.keys(patternErrors).length ? { patternErrors } : {}),
     ...(Object.keys(groupErrors).length ? { groupErrors } : {}),
     ...(Object.keys(flexErrors).length ? { flexErrors } : {}),
@@ -874,12 +1063,33 @@ export function closeLoops(start: number[], residual: (x: number[]) => number[],
     let improved = false;
     for (let tries = 0; tries < 10 && !improved; tries++) {
       const M = A.map((row, i) => row.map((v, k) => (i === k ? v + lambda * (v + 1e-9) + lambda * 1e-6 : v)));
-      const step = solveLinear(M, g.map((v) => -v));
-      if (!step) {
+      const first = solveLinear(M, g.map((v) => -v));
+      if (!first) {
         lambda *= 10;
         continue;
       }
-      const xn = clamp(x.map((v, i) => v + step[i]));
+      let step = first;
+      let xn = clamp(x.map((v, i) => v + step[i]));
+      // An amount stopped by its limit stays there, and the step for the others is worked out again with it there —
+      // else the stopped amount spoils every step and the rest barely move.
+      const ends = new Map<number, number>();
+      for (let pass = 0; pass < n; pass++) {
+        const stopped = xn.flatMap((v, i) => (!ends.has(i) && Math.abs(v - (x[i] + step[i])) > 1e-12 ? [i] : []));
+        if (!stopped.length) break;
+        for (const i of stopped) ends.set(i, xn[i]);
+        const keep = x.map((_, i) => i).filter((i) => !ends.has(i));
+        if (!keep.length) break;
+        const fixedMove = (i: number) => [...ends].reduce((t, [h, at]) => t + M[i][h] * (at - x[h]), 0);
+        const rest = solveLinear(
+          keep.map((i) => keep.map((k) => M[i][k])),
+          keep.map((i) => -g[i] - fixedMove(i)),
+        );
+        if (!rest) break;
+        const next = x.map((v, i) => (ends.has(i) ? ends.get(i)! - v : 0));
+        keep.forEach((i, k) => (next[i] = rest[k]));
+        step = next;
+        xn = clamp(x.map((v, i) => v + step[i]));
+      }
       const rn = residual(xn);
       const cn = cost(rn);
       if (cn < c) {
@@ -1002,6 +1212,8 @@ function solveFlexibly(a: Assembly, parts: readonly PartMesh[], assemblies: read
   const groupErrors = keep(raw.groupErrors);
   const pick = (r: Record<string, string>, ok: (id: string) => boolean) => Object.fromEntries(Object.entries(r).filter(([id]) => ok(id)));
   const adjusted = Object.fromEntries(Object.entries(raw.adjusted ?? {}).filter(([id]) => !view.from[id]));
+  // Loops through this assembly's own mates (named by them; mates inside a copy are its own business).
+  const loops = (raw.loops ?? []).filter((l) => l.mates.some((m) => !view.from[m])).map((l) => ({ ...l, mates: l.mates.filter((m) => !view.from[m]) }));
   // A copy placed through one of its fixed parts (held to its frame): say which of this assembly's mates holds that part,
   // so the copy is dragged (and described) through that mate, as a rigid copy is.
   const drivenBy = pick(raw.drivenBy, (id) => own.has(id));
@@ -1026,6 +1238,7 @@ function solveFlexibly(a: Assembly, parts: readonly PartMesh[], assemblies: read
     mateErrors,
     drivenBy,
     adjusted,
+    ...(loops.length ? { loops } : {}),
     ...(Object.keys(patternErrors).length ? { patternErrors } : {}),
     ...(Object.keys(groupErrors).length ? { groupErrors } : {}),
     inner,

@@ -8,6 +8,13 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.151 — Linkages in assemblies
+- Closed loops of mates (four-bar linkages, slider-cranks, parallel clamps, a part fastened between two fixed parts) are now solved properly: every mate is met at once, on the same branch it was put together on.
+- Drag any part of a linkage by a point and the whole linkage follows the pointer, every joint staying joined.
+- A mate amount set by a variable drives the linkage; limits stop it where they should.
+- When a loop can't close, the mate says so in plain words and names the other mates in the loop (or the limit in the way).
+- Claude's describe_assembly lists the loops and says they close.
+
 ## v0.150 — Drawing and assembly fixes
 - Auto dimension no longer measures to where rounded corners meet flat sides (a 60 mm plate with R4 corners gets 60, not 4 / 56 / 60).
 - Auto dimension spreads ordinate numbers that would print on top of each other.

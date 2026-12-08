@@ -2,7 +2,7 @@
 import { useMemo } from "react";
 
 import { solveWithParts, type SolveResult } from "../assembly/mates";
-import { withDragChange } from "../assembly/drag";
+import { dragTargetOf, withDragChange } from "../assembly/drag";
 import { leavesOf, type Leaf } from "../assembly/subassembly";
 import { activeAssembly, useStore, type MateDraft } from "../model/store";
 import { useAsmFeatures } from "./assemblyFeatureState";
@@ -29,7 +29,12 @@ export function useSolvedAssembly(): { assembly: Assembly | null; solved: SolveR
     if (!assembly) return { assembly: null, solved: null };
     // The mate being edited or dragged keeps its amounts; loops close by moving the others.
     const hold = [...(draft ? [draft.id] : []), ...(drag?.kind === "mate" ? [drag.id] : [])];
-    return { assembly, solved: solveWithParts(withDragChange(withDraftMate(assembly, draft), drag), parts, { hold, assemblies, ...(cuts ? { cutMeshes: cuts } : {}) }) };
+    // A part in a loop dragged by a point: the solver moves the loop so the point follows the pointer.
+    const dragTarget = dragTargetOf(drag);
+    return {
+      assembly,
+      solved: solveWithParts(withDragChange(withDraftMate(assembly, draft), drag), parts, { hold, assemblies, ...(cuts ? { cutMeshes: cuts } : {}), ...(dragTarget ? { dragTarget } : {}) }),
+    };
   }, [assembly, parts, draft, drag, assemblies, cuts]);
 }
 

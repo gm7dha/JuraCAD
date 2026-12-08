@@ -339,6 +339,18 @@ export function assemblyExtrasText(asm: Assembly, solved: SolveResult, leaves: L
   ];
 }
 
+/** Closed loops of mates (a linkage): which mates go round each, and whether it closes — a closed loop is fine. */
+export function loopsText(asm: Assembly, solved: SolveResult): string | null {
+  const loops = solved.loops ?? [];
+  if (!loops.length) return null;
+  const name = (id: string) => asm.mates?.find((m) => m.id === id)?.name ?? id;
+  const lines = loops.map(
+    (l) =>
+      `- ${l.mates.map(name).join(" → ")}: ${l.closed ? "closes (the parts move together, like a linkage; dragging or setting one mate's amount moves the rest)" : "doesn't close (see the mate's PROBLEM above)"}`,
+  );
+  return `Loops of mates (parts reached two ways; the solver moves the mates' amounts so every loop closes):\n${lines.join("\n")}`;
+}
+
 function instancesText(asm: Assembly, solved: SolveResult): string[] {
   return asm.instances.map((i) => {
     const by = solved.drivenBy[i.id] ? asm.mates?.find((m) => m.id === solved.drivenBy[i.id])?.name : null;
@@ -717,6 +729,7 @@ export const ASSEMBLY_TOOLS: ToolDef[] = [
         asm.instances.length ? `Copies:\n${instancesText(asm, solved).join("\n")}` : "No copies yet: insert parts with insert_into_assembly.",
         inner.length ? `Parts inside sub-assemblies (name them like this in add_mate): ${leafNames(inner)}.` : null,
         (asm.mates ?? []).length ? `Mates:\n${(asm.mates ?? []).map((m) => mateText(asm, m, solved, assemblies)).join("\n")}` : "No mates yet.",
+        loopsText(asm, solved),
         ...assemblyExtrasText(asm, solved, leaves),
         assemblyFeaturesText(
           asm,
