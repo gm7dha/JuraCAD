@@ -2152,6 +2152,19 @@ kbd {
   margin: 4px 0 0;
 }
 
+/* A mate's slider, its "Limit how far…" tick and the two limit boxes each take the field's whole width (the field is a
+   label + box grid: they were squeezed into its columns, the highest limit cut off). */
+.param-field > .mate-slider,
+.param-field > .mate-limit-check,
+.param-field > .mate-limits {
+  grid-column: 1 / -1;
+}
+
+/* The exploded view's Steps: clear of the hint above them. */
+.param-group.explode-steps {
+  margin-top: 10px;
+}
+
 .mate-limits {
   display: grid;
   grid-template-columns: 1fr 1fr;
