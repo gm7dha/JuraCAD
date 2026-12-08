@@ -1,6 +1,6 @@
 /**
  * Works out a puzzle base's window outline (terrain/baseOutline.ts) off the page's own thread: tracing every piece at the
- * base fit gap and pushing them together takes up to a second on a big island.
+ * puzzle's fit gap and pushing them together takes up to a second on a big island.
  */
 import { baseOutline, type BaseOutline } from "../terrain/baseOutline";
 import type { PieceCells } from "../terrain/islandPuzzle";
@@ -8,7 +8,7 @@ import type { PieceCells } from "../terrain/islandPuzzle";
 export interface BaseJob {
   id: number;
   cells: PieceCells;
-  fit: number;
+  room: number;
   shaped: boolean;
 }
 
@@ -20,9 +20,9 @@ const ctx = self as unknown as {
 };
 
 ctx.onmessage = (e) => {
-  const { id, cells, fit, shaped } = e.data;
+  const { id, cells, room, shaped } = e.data;
   try {
-    ctx.postMessage({ id, base: baseOutline(cells, fit, shaped) });
+    ctx.postMessage({ id, base: baseOutline(cells, room, shaped) });
   } catch (err) {
     ctx.postMessage({ id, error: err instanceof Error ? err.message : String(err) });
   }

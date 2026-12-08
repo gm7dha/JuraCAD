@@ -1,5 +1,5 @@
 /**
- * The base window's outline for the Island puzzle on show, worked out in a worker whenever the puzzle or the base fit gap
+ * The base window's outline for the Island puzzle on show, worked out in a worker whenever the puzzle or the room round it
  * changes (a moment after the last change, so dragging the number doesn't queue work). A newer request stops one still
  * running.
  */
@@ -36,17 +36,17 @@ class BaseOutlineRunner {
   }
 }
 
-/** The window's outline at base fit gap `fit` for the puzzle's `cells` (null until it's worked out, or with no puzzle). */
-export function useBaseOutline(cells: PieceCells | undefined, fit: number, shaped: boolean): { base: BaseOutline | null; working: boolean } {
+/** The window's outline with `room` round the puzzle for the puzzle's `cells` (null until it's worked out, or with no puzzle). */
+export function useBaseOutline(cells: PieceCells | undefined, room: number, shaped: boolean): { base: BaseOutline | null; working: boolean } {
   const [state, setState] = useState<{ base: BaseOutline | null; for: unknown[] }>({ base: null, for: [] });
   const [runner] = useState(() => new BaseOutlineRunner());
   useEffect(() => () => runner.stop(), [runner]);
   useEffect(() => {
-    if (!cells || !(fit >= 0)) return;
-    const key = [cells, fit, shaped];
-    const t = setTimeout(() => runner.run({ cells, fit, shaped }, (r) => setState({ base: "base" in r ? r.base : null, for: key })), 250);
+    if (!cells || !(room >= 0)) return;
+    const key = [cells, room, shaped];
+    const t = setTimeout(() => runner.run({ cells, room, shaped }, (r) => setState({ base: "base" in r ? r.base : null, for: key })), 250);
     return () => clearTimeout(t);
-  }, [cells, fit, shaped, runner]);
-  const current = state.for[0] === cells && state.for[1] === fit && state.for[2] === shaped;
+  }, [cells, room, shaped, runner]);
+  const current = state.for[0] === cells && state.for[1] === room && state.for[2] === shaped;
   return { base: current ? state.base : null, working: !!cells && !current };
 }
