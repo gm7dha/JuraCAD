@@ -160,7 +160,11 @@ describe("more drawing tools for Claude", () => {
     await ok(s, "edit_drawing", { sheet: 3, views: ["front", "right"] });
     expect(await ok(s, "describe_drawing", { sheet: 3 })).toMatch(/part "Block", sheet 3 of 3[^\n]*\nViews[^\n]*\n- Front/);
     // Sheet 3 shows the cube instead; the others keep theirs.
+    await ok(s, "auto_dimension", { sheet: 3 });
+    expect(pageOf(drawing(s), pageIds(drawing(s))[2]).dimensions?.length).toBeGreaterThan(0);
     expect(await ok(s, "edit_drawing", { sheet: 3, part: "Cube" })).toMatch(/part "Cube", sheet 3 of 3/);
+    // The block's dimensions went with it (they'd measure the cube wrongly, or hang off in red).
+    expect(pageOf(drawing(s), pageIds(drawing(s))[2]).dimensions).toBeUndefined();
     expect(await ok(s, "describe_drawing", { sheet: 1 })).toMatch(/part "Block", sheet 1 of 3/);
     expect(await fails(s, "edit_drawing", { sheet: 3, part: "Nope" })).toMatch(/no part "Nope"/);
 

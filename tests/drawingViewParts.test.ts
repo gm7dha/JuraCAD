@@ -7,7 +7,7 @@ import { changePage, pageOf } from "../src/drawing/pages";
 import { addSection, sectionRequests, viewKey } from "../src/drawing/sections";
 import { layoutSheet, type Projections, type SheetInfo } from "../src/drawing/sheet";
 import { finishProjections, projectionPlan, sheetParts, withViewParts } from "../src/drawing/sheetSource";
-import { addViewOf, keyGroup, partDrawings, rekeyed, removeViewOf, setViewSource, splitKey, toggleProjected, viewParts } from "../src/drawing/viewParts";
+import { addViewOf, keyGroup, partDrawings, rekeyed, removeViewOf, setViewSource, splitKey, toggleProjected, viewParts, withoutDimensionsOf } from "../src/drawing/viewParts";
 import type { PartMesh, ViewProjection } from "../src/kernel/protocol";
 import { emptyDocument } from "../src/model/document";
 import type { Assembly, Drawing, JuraCADDocument } from "../src/model/types";
@@ -95,6 +95,21 @@ describe("views of other parts: editing", () => {
     expect(gone.breakouts).toBeUndefined();
     expect(gone.shortened).toEqual([{ id: "h1", host: "front", axis: "x", from: 0.4, to: 0.6 }]);
     expect(gone.dimensions!.map((x) => x.id)).toEqual(["m1"]);
+  });
+
+  it("takes off the dimensions of views changed to show another part (they measured the one before)", () => {
+    let d = twoParts();
+    d = addSection(d, { id: "s1", host: "top@vw1", a: [0.5, -0.1], b: [0.5, 1.1] });
+    const dim = (id: string, view: string) => ({ id, view, type: "horizontal" as const, a: { at: [0, 0] as [number, number], rel: [0, 0] as [number, number] }, b: { at: [20, 0] as [number, number], rel: [1, 0] as [number, number] }, offset: 8 });
+    d = { ...d, dimensions: [dim("m1", "front"), dim("m2", "top"), dim("m3", "front@vw1"), dim("m4", "section:s1")] };
+    // The view of another part: its own and its section's go, the sheet's part's stay.
+    expect(withoutDimensionsOf(d, "vw1").dimensions!.map((x) => x.id)).toEqual(["m1", "m2"]);
+    // The sheet's own part: the others stay.
+    expect(withoutDimensionsOf(d, null).dimensions!.map((x) => x.id)).toEqual(["m3", "m4"]);
+    // None left: no empty list; nothing to take: the same drawing.
+    expect("dimensions" in withoutDimensionsOf(withoutDimensionsOf(d, null), "vw1")).toBe(false);
+    const plain = twoParts();
+    expect(withoutDimensionsOf(plain, null)).toBe(plain);
   });
 
   it("can show something else, keeping its views", () => {

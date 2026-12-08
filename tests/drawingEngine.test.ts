@@ -12,6 +12,7 @@ import { GeometryEngine } from "../src/kernel/engine";
 import { defaultParams } from "../src/model/features";
 import type { Dimension, Drawing, Feature, FeatureType, Operation } from "../src/model/types";
 import { addDrawing, putDimension } from "../src/drawing/drawing";
+import { autoDimensions } from "../src/drawing/autoDimension";
 import { arcOf, chamferSize, dimPoint, measureDim, resolveDim } from "../src/drawing/dimensions";
 import { holeRows } from "../src/drawing/holeTable";
 import { addPage, changePage, pageOf } from "../src/drawing/pages";
@@ -186,4 +187,25 @@ describe("arrows and the 3D view's scale on real views", () => {
       if (own !== l.scale) expect(texts(l)).toContain(`SCALE ${own >= 1 ? `${own}:1` : `1:${1 / own}`}`);
     }
   }, 120_000);
+  it("auto dimensions a plate with rounded corners by its real size, not where the rounds meet the sides", () => {
+    // A 60 × 40 × 5 plate with its four upright edges rounded R4. Its front view used to get "4" and "56" from where
+    // the rounds' edges, seen edge-on, carry on into the flat sides' (and the tangent edges running up there).
+    const box = feature("box", { width: 60, depth: 40, height: 5 });
+    const first = build([box]);
+    const part = first.parts[0];
+    const upright = part.edgeRefs.filter((e) => (e as { mid: number[] }).mid[2] === 2.5).map((ref) => ({ partId: part.id, ref }));
+    expect(upright).toHaveLength(4);
+    const r = build([box, { ...feature("fillet", { radius: 4 }, "add"), picks: upright }]);
+    expect(r.featureErrors).toEqual({});
+    for (const tangent of [true, false]) {
+      const views = engine.project([], undefined, ["front", "top", "right"], false, [], [], tangent);
+      const projections: Projections = Object.fromEntries(views.map((v) => [v.kind, v]));
+      // Tangent edges are drawn as before, and listed so they aren't taken for corners.
+      expect(projections.front!.tangent?.length ?? 0).toBe(tangent ? 2 : 0);
+      let k = 0;
+      const dims = autoDimensions(projections, ["front", "top", "right"], [], 1, () => `d${k++}`);
+      const front = dims.filter((d) => d.view === "front" && d.type === "horizontal").map((d) => Math.abs(d.b!.at[0] - d.a.at[0]));
+      expect(front).toEqual([60]);
+    }
+  }, 60_000);
 });
