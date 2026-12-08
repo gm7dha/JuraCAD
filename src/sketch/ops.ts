@@ -1333,9 +1333,10 @@ function valueNow(s: SketchData, c: SketchConstraint): string {
 }
 
 /**
- * The sketch with a line's freer end slid along the line so it has the given length: the end used by fewest other shapes
- * and relations (the last one drawn when it's a tie). Solved from there, a typed length moves that end and leaves the
- * rest alone where it can — the line before it in a chain isn't swung round to share the change.
+ * The sketch with a line's loose end slid along the line so it has the given length: an end no other shape or relation
+ * uses (the last one drawn when both are loose). Solved from there, a typed length moves that end and leaves the rest
+ * alone — the line before it in a chain isn't swung round to share the change. A line with both ends joined to other
+ * shapes (a rectangle's side) is left for the solver to share out, as before.
  */
 function slideLineEnd(s: SketchData, c: SketchConstraint, value: number): SketchData {
   const line = curveById(s, c.refs[0]);
@@ -1348,7 +1349,9 @@ function slideLineEnd(s: SketchData, c: SketchConstraint, value: number): Sketch
     s.curves.filter((k) => k.id !== line.id && curvePoints(k).includes(id)).length +
     s.constraints.filter((k) => k.id !== c.id && k.refs.includes(id)).length +
     (s.points.find((p) => p.id === id)?.link ? 1 : 0);
-  const moveStart = uses(line.p1) < uses(line.p2);
+  const [u1, u2] = [uses(line.p1), uses(line.p2)];
+  if (u1 > 0 && u2 > 0) return s;
+  const moveStart = u2 > 0;
   const [fx, fy, mid] = moveStart ? [bx, by, line.p1] : [ax, ay, line.p2];
   const ux = ((moveStart ? ax : bx) - fx) / l;
   const uy = ((moveStart ? ay : by) - fy) / l;

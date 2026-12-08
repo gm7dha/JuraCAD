@@ -284,4 +284,17 @@ describe("a line chain carries on from where a typed length moved its end", () =
     expect(p).toEqual(before[1]);
     expect(Math.hypot(q[0] - p[0], q[1] - p[1])).toBeCloseTo(20, 9);
   });
+
+  it("a rectangle's typed width still grows it evenly about its middle (both its sides are joined)", () => {
+    s().setSketchTool("rectangle");
+    const c = new SketchController();
+    click(c, 10, 10);
+    click(c, 50, 30);
+    const bottom = d().curves.find((k) => k.type === "line")!;
+    const offered = d().constraints.find((k) => k.type === "length" && k.refs[0] === bottom.id)!;
+    s().updateSketch(setDimensionValue(d(), offered.id, "60").sketch, { record: true });
+    const xs = d().points.map((p) => p.x);
+    expect(Math.min(...xs)).toBeCloseTo(0, 6);
+    expect(Math.max(...xs)).toBeCloseTo(60, 6);
+  });
 });
