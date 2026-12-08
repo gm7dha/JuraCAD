@@ -57,6 +57,7 @@ import { isPartLink, type CurveLink, type PartLink, type SketchCurve, type Sketc
 import { openChain, profileSheet } from "../sheetmetal/profile";
 import { convertToSheet, type SolidEdge, type SolidFace } from "../sheetmetal/convert";
 import { chainLoops, cornerBreakCut, findSheetCorner, findSheetEdge, flatPattern, flatPoint, foldSheet, jogSpacing, mapSegments, outlinePoints, sideAreas, turnBetween, wallOnPlane, type CornerBreak, type FlangeSpec, type FoldedSheet, type P2, type SheetSpec } from "../sheetmetal/sheet";
+import { hemShape } from "../sheetmetal/hem";
 import { bendCutLines, bendCutToFlat, bendSolid, cornerReliefSolid, cutFlatCornerReliefs, cutFlatLoops, flatBoundary, fusePieces, unfoldedSolid, wallCutLines, wallSolid } from "./sheetMetal";
 import { flatProjection, outsideOnly } from "../sheetmetal/flatExport";
 import { fastenerName, fastenerSize, hasLength, shankOf } from "../model/fasteners";
@@ -4787,6 +4788,48 @@ export class GeometryEngine {
     return { newPart: !part.surface };
   }
 
+  /**
+   * Whether new tab solids (`extra`, the last `count` tabs of wall `wallId`)
+   * run into other parts of the sheet: "bend", "wall" or null.
+   */
+  private tabClash(shape: Shape3D, folded: FoldedSheet, wallId: string, count: number, extra: Shape3D, T: number): "bend" | "wall" | null {
+    const w = folded.walls.find((x) => x.id === wallId);
+    if (!w) return null;
+    const overlap = (a: Shape3D, b: Shape3D) => {
+      try {
+        const both = a.intersect(b);
+        try {
+          return measureVolume(both);
+        } finally {
+          both.delete();
+        }
+      } catch {
+        return 0;
+      }
+    };
+    for (const b of folded.bends) {
+      const bs = bendSolid(b);
+      try {
+        if (overlap(bs, extra) > 1e-3) return "bend";
+      } finally {
+        bs.delete();
+      }
+    }
+    const own = wallSolid({ ...w, holes: [], tabs: (w.tabs ?? []).slice(0, -count) }, T);
+    try {
+      const others = shape.cut(own);
+      try {
+        return overlap(others, extra) > 1e-3 ? "wall" : null;
+      } finally {
+        others.delete();
+      }
+    } catch {
+      return null;
+    } finally {
+      own.delete();
+    }
+  }
+
   /** Grow picked flat faces into a solid, then make it a new part or add it to, cut it from or intersect it with their part. */
   /** Tab: closed shapes sketched on a face of a sheet metal part, joined onto that wall as more sheet. */
   private applyTab(feature: Feature, sketches: SketchMap): string | null {
@@ -4813,6 +4856,7 @@ export class GeometryEngine {
         wall: wall.id,
         outline: mapSegments(r.outer.segments, toWall),
         holes: r.holes.map((h) => mapSegments(h.segments, toWall)),
+        ...(feature.tabSubtract ? { subtract: true } : {}),
       }));
       const next: SheetSpec = { ...spec, tabs: [...(spec.tabs ?? []), ...tabs] };
       const folded = foldSheet(next);
@@ -4825,6 +4869,14 @@ export class GeometryEngine {
         .flatMap((w) => (w.tabs ?? []).slice(-tabs.length).map((t) => wallSolid({ ...w, outline: t.outline, holes: t.holes, tabs: [] }, spec.thickness)));
       const extra = fusePieces(solids);
       if (!extra || ids.size === 0) return "The sketch has no closed shape for the tab.";
+      // What else of the sheet the tab runs into (other walls or bends — not the wall it's on).
+      const clash = this.tabClash(part.shape, folded, wall.id, tabs.length, extra, spec.thickness);
+      if (clash === "bend") {
+        extra.delete();
+        return "The tab runs into a bend of the sheet. Make it smaller (or move it) so it only overlaps flat walls.";
+      }
+      if (clash === "wall" && !feature.tabSubtract)
+        this.warnings[feature.id] = "The tab runs into another wall of the sheet, so the flat pattern has that metal twice. Tick “Cut it out of the walls it runs into”.";
       let result: Shape3D;
       try {
         result = part.shape.fuse(extra);
@@ -5244,6 +5296,9 @@ export class GeometryEngine {
     if (!part.sheet) return "That isn't a sheet metal part. Make one with Sheet metal (from a sketch) first.";
     let spec = part.sheet;
     const added: FlangeSpec[] = [];
+    // A hem's fold, from its type and sizes (the same for every edge picked).
+    const hemNow = hem ? hemShape(feature.hemDef, { length: values.length, gap: values.gap, radius: values.radius, rollAngle: values.rollAngle }, spec.thickness) : null;
+    if (typeof hemNow === "string") return hemNow;
     for (let i = 0; i < picks.length; i++) {
       const ref = picks[i].ref;
       if (ref.kind !== "edge" || ref.curve !== "LINE") return `${hem ? "Hems fold" : "Flanges bend"} straight edges. Remove the curved edge.`;
@@ -5251,19 +5306,26 @@ export class GeometryEngine {
       // feature's flanges cut any edges back to sit flush.)
       const asPicked = { ...spec, flanges: spec.flanges.map((f) => (added.includes(f) && f.position ? { ...f, position: undefined } : f)) };
       const where = findSheetEdge(foldSheet(asPicked), spec.thickness, ref.a, ref.b, 0.01);
-      if (!where) return `One of the edges isn't a free straight edge along the sheet's top or bottom face (or it's already bent). Edit this ${what} and pick it again.`;
-      const fl: FlangeSpec = hem
+      if (!where) {
+        // Say why when it's an edge that's already bent (a hem can't go on a bend).
+        if (hem && findSheetEdge({ ...foldSheet(asPicked), bends: [] }, spec.thickness, ref.a, ref.b, 0.01))
+          return "One of the edges is already bent (it has a flange or bend on it, or it's where a flange joins the sheet). Hems fold free straight edges: pick the flange's tip instead.";
+        return `One of the edges isn't a free straight edge along the sheet's top or bottom face (or it's already bent). Edit this ${what} and pick it again.`;
+      }
+      const fl: FlangeSpec = hemNow
         ? {
             id: `${feature.id}:${i}`,
             wall: where.wall,
             edge: where.edge,
             length: 0,
-            angle: 180,
+            angle: hemNow.angle,
             down: !!feature.flipSide,
             hem: true,
+            ...(hemNow.rolled ? { rolled: true } : {}),
             // Folded flat against the sheet (a closed hem) needs a tiny bend radius; a gap opens it up.
-            radius: Math.max(0.05, values.gap / 2),
-            straight: values.length,
+            radius: hemNow.radius,
+            straight: hemNow.straight,
+            ...(hemNow.outer ? { position: "outside" as const } : {}),
             ...(values.inset > 0 ? { inset: values.inset } : {}),
             ...(feature.mitreCorners ? { mitre: values.cornerGap } : {}),
           }
@@ -5301,6 +5363,7 @@ export class GeometryEngine {
       const old = folded.bends.find((b) => b.parent === wall.id && !ids.has(b.flangeId) && (b.edge === (fl.edge + 1) % k || b.edge === (fl.edge - 1 + k) % k));
       if (old && part.sheetFeatures?.[0] && old.flangeId.startsWith(`${part.sheetFeatures[0]}:`))
         return "That edge is next to a bend of the sheet, so the flange can't sit flush there. Set the position to “Bend off the edge”.";
+      if (old && hem) return "To line up with the edge, this hem cuts back the edge next to a flange made earlier. Set the alignment to “In place”, or make the hem first (drag it above that flange in the feature list).";
       if (old) return "To sit flush, this flange cuts back the edge next to a flange made earlier. Pick both edges in one Flange (so they're made together), or set the position to “Bend off the edge”.";
     }
     // Walls of flanges made before, trimmed now where they meet the new ones at mitred corners: what comes off them.
@@ -5343,9 +5406,31 @@ export class GeometryEngine {
         ...folded.bends.filter((b) => ids.has(b.flangeId)).map((b) => bendSolid(b)),
         ...folded.walls.filter((w) => ids.has(w.id)).map((w) => wallSolid(w, spec.thickness)),
       ];
+      // Hems' pieces only touch each other (bend to its wall): if their volumes don't add up, two hems run into each other.
+      // (Only hems with a type: the first Hems were let overlap at corners, and still build as they did.)
+      const checkClash = hem && !!feature.hemDef;
+      const pieceVolume = checkClash ? pieces.reduce((t, x) => t + measureVolume(x), 0) : 0;
       const extra = fusePieces(pieces);
       pieces = [];
       if (!extra) return hem ? "Click the straight edges of the sheet to fold over." : "Click the straight edges of the sheet to bend flanges off.";
+      // A hem must not run into the rest of the part (another hem or flange beside it): fusing would quietly merge them.
+      if (checkClash) {
+        let clash = pieceVolume - measureVolume(extra);
+        try {
+          const shared = base.intersect(extra);
+          try {
+            clash = Math.max(clash, measureVolume(shared));
+          } finally {
+            shared.delete();
+          }
+        } catch {
+          // Not measured: left to the checks below.
+        }
+        if (clash > 1e-3) {
+          extra.delete();
+          return "The hem runs into another part of the sheet (a hem or flange on the next edge?). Tick “Mitre corners where they meet others”, shorten its ends (Shorten each end by), or make it shorter.";
+        }
+      }
       try {
         result = base.fuse(extra);
       } finally {

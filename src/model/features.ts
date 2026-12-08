@@ -437,8 +437,10 @@ export const FEATURE_DEFS: Record<FeatureType, FeatureDef> = {
     namePrefix: "Hem",
     description: "Folds straight edges of a sheet metal part right back on themselves, for a safe, stiff edge.",
     params: [
-      { key: "length", label: "Length of the folded-over part", defaultValue: "8", positive: true, group: "size" },
+      { key: "length", label: "Length", defaultValue: "8", positive: true, group: "size" },
       { key: "gap", label: "Gap inside the fold (0 = folded flat)", defaultValue: "0", min: 0, group: "size" },
+      { key: "radius", label: "Inner radius", defaultValue: "1", positive: true, group: "size", lazy: true },
+      { key: "rollAngle", label: "Roll angle (more than 180°)", defaultValue: "270", positive: true, max: 359, group: "size", unit: "°", lazy: true },
       { key: "inset", label: "Shorten each end by (a relief is cut so it can fold)", defaultValue: "0", min: 0, group: "size" },
       { key: "cornerGap", label: "Gap at mitred corners", defaultValue: "0.2", positive: true, group: "size" },
     ],
@@ -655,7 +657,7 @@ export function isSolidFeature(type: FeatureType): boolean {
 }
 
 /** The size boxes worth showing for a feature as it's set up now (e.g. no depth for "through all"). */
-export function visibleParamKeys(f: Pick<Feature, "type" | "extrude" | "hole" | "planeDef" | "fastener" | "surface"> & Partial<Pick<Feature, "pattern" | "chamferType" | "mitreCorners" | "extendTo" | "sweepControl" | "sheetConvert" | "transform" | "thin" | "revolve" | "modifyFillet" | "curve" | "frame" | "gusset" | "moveFace" | "variableFillet" | "wrap">>): Set<string> {
+export function visibleParamKeys(f: Pick<Feature, "type" | "extrude" | "hole" | "planeDef" | "fastener" | "surface"> & Partial<Pick<Feature, "pattern" | "chamferType" | "mitreCorners" | "extendTo" | "sweepControl" | "sheetConvert" | "transform" | "thin" | "revolve" | "modifyFillet" | "curve" | "frame" | "gusset" | "moveFace" | "variableFillet" | "wrap" | "hemDef">>): Set<string> {
   const keys = new Set(FEATURE_DEFS[f.type].params.map((p) => p.key));
   // Curves: only the boxes their kind uses.
   if (f.type === "curve") return new Set(curveParamKeys(f.curve));
@@ -672,6 +674,8 @@ export function visibleParamKeys(f: Pick<Feature, "type" | "extrude" | "hole" | 
   if (f.type === "extrude" && f.thin && !f.surface) keys.delete("draft");
   if (f.type === "revolve" && !(f.revolve?.second && !f.revolve.symmetric)) keys.delete("angle2");
   if ((f.type === "flange" || f.type === "hem") && !f.mitreCorners) keys.delete("cornerGap");
+  // Hems: a gap when folded flat, else an inner radius; a rolled hem has a roll angle and no flat part.
+  if (f.type === "hem") hemParamKeys(f.hemDef, keys);
   if (f.type === "extendSurface" && f.extendTo) keys.delete("distance");
   if (f.type === "modifyFillet" && f.modifyFillet?.remove) keys.delete("radius");
   // Wrap's Imprint and Surface have no thickness.
@@ -817,4 +821,20 @@ export function defaultParams(type: FeatureType, unit: "mm" | "in" = "mm"): Reco
       return [p.key, `${nice} in`];
     }),
   );
+}
+
+/** The size boxes a hem of this type shows (an older hem, with no type: length and gap, as before). */
+export function hemParamKeys(def: Feature["hemDef"], keys: Set<string>): void {
+  if (!def) {
+    keys.delete("radius");
+    keys.delete("rollAngle");
+    return;
+  }
+  if (def.kind === "rolled") {
+    keys.delete("length");
+    keys.delete("gap");
+    return;
+  }
+  keys.delete("rollAngle");
+  keys.delete(def.flattened ? "radius" : "gap");
 }

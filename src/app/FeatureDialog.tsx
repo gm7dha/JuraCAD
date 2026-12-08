@@ -505,7 +505,47 @@ function RibThickenOptions() {
           </select>
         </>
       )}
-      {(draft.type === "flange" || draft.type === "hem") && (
+      {draft.type === "hem" && draft.hemDef && (
+        <>
+          <div className="segmented two" role="radiogroup" aria-label="Hem type">
+            {(
+              [
+                ["straight", "Straight", "Folded right back along the sheet — flat against it, or round an inner radius"],
+                ["rolled", "Rolled", "The edge rolled round (more than half a turn), with no flat part"],
+              ] as const
+            ).map(([kind, label, hint]) => (
+              <button type="button" key={kind} role="radio" aria-checked={draft.hemDef?.kind === kind} className={draft.hemDef?.kind === kind ? "selected" : ""} title={hint} onClick={() => setDraftField({ hemDef: { ...draft.hemDef!, kind } })}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {draft.hemDef.kind === "straight" && (
+            <label className="check-row" title="Folded flat against the sheet, just the gap apart. Untick to fold it round an inner radius instead.">
+              <input type="checkbox" checked={!!draft.hemDef.flattened} onChange={(e) => setDraftField({ hemDef: { ...draft.hemDef!, flattened: e.target.checked || undefined } })} />
+              Folded flat
+            </label>
+          )}
+          <label className="field-label" htmlFor="hem-alignment">
+            Where the hem goes
+          </label>
+          <select id="hem-alignment" className="full-select" value={draft.hemDef.alignment ?? "inPlace"} onChange={(e) => setDraftField({ hemDef: { ...draft.hemDef!, alignment: e.target.value === "outer" ? "outer" : undefined } })}>
+            <option value="inPlace">In place: the fold starts at the edge (the sheet gets bigger)</option>
+            <option value="outer">Outer: the fold's outside lines up with the edge (keeps the sheet's size)</option>
+          </select>
+          <p className="dialog-hint field-hint">
+            {draft.hemDef.kind === "rolled"
+              ? "The roll angle is how far round it goes: 270° is a three-quarter roll. It can't roll back into the sheet."
+              : "The length is measured from the outside of the fold to the end of the folded-over part."}
+          </p>
+        </>
+      )}
+      {draft.type === "tab" && (
+        <label className="check-row" title="Where the tab overlaps another wall of the sheet (a flange beside it), that wall is cut back so the tab takes its place — in the flat pattern too, so the metal isn't there twice.">
+          <input type="checkbox" checked={!!draft.tabSubtract} onChange={(e) => setDraftField({ tabSubtract: e.target.checked || undefined })} />
+          Cut it out of the walls it runs into
+        </label>
+      )}
+      {(draft.type === "flange" || (draft.type === "hem" && draft.hemDef?.kind !== "rolled")) && (
         <label className="check-row" title="Where these meet a flange or hem on the next edge round, both are trimmed along the corner's diagonal (the gap apart) instead of running into each other — so the flat pattern can be folded up. Only hems and flanges bent past 90° (leaning in) meet; at 90° or less nothing changes.">
           <input type="checkbox" checked={!!draft.mitreCorners} onChange={(e) => setDraftField({ mitreCorners: e.target.checked || undefined })} />
           Mitre corners where they meet others

@@ -141,6 +141,8 @@ export function createFeature(doc: JuraCADDocument, type: FeatureType, operation
     feature.operation = "new";
   }
   if (type === "flange" || type === "hem" || type === "cornerBreak") feature.picks = [];
+  // New hems are Onshape's: a straight hem folded flat, its length from the outside of the fold.
+  if (type === "hem") feature.hemDef = { kind: "straight", flattened: true };
   if (type === "bend" || type === "jog") {
     const sketches = doc.features.filter((f) => f.type === "sketch" && !f.suppressed);
     feature.sketchRef = sketches[sketches.length - 1]?.id;
@@ -880,6 +882,11 @@ export function parseFeatures(list: unknown[], seen: Set<string>): Feature[] | n
     if (feature.type === "flange" && (f.reliefShape === "round" || f.reliefShape === "tear")) feature.reliefShape = f.reliefShape;
     if (feature.type === "flange" && (f.cornerRelief === "round" || f.cornerRelief === "square")) feature.cornerRelief = f.cornerRelief;
     if (feature.type === "flange" && (f.flangePosition === "outside" || f.flangePosition === "inside")) feature.flangePosition = f.flangePosition;
+    if (feature.type === "hem" && f.hemDef && typeof f.hemDef === "object") {
+      const h = f.hemDef as Record<string, unknown>;
+      feature.hemDef = { kind: h.kind === "rolled" ? "rolled" : "straight", ...(h.flattened === true ? { flattened: true } : {}), ...(h.alignment === "outer" ? { alignment: "outer" as const } : {}) };
+    }
+    if (feature.type === "tab" && f.tabSubtract === true) feature.tabSubtract = true;
     if ((feature.type === "rib" || feature.type === "thicken") && f.flipSide === true) feature.flipSide = true;
     if (feature.type === "thicken" && f.bothSides === true) feature.bothSides = true;
     if (feature.type === "cornerBreak" && f.breakStyle === "chamfer") feature.breakStyle = "chamfer";
