@@ -39,8 +39,8 @@ const size = (r: XY[][]) => {
 };
 
 describe("the base fit gap kept", () => {
-  it("reads what was kept, else the usual 0.02 mm", () => {
-    expect(BASE_FIT).toBe(0.02);
+  it("reads what was kept, else the usual 0.13 mm", () => {
+    expect(BASE_FIT).toBe(0.13);
     expect(readBaseFit(null)).toBe(BASE_FIT);
     expect(readBaseFit("")).toBe(BASE_FIT);
     expect(readBaseFit("nonsense")).toBe(BASE_FIT);
