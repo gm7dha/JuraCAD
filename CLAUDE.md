@@ -2459,7 +2459,7 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   `settledFootprint` moves each footprint corner with its nearest piece; `pushedTogether` (meshes' loops). Measured at fit
   0.1: 35 mm pieces ~1.2 mm shorter / 0.5 narrower, 15 mm ~3.0 / 1.3 (~0.25–0.3 mm per row of joins). Tests: tests/puzzleSettle.
   Base fit gap (the owner's decision after v0.62's Arran base was ~1 mm/side loose and v0.67's Jura base too tight): the
-  window is the puzzle as if printed with `baseFit` (`BASE_FIT` 0.13 — the owner chose it: 0.02 measured as loose as v0.62, `LEAST_BASE_FIT` 0 … `MOST_BASE_FIT` 0.3; the dialog's
+  window is the puzzle as if printed with `baseFit` (`BASE_FIT` 0.02 — the owner's Jura base trimmed 1 mm bigger than v0.67 fitted perfectly, = v0.62 ≈ 0.02 (an Arran trim pointed ~1 mm tighter; v0.152 had 0.13), `LEAST_BASE_FIT` 0 … `MOST_BASE_FIT` 0.3; the dialog's
   "Base fit gap" by "Make a base in JuraCUT", localStorage `juracad.baseFit` via `readBaseFit`, presets' `baseFit`), pushed
   together, and JuraCUT cuts it EXACTLY (no room of its own). No rebuild: `IslandPuzzle.cells` (`PieceCells`: the piece grid,
   cell, fit; not in one piece) → pure `src/terrain/baseOutline.ts` `baseOutline(cells, fit, shaped)` = `pieceOutlines` (each

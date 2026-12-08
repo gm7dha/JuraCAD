@@ -1,7 +1,7 @@
 /**
  * The outline a puzzle's base board is cut to (pure), at a fit gap of the owner's choosing — the "base fit gap" — rather
  * than the fit gap the puzzle was printed with. The owner's rule: puzzles are printed at 0.1 mm, but the base's window is
- * made as if they'd been printed at 0.13 mm (a little bigger all round, and closing up less when pushed together), which
+ * made as if they'd been printed at 0.02 mm (a little bigger all round, and closing up less when pushed together), which
  * sits halfway between v0.62's too-loose window and v0.67's too-tight one.
  *
  * Nothing is built again: the fit gap only sets how far each piece's sides sit inside its cells (`pieceMesh`: the signed
@@ -16,7 +16,7 @@ import { settledFootprint, settlePieces, type PieceLoops } from "./settle";
 type XY = [number, number];
 
 /** The usual base fit gap (mm): the owner's choice, about halfway between v0.62's window and v0.67's. */
-export const BASE_FIT = 0.13;
+export const BASE_FIT = 0.02;
 /** The base fit gaps offered (mm). */
 export const LEAST_BASE_FIT = 0;
 export const MOST_BASE_FIT = 0.3;
