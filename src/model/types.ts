@@ -364,6 +364,21 @@ export interface VariableFillet {
   straight?: true;
 }
 
+/**
+ * A hem's type (Onshape's Hem). "straight": folded right back, flat against the
+ * sheet (`flattened`, the `gap` param apart) or round an inner `radius`, its
+ * `length` measured from the outside of the fold to its end. "rolled": the edge
+ * rolled round an inner `radius` by the `rollAngle` param (more than 180°), with
+ * no flat part. `alignment` "outer": the wall is cut back so the fold's outside
+ * lines up with where the edge was (the sheet keeps its size); "inPlace"
+ * (missing): the fold starts at the edge.
+ */
+export interface HemDef {
+  kind: "straight" | "rolled";
+  flattened?: boolean;
+  alignment?: "inPlace" | "outer";
+}
+
 export interface Feature {
   /** Permanent ID, never reused. */
   id: string;
@@ -592,6 +607,10 @@ export interface Feature {
   cornerRelief?: "round" | "square";
   /** Flange: where it goes — bent off the edge (missing), or its outside or inside face flush with the edge (the sheet keeps its size). */
   flangePosition?: "outside" | "inside";
+  /** Hem (Onshape's): its type and how it lines up with the edge. Missing = the first Hem (straight, its length the folded-over part's own, bent off the edge). */
+  hemDef?: HemDef;
+  /** Tab: cut the tab's shape out of other walls it runs into (Onshape's Subtract from walls). Missing = joined on as it is. */
+  tabSubtract?: boolean;
   /**
    * Replace face: the flat face or plane the picked faces are moved onto
    * (null until one is picked), and what a click in the 3D view picks.

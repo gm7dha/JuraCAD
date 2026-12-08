@@ -665,6 +665,18 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   `mitre` (gap) trims walls meeting at a corner along its diagonal as soon as both are bent (`mitreCorner`, `FoldedSheet.mitres`;
   not one up and one down, nor walls that already have flanges); the engine
   cuts the same off neighbours made earlier. Off unless chosen, so old files rebuild the same.
+  Hem types (Onshape's): `Feature.hemDef` (`HemDef`: kind straight | rolled, `flattened`, `alignment` outer; missing = the
+  first Hem exactly — flat part = `length`, radius gap/2, overlaps at corners allowed; new hems start `{straight, flattened}`).
+  Pure `src/sheetmetal/hem.ts` `hemShape` (straight: radius = gap/2 (≥ `FLAT_HEM_RADIUS` 0.05) when flattened, else lazy param
+  `radius`; flat part = length − (r + T), Onshape's "total length"; rolled: lazy `rollAngle` > 180, ≤ `mostRoll` (its end stays
+  `ROLL_CLEAR` above the sheet), no flat part) and `hemFlatLength`; `hemParamKeys` picks the boxes. A rolled hem is a FlangeSpec
+  with `rolled`: foldSheet adds its Bend but NO wall (Bend.child names no wall — flatPattern's walk crosses its strip and back;
+  mitres/closed corners skip it). "outer" = FlangeSpec `position: "outside"` on a hem: setBack cuts R + T. Engine (typed hems
+  only): pieces' volumes must add up and not overlap the part, else "runs into another part of the sheet" (adjacent hems need
+  Mitre corners); a hem on a bent edge says so. Tab: foldSheet refuses a tab not touching its wall (`outlinesTouch`);
+  `Feature.tabSubtract` → `TabSpec.subtract`: `unfoldedSolid` cuts such tabs out of OTHER walls' flat pieces (metal not
+  twice); engine `tabClash`: into a bend = refused, into another wall without the tick = a warning. Tests: tests/sheetHemTab
+  (pure), sheetHemTabEngine (volumes, Outer cut back, rolled flat + bend list, clashes, a tab cut out of a closed corner).
   From a solid (Onshape's Convert): a sheetMetal feature with `sheetConvert` takes `picks` — flat faces of one part as walls
   (the first is the base) and straight edges where two walls meet as rips; `ripGap` is the gap left there, `flipSide` puts
   the metal outside the faces (else it goes into the part). `src/sheetmetal/convert.ts` (pure, `convertToSheet`) chains each

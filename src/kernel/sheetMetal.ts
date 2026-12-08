@@ -220,6 +220,21 @@ export function unfoldedSolid(part: Shape3D, folded: FoldedSheet, thickness: num
     } finally {
       slab.delete();
     }
+    // Tabs on other walls cut out of this one (Subtract from walls) belong to their own wall in the flat pattern.
+    for (const o of folded.walls) {
+      if (o.id === w.id) continue;
+      for (const t of o.tabs ?? []) {
+        if (!t.subtract) continue;
+        const tool = wallSolid({ ...o, outline: t.outline, holes: [], tabs: [] }, thickness);
+        try {
+          const next = piece.cut(tool) as Shape3D;
+          piece.delete();
+          piece = next;
+        } finally {
+          tool.delete();
+        }
+      }
+    }
     // To the origin, turn, then to its flat place (each step frees the one before).
     piece = piece.translate([-move.from.origin[0], -move.from.origin[1], -move.from.origin[2]]);
     if (move.angle > 1e-9) piece = piece.rotate(move.angle, [0, 0, 0], move.axis);
