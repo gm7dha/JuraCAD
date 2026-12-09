@@ -52,6 +52,37 @@ export function globalKey(base: string, scope: Record<string, number>, texts: re
   return JSON.stringify([base, names, used.map((n) => [n, scope[n]])]);
 }
 
+/** The words in a feature's JSON (runs of letters, digits and _): a variable is named there when its name is one of them. */
+export function wordsIn(text: string): Set<string> {
+  return new Set(text.match(/[\p{L}\p{N}_]+/gu) ?? []);
+}
+
+/**
+ * `globalKey` for every k at once, from each feature's words (`wordsIn`, worked out once per feature): the same keys,
+ * but in time linear in the features' text — globalKey joins and searches the whole prefix again for every k, which
+ * took seconds per rebuild after a big imported file (megabytes of JSON) with a few dozen features after it.
+ */
+export function prefixKeys(base: string, scope: Record<string, number>, words: readonly Set<string>[]): (k: number) => string {
+  const names = Object.keys(scope).sort();
+  const bare = names.map((n) => n.replace(/^°/, ""));
+  const used = names.map(() => false);
+  const keys: string[] = [];
+  let upTo = 0;
+  const keyNow = () => JSON.stringify([base, names, names.filter((_, j) => used[j]).map((n) => [n, scope[n]])]);
+  return (k: number) => {
+    while (keys.length <= k) {
+      if (keys.length > 0 && upTo < words.length) {
+        const w = words[upTo++];
+        bare.forEach((n, j) => {
+          if (!used[j] && w.has(n)) used[j] = true;
+        });
+      }
+      keys.push(keyNow());
+    }
+    return keys[k];
+  };
+}
+
 /** What features 0…k−1 can see of the features after them (see the file's note). */
 export function lens(features: readonly Feature[], texts: readonly string[], k: number): string {
   const prefix = texts.slice(0, k).join("\n");

@@ -420,7 +420,7 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   (`keptPlaces`: where this build differs from the last, the last 4 edited places, the end, n−1/2/4/8…); the next build of
   that studio restores the latest state k whose features 0…k−1 have the same JSON, the same `globalKey` (`base`: suffix,
   contexts, Derived/context sources' keys, measured names in all studios — not part names, applied after the loop, nor
-  variables — + every scope name + values of variables the prefix names) and the same `lens` (later patterns/mirrors
+  variables — + every scope name + values of variables the prefix names; worked out for every prefix at once by `prefixKeys` from each feature's `wordsIn`, kept with the chain — never `globalKey` per prefix, which re-searched a big import's JSON per feature: ~16 s a rebuild) and the same `lens` (later patterns/mirrors
   repeating prefix features, later features the prefix names by id, all variable features) and goes on from feature k.
   Restored part and tool shapes get `BRepTools.Clean` (the view mesh off, as a build from scratch has them). Sketch snap
   lists of the prefix come from the chain (`snap.features`/`shared` re-pointed). States are freed with their chain;
@@ -430,7 +430,7 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   each studio's last build started (0 = scratch). Tests that count cache work (threadedReused) set `incrementalOn = false`.
   Risks known: shapes carried over were meshed in place (2D curves on flat faces) — results compared exactly in
   tests/engineRebuildCache (random edits vs a fresh engine: bracket, everything design, finger box, springs) and
-  engineRebuildCache2 (Derived, in context, a configuration, previews); tests/engineMeshCache; designs in
+  engineRebuildCache2 (Derived, in context, a configuration, previews), engineRebuildCache3 (builds stopped part-way; moved/mirrored/patterned parts), rebuildCache (pure: prefixKeys = globalKey); tests/engineMeshCache; designs in
   tests/support/rebuildDesigns.ts, comparison in compareBuilds.ts, edits in randomEdits.ts.
 - Assemblies: `src/assembly/` — `math.ts` (placements: move + quaternion), `assembly.ts` (pure document edits, parts
   list, parsing), `connectors.ts` (mate connector frames from display meshes), `mates.ts` (mate types, limits and the solver:

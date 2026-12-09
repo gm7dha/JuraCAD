@@ -63,7 +63,7 @@ import { flatProjection, outsideOnly } from "../sheetmetal/flatExport";
 import { fastenerName, fastenerSize, hasLength, shankOf } from "../model/fasteners";
 import { measureContacts } from "./clash";
 import { keyOf, ResultCache, sameKey, sharedMeshes } from "./meshCache";
-import { featureTexts, globalKey, keptPlaces, lens, samePrefix, withRecent } from "./rebuildCache";
+import { featureTexts, keptPlaces, lens, prefixKeys, samePrefix, withRecent, wordsIn } from "./rebuildCache";
 import { FaceMakers, type FaceMakersState } from "./faceMakers";
 import { closestPoints, massPropsOf } from "./massProps";
 import type { PartMassProps } from "../model/massProps";
@@ -2579,6 +2579,9 @@ interface StepPlan {
   recent?: number[];
   texts?: string[];
   scope?: Record<string, number>;
+  /** Each feature's words, and globalKey of the first k features (see rebuildCache.ts prefixKeys). */
+  words?: Set<string>[];
+  keys?: (k: number) => string;
 }
 
 /** A Part Studio's last build, as far as building on from it goes (see GeometryEngine.chains). */
@@ -2590,6 +2593,8 @@ interface BuildChain {
   states: Map<number, BuildState>;
   recent: number[];
   snaps: Map<string, { snap: SketchSnap; copied: boolean }>;
+  words: Set<string>[];
+  keys: (k: number) => string;
 }
 
 /** A curve feature as built: its runs (usually one wire), and whether a sweep along it should follow its own bending (a helix). */
@@ -3889,16 +3894,20 @@ export class GeometryEngine {
       const chain = this.chains.get(studio.id);
       let changed = 0;
       let from: BuildState | undefined;
+      const same = chain ? samePrefix(chain.texts, texts) : 0;
+      // (Words of features the same as last time are taken from then: a big imported file's JSON isn't read again.)
+      const words = texts.map((t, i) => (i < same ? chain!.words[i] : wordsIn(t)));
+      const keys = prefixKeys(base, { ...scope }, words);
       if (chain) {
-        changed = samePrefix(chain.texts, texts);
+        changed = same;
         // A variable's value changed: from the first feature naming it.
-        for (let i = 0; i < changed; i++) if (globalKey(base, scope, texts, i + 1) !== globalKey(chain.base, chain.scope, chain.texts, i + 1)) {
+        for (let i = 0; i < changed; i++) if (keys(i + 1) !== chain.keys(i + 1)) {
           changed = i;
           break;
         }
         const places = [...chain.states.keys()].filter((k) => k <= changed && k <= features.length).sort((a, b) => b - a);
         for (const k of places) {
-          if (globalKey(base, scope, texts, k) !== globalKey(chain.base, chain.scope, chain.texts, k)) continue;
+          if (keys(k) !== chain.keys(k)) continue;
           if (lens(features, texts, k) !== lens(chain.features, chain.texts, k)) continue;
           from = chain.states.get(k);
           break;
@@ -3906,7 +3915,7 @@ export class GeometryEngine {
       }
       const recent = chain && changed < texts.length ? withRecent(chain.recent, changed) : (chain?.recent ?? []);
       this.lastStarts[studio.id] = from?.index ?? 0;
-      return { ...(from ? { from } : {}), keep: keptPlaces(features.length, changed, recent), kept: new Map(), ...(chain ? { snaps: chain.snaps } : {}), recent, texts, scope: { ...scope } };
+      return { ...(from ? { from } : {}), keep: keptPlaces(features.length, changed, recent), kept: new Map(), ...(chain ? { snaps: chain.snaps } : {}), recent, texts, scope: { ...scope }, words, keys };
     } catch {
       this.dropChains();
       return null;
@@ -3927,7 +3936,7 @@ export class GeometryEngine {
       if (old) {
         for (const [k, st] of old.states) {
           if (k > start || states.has(k) || !plan.keep.has(k)) continue;
-          if (globalKey(base, scope, texts, k) !== globalKey(old.base, old.scope, old.texts, k) || lens(features, texts, k) !== lens(old.features, old.texts, k)) continue;
+          if (plan.keys!(k) !== old.keys(k) || lens(features, texts, k) !== lens(old.features, old.texts, k)) continue;
           states.set(k, st);
           old.states.delete(k);
         }
@@ -3937,7 +3946,7 @@ export class GeometryEngine {
         snaps.set(id, { snap: { ...snap, features: [], parts: snap.parts.map((x) => ({ id: x.id, shape: x.shape.clone() })) }, copied: snap.features !== features });
       }
       if (old) this.freeChain(old);
-      this.chains.set(studio.id, { texts, features, base, scope, states, recent: plan.recent ?? [], snaps });
+      this.chains.set(studio.id, { texts, features, base, scope, states, recent: plan.recent ?? [], snaps, words: plan.words!, keys: plan.keys! });
       this.trimChains(studio.id);
     } catch {
       plan.kept.forEach((st) => GeometryEngine.freeState(st));
