@@ -15,6 +15,14 @@ interface Tagged {
   shape: Shape3D;
 }
 
+/** A FaceMakers' knowledge, kept with an incremental rebuild's saved state. */
+export interface FaceMakersState {
+  byFace: Map<number, string>;
+  bySurface: Map<string, Map<string, string>>;
+  seen: Map<string, number>;
+  order: Map<string, string[]>;
+}
+
 export class FaceMakers {
   /** Face hash → feature id. */
   private readonly byFace = new Map<number, string>();
@@ -85,6 +93,30 @@ export class FaceMakers {
         ex.delete();
       }
     }
+  }
+
+  /**
+   * What it knows, to carry on from later (an incremental rebuild, see engine.ts `BuildState`): `shapes` are the parts'
+   * shapes now — a part last looked at as one of them is remembered by its place in that list.
+   */
+  saveState(shapes: Shape3D[]): FaceMakersState {
+    return {
+      byFace: new Map(this.byFace),
+      bySurface: new Map([...this.bySurface].map(([id, m]) => [id, new Map(m)])),
+      seen: new Map([...this.seen].map(([id, shape]) => [id, shapes.indexOf(shape)])),
+      order: new Map(this.order),
+    };
+  }
+
+  /** Carry on from a saved state, the parts' shapes now being `shapes` (in the same order as when it was saved). */
+  static fromState(state: FaceMakersState, shapes: Shape3D[]): FaceMakers {
+    const f = new FaceMakers();
+    for (const [k, v] of state.byFace) f.byFace.set(k, v);
+    for (const [id, m] of state.bySurface) f.bySurface.set(id, new Map(m));
+    // (A shape not among the parts any more: never the same as one looked at again, as when it was saved.)
+    for (const [id, at] of state.seen) f.seen.set(id, at >= 0 ? shapes[at] : ({} as Shape3D));
+    for (const [id, list] of state.order) f.order.set(id, list);
+    return f;
   }
 
   /** The feature that made the face with this hash, if known. */

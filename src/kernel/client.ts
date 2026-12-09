@@ -6,6 +6,7 @@ import type { BreakOutRequest, SectionRequest } from "../drawing/sections";
 import type { PrintPartResult } from "../model/printCheck";
 import type { LaserOutline, LaserSource } from "../laser/sources";
 import type { AssemblyCutsResult, CheckResult, ContactMeasure, DeleteFaceBlockers, ExportResult, FilamentColours, InstanceInput, Measurement, PartMesh, PrintCheckPart, PrintCheckSettings, PrintExportResult, StepResult, StepTree, StudioInput, ThreeMfResult, ViewProjection, FromWorker, KernelRequest, KernelResponseBody, RebuildResult, ToWorker } from "./protocol";
+import { NO_REBUILD_CACHE } from "./protocol";
 
 /**
  * Main-thread handle on the geometry worker. Every call returns a promise.
@@ -24,6 +25,8 @@ export class KernelClient {
 
   constructor() {
     this.worker = new Worker(new URL("./kernel.worker.ts", import.meta.url), { type: "module", name: "juracad-geometry" });
+    // Keep nothing between rebuilds, when asked (handled by the worker before any request).
+    if (rebuildCacheOff()) this.worker.postMessage(NO_REBUILD_CACHE);
 
     let markReady: () => void;
     let markFailed: (e: Error) => void;
@@ -208,4 +211,16 @@ export function mergeRebuilds(earlier: RebuildResult, later: RebuildResult): Reb
     rebuilt: [...later.rebuilt, ...keep],
     parts: [...later.parts, ...earlier.parts.filter((p) => keep.includes(p.studioId ?? "main"))],
   };
+}
+
+/**
+ * For finding problems: `?noRebuildCache` in the page's address (or localStorage `juracad.noRebuildCache` = "1")
+ * builds every Part Studio from scratch and meshes every part afresh (see engine.ts `incrementalOn`, `meshCacheOn`).
+ */
+function rebuildCacheOff(): boolean {
+  try {
+    return new URLSearchParams(globalThis.location?.search ?? "").has("noRebuildCache") || globalThis.localStorage?.getItem("juracad.noRebuildCache") === "1";
+  } catch {
+    return false;
+  }
 }

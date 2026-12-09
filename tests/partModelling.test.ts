@@ -637,6 +637,7 @@ describe("modelled threads, round 2 review", () => {
     // Something added after it: the threaded hole isn't cut again — the cut one is reused. (Counted rather than
     // timed: the rest of the rebuild still takes a few hundred ms, and busy CI machines make any tight limit flaky.)
     const reusedBefore = engine.threadedReused;
+    engine.incrementalOn = false;
     engine.rebuild([plate, sk, hole, feature("box", { width: 5, depth: 5, height: 5, x: 25, z: 10 }, "add")]);
     expect(engine.threadedReused).toBe(reusedBefore + 1);
     expect(engine.check("normal").parts[0].exactVolume!).toBeCloseTo(first + 125, 3);

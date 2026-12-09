@@ -8,6 +8,11 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.158 — Faster rebuilds
+- Changing a feature near the end of the list, undoing, or adding a feature is now nearly instant, even with springs and other slow shapes: JuraCAD picks up from just before the change instead of rebuilding everything.
+- Parts that come out the same aren't meshed for the view again, and their check results are kept, so Claude's "describe design" is quick too.
+- Nothing you see changes — only the time it takes. Add `?noRebuildCache` to the address to build everything from scratch as before.
+
 ## v0.157 — Bug hunt: 3D features
 - Accept now waits until you've picked what Enclose, Offset surface, Boundary surface, Curve pattern and Sweep need.
 - A new Sweep picks a sketch of open lines as its path, not a later closed shape.
