@@ -90,13 +90,12 @@ function hash128(text: string): string {
 }
 
 /**
- * The key of a shape: a hash of its exact description, and its length. Any display mesh it holds is dropped first
- * (meshing drops it anyway before meshing again), so the key doesn't depend on whether it was shown or checked before;
- * so are the "modified" and "checked" marks OpenCascade keeps on each piece (bookkeeping, not shape).
+ * The key of a shape: a hash of its exact description, and its length; the "free", "modified" and "checked" marks
+ * OpenCascade keeps on each piece (bookkeeping, not shape) are left out. Worked out before the shape is meshed (a shape
+ * already meshed describes its mesh too, and the 2D curves meshing adds: it gets another key — a miss, never a wrong mesh).
  */
 export function shapeKey(shape: Shape3D): string {
   const oc = getOC() as any;
-  oc.BRepTools.Clean(shape.wrapped, false);
   const text = canonicalText(oc.BRepToolsWrapper.Write(shape.wrapped) as string);
   return `${text.length}:${hash128(text)}`;
 }

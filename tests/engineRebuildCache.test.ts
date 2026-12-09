@@ -49,6 +49,13 @@ function walk(d: Design, seed: number, steps: number): { builtOn: number } {
         const c2 = f.check("coarse");
         const cdiff = firstDifference(c1, c2);
         if (cdiff) throw new Error(`${d.name}, seed ${seed}, check after ${log.join("; ")}: ${cdiff}`);
+        // What works on the parts afterwards (here the clash check, every part nudged in turn) sees them as a fresh build leaves them.
+        const ID: [number, number, number, number] = [0, 0, 0, 1];
+        const clash = (e: GeometryEngine, parts: { id: string }[], moved: string) => e.clashes(parts.map((p) => ({ id: p.id, partId: p.id, name: p.id, position: p.id === moved ? ([0.3, 0.2, 0.1] as [number, number, number]) : ([0, 0, 0] as [number, number, number]), rotation: ID })), 0.001, false);
+        for (const p of r.parts.slice(0, 4)) {
+          const xd = firstDifference(clash(kept, r.parts, p.id), clash(f, r2.parts, p.id));
+          if (xd) throw new Error(`${d.name}, seed ${seed}, clashes moving ${p.id} after ${log.join("; ")}: ${xd}`);
+        }
       } finally {
         f.dispose();
       }

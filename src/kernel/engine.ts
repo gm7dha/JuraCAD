@@ -2563,6 +2563,8 @@ interface StateLocals {
   lastBuilt: string | null;
   lastMoved: boolean;
   prefix: Feature[] | null;
+  /** The scope the build started with. */
+  startScope: Record<string, number>;
 }
 
 /** How featureSteps is to build: from a kept state, keeping states at some places (`kept`, filled in as it goes). */
@@ -2882,7 +2884,8 @@ export class GeometryEngine {
           this.buildShared = shared + JSON.stringify([studio.variables ?? null, deps]);
           let errors: Record<string, string>;
           // Built on from the last build's state where nothing before it changed (see rebuildCache.ts).
-          const base = key.slice(JSON.stringify(studio.features).length) + JSON.stringify([[...this.measuredInStudios].sort(), this.contextParts.map((p) => p.id)]);
+          // (The variables' values aren't in it: see rebuildCache.ts' globalKey, which takes only those the features name.)
+          const base = JSON.stringify([studio.partSuffix ?? null, studio.contexts?.length && usesContext(studio) ? studio.contexts : null, deps, [...this.measuredInStudios].sort(), this.contextParts.map((p) => p.id)]);
           const plan = this.planBuild(studio, base);
           let stepped = false;
           try {
@@ -3823,7 +3826,8 @@ export class GeometryEngine {
       frameMembers: structuredClone([...this.frameMembers]),
       lastBuiltName: this.lastBuiltName,
       faceMakers: this.faceMakers.saveState(this.parts.map((p) => p.shape)),
-      scope: { ...getCurrentScope() },
+      // Only what this build added to the scope (measured variables): the variables themselves are this build's.
+      scope: Object.fromEntries(Object.entries(getCurrentScope()).filter(([k, v]) => l.startScope[k] !== v)),
       partCounter: l.partCounter,
       surfaceCounter: l.surfaceCounter,
       sketches: [...l.sketches],
@@ -3841,6 +3845,11 @@ export class GeometryEngine {
   private restoreState(st: BuildState): void {
     this.parts = st.parts.map((p) => GeometryEngine.copyPart(p));
     this.tools = new Map(st.tools.map(([id, t]) => [id, { ...t, shape: t.shape.clone() }]));
+    // Shapes made in an earlier build were meshed for the view since (a mesh OpenCascade keeps on them): taken off, so
+    // the features from here work on shapes just as a build from scratch has them.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const oc = getOC() as any;
+    for (const s of [...this.parts.map((p) => p.shape), ...[...this.tools.values()].map((t) => t.shape)]) oc.BRepTools.Clean(s.wrapped, false);
     this.disposeCurves(this.curves);
     this.curves = new Map(st.curves.map(([id, c]) => [id, { ...c, wires: c.wires.map((w) => w.clone() as Wire) }]));
     this.links = { ...st.links };
@@ -3856,7 +3865,7 @@ export class GeometryEngine {
     this.frameMembers = new Map(structuredClone(st.frameMembers) as [string, never][]);
     this.lastBuiltName = st.lastBuiltName;
     this.faceMakers = FaceMakers.fromState(st.faceMakers, this.parts.map((p) => p.shape));
-    setCurrentScope({ ...st.scope });
+    setCurrentScope({ ...getCurrentScope(), ...st.scope });
   }
 
   /**
@@ -4052,6 +4061,7 @@ export class GeometryEngine {
     };
 
     // Built on from a state kept by an earlier build (see BuildState): everything as it stood before feature `start`.
+    const startScope = { ...getCurrentScope() };
     let start = 0;
     const from = plan?.from;
     if (from) {
@@ -4072,7 +4082,7 @@ export class GeometryEngine {
       if (this.snaps && plan?.snaps) {
         for (const [id, kept] of plan.snaps) {
           if (kept.snap.index < 0 || kept.snap.index >= from.index) continue;
-          this.snaps.set(id, { ...kept.snap, features: kept.copied ? features : listed, parts: kept.snap.parts.map((x) => ({ id: x.id, shape: x.shape.clone() })) });
+          this.snaps.set(id, { ...kept.snap, shared: this.buildShared, features: kept.copied ? features : listed, parts: kept.snap.parts.map((x) => ({ id: x.id, shape: x.shape.clone() })) });
         }
       }
       start = from.index;
@@ -4080,7 +4090,7 @@ export class GeometryEngine {
     const keepHere = (index: number) => {
       if (!plan?.keep.has(index) || plan.failed) return;
       try {
-        plan.kept.set(index, this.saveState(index, { featureErrors, warnings, infoNotes, partCounter, surfaceCounter, sketches, moved, measuredNames, unmeasured, lastBuilt, lastMoved, prefix: features === listed ? null : features.slice(0, index) }));
+        plan.kept.set(index, this.saveState(index, { featureErrors, warnings, infoNotes, partCounter, surfaceCounter, sketches, moved, measuredNames, unmeasured, lastBuilt, lastMoved, prefix: features === listed ? null : features.slice(0, index), startScope }));
       } catch {
         // Something unexpected: keep no more states in this build (it goes on as it always did).
         plan.failed = true;
@@ -8212,7 +8222,14 @@ export class GeometryEngine {
       parts: chosen.map((p) => {
         const key = keys.get(p) ? `${keys.get(p)}|${quality}|${p.surface ? "s" : ""}` : null;
         const known = key ? partChecks.get(key) : undefined;
-        if (known) return { partId: p.id, name: p.name, ...known, ...(p.surface ? { surface: true } : {}), ...(p.members?.length ? { members: p.members.length } : {}) };
+        if (known) {
+          // Meshed at this quality all the same, as checking always left it (work on it afterwards goes as it did).
+          this.unshown.delete(p.shape);
+          p.shape.mesh(tol);
+          return { partId: p.id, name: p.name, ...known, ...(p.surface ? { surface: true } : {}), ...(p.members?.length ? { members: p.members.length } : {}) };
+        }
+        // (Meshed below at this quality: its view mesh would be replaced anyway.)
+        this.unshown.delete(p.shape);
         let geometryValid: boolean | null = null;
         try {
           const analyzer = new oc.BRepCheck_Analyzer(p.shape.wrapped, true, false, false);
@@ -8255,6 +8272,7 @@ export class GeometryEngine {
           if (known > 1e-3) found.push({ a: parts[i].name, b: parts[j].name, volume: known });
           continue;
         }
+        this.ensureShown([parts[i], parts[j]]);
         try {
           const common = parts[i].shape.intersect(parts[j].shape);
           const volume = measureVolume(common);
@@ -8470,6 +8488,7 @@ export class GeometryEngine {
    * which feature reached which copy, and each feature's problem.
    */
   assemblyCuts(instances: InstanceInput[]): AssemblyCutsResult {
+    this.ensureShown();
     const meshes: PartMesh[] = [];
     const cut: string[] = [];
     const errors: Record<string, string> = {};
@@ -8504,6 +8523,7 @@ export class GeometryEngine {
    * each direction, with the lines hidden behind the part worked out.
    */
   project(partIds: string[], instances: InstanceInput[] | undefined, views: ViewKind[], withHidden = true, sections: SectionRequest[] = [], breakouts: BreakOutRequest[] = [], tangent = true): ViewProjection[] {
+    this.ensureShown();
     const placed = instances?.length ? this.placeInstances(instances) : [];
     const chosen = partIds.length ? this.parts.filter((p) => partIds.includes(p.id)) : this.parts.filter((p) => !p.configured);
     const shapes = placed.length ? placed.map((p) => p.shape) : chosen.map((p) => p.shape);
@@ -8693,6 +8713,7 @@ export class GeometryEngine {
    * only for `fitPairs` (instance ids) when given.
    */
   clashes(instances: InstanceInput[], tolerance = 0, withGaps = true, fitRange = 0, fitPairs?: [string, string][]): ContactMeasure[] {
+    this.ensureShown();
     const placed = this.placeInstances(instances);
     try {
       return measureContacts(placed, tolerance, withGaps, fitRange, fitPairs);
@@ -8702,6 +8723,7 @@ export class GeometryEngine {
   }
 
   exportStl(partIds: string[], quality: MeshQuality, instances?: InstanceInput[]): ExportResult {
+    this.ensureShown();
     const tol = MESH_TOLERANCES[quality];
     return this.withChosen(partIds, instances, (chosen) => {
     const meshes = chosen.map((p) => {
@@ -8720,6 +8742,7 @@ export class GeometryEngine {
    * plain-English problem.
    */
   intersect(partId: string, plane: SketchPlane, face?: FaceRef): { edges: EdgeRef[] } | { error: string } {
+    this.ensureShown();
     const part = this.parts.find((p) => p.id === partId);
     if (!part) return { error: "That part isn't there any more. Click another." };
     const r = this.cutRefs(part, planeFrame(plane), face);
@@ -8735,6 +8758,7 @@ export class GeometryEngine {
    * that keeps within half a micron of it. The copy follows the edge after.
    */
   useEdge(partId: string, ref: EdgeRef, plane: SketchPlane): { edge: RefEdge } | { error: string } {
+    this.ensureShown();
     // (A part shown in context lives in the build of the Part Studio it's shown in.)
     const part = this.parts.find((p) => p.id === partId) ?? [...this.contextBuilds.values()].flatMap((b) => b.parts).find((p) => p.id === partId);
     if (!part) return { error: "That part isn't there any more. Click another edge." };
@@ -8789,6 +8813,7 @@ export class GeometryEngine {
    * copy's part as the assembly's features cut it, then measured where the copy is placed (mirrored, turned, moved).
    */
   measure(picks: (TopoPick | VertexPick)[], instances?: InstanceInput[], copies?: string[]): Measurement {
+    this.ensureShown();
     const found: { item: MeasuredItem; shape: Edge | Face | Vertex; ref?: TopoRef }[] = [];
     const list = picks.slice(0, 2);
     for (let k = 0; k < list.length; k++) {
@@ -9010,6 +9035,7 @@ export class GeometryEngine {
 
   /** A sheet metal part laid out flat (its walls laid down, bends unrolled into strips), meshed for display. */
   unfold(partId: string): PartMesh | null {
+    this.ensureShown();
     const part = this.parts.find((p) => p.id === partId);
     if (!part?.sheet) return null;
     let solid: Shape3D | null = null;
@@ -9031,6 +9057,7 @@ export class GeometryEngine {
    * problem with one (a curved face) comes back as a plain-English error for it.
    */
   laserOutlines(sources: LaserSource[]): LaserOutline[] {
+    this.ensureShown();
     return sources.flatMap((src): LaserOutline | LaserOutline[] => {
       const part = this.parts.find((p) => p.id === (src.kind === "face" ? src.pick.partId : src.partId));
       if (!part) return { ok: false, error: "That part isn't there any more." };
@@ -9098,6 +9125,7 @@ export class GeometryEngine {
    * assembly (`instances`): one entry per copy (by its InstanceInput id), placed and cut as the assembly has it.
    */
   massProperties(partIds: string[], instances?: InstanceInput[]): PartMassProps[] {
+    this.ensureShown();
     if (instances?.length) {
       const placed = this.placeInstances(instances);
       try {
@@ -9131,6 +9159,7 @@ export class GeometryEngine {
    * assembly (`instances`): `partIds` are copies (InstanceInput ids), measured where they're placed.
    */
   measureParts(partIds: string[], instances?: InstanceInput[]): Measurement {
+    this.ensureShown();
     if (instances?.length) {
       const placed = this.placeInstances(partIds.slice(0, 2).map((id) => instances.find((i) => i.id === id)).filter((i): i is InstanceInput => !!i));
       try {
@@ -9144,6 +9173,7 @@ export class GeometryEngine {
 
   /** One 3MF file with each chosen part as a separate, named object. */
   export3mf(partIds: string[], quality: MeshQuality, title: string, colours: Record<string, string> = {}, instances?: InstanceInput[], faces?: FilamentColours): ThreeMfResult {
+    this.ensureShown();
     const tol = MESH_TOLERANCES[quality];
     // Faces coloured on any part chosen: a multi-colour file (filaments + painting); else the plain file, as before.
     if (faces && Object.keys(faces.faceAppearance).length) {
@@ -9253,6 +9283,7 @@ export class GeometryEngine {
 
   /** 3D-print check of each chosen part, sitting on the bed with its own "down" (see src/model/printCheck.ts). */
   printCheck(parts: PrintCheckPart[], settings: PrintCheckSettings): PrintPartResult[] {
+    this.ensureShown();
     const out: PrintPartResult[] = [];
     for (const req of parts) {
       const p = this.parts.find((x) => x.id === req.partId);
@@ -9274,6 +9305,7 @@ export class GeometryEngine {
    * on a bed of `bed` (X × Y mm) without overlapping. The model isn't changed.
    */
   exportPrint3mf(parts: PrintCheckPart[], bed: [number, number], gap: number, quality: MeshQuality, title: string, colours: Record<string, string> = {}, faces?: FilamentColours): PrintExportResult {
+    this.ensureShown();
     const tol = MESH_TOLERANCES[quality];
     const chosen = parts.map((r) => ({ r, p: this.parts.find((x) => x.id === r.partId) })).filter((x): x is { r: PrintCheckPart; p: BuiltPart } => !!x.p && !x.p.surface);
     if (!chosen.length) throw new Error("There's no solid part to export. Surfaces can't be printed — thicken them first.");
@@ -9341,6 +9373,7 @@ export class GeometryEngine {
    * manufacturers (machining, sheet metal, injection moulding) ask for.
    */
   async exportStep(partIds: string[], colours: Record<string, string> = {}, instances?: InstanceInput[], tree?: StepTree, faces?: FilamentColours): Promise<StepResult> {
+    this.ensureShown();
     const faceStyles = (own: BuiltPart | undefined, shape: Shape3D) => (own && faces?.faceAppearance[own.id]?.length ? this.colouredFaces(own.shape, shape, faces.faceAppearance[own.id]) : undefined);
     const freeFaces = (list: { face: Face }[] | undefined) => list?.forEach((f) => f.face.delete());
     const styled: { face: Face }[][] = [];
@@ -9546,6 +9579,28 @@ export class GeometryEngine {
     return { hits: this.meshes.hits, misses: this.meshes.misses, size: this.meshes.size };
   }
 
+  /**
+   * Parts whose mesh came from the cache: their shapes haven't been meshed for the view. OpenCascade's later work on a
+   * shape (cuts in the clash check, sections…) can depend on whether it holds its view mesh (its boxes are worked out
+   * from it), and every part always used to hold it after a rebuild — so they're meshed for the view, exactly as a
+   * rebuild would have, before any other request works on them (`ensureShown`).
+   */
+  private unshown = new WeakSet<Shape3D>();
+
+  /** Mesh for the view the parts whose mesh came from the cache (see `unshown`), before working on them. */
+  private ensureShown(only?: BuiltPart[]): void {
+    const all = only ?? [...this.parts, ...[...this.contextBuilds.values()].flatMap((b) => b.parts)];
+    for (const p of all) {
+      if (!this.unshown.has(p.shape)) continue;
+      this.unshown.delete(p.shape);
+      try {
+        p.shape.mesh(MESH_TOLERANCES.display);
+      } catch {
+        // (As meshing it for the view would have failed then too.)
+      }
+    }
+  }
+
   private cachedPartMesh(p: BuiltPart): PartMesh {
     this.lastVolume = null;
     if (!this.meshCacheOn) return this.makePartMesh(p);
@@ -9564,6 +9619,8 @@ export class GeometryEngine {
         };
         if (this.keepDisplayMeshes) displayMeshes.set(p.shape, { vertices: mesh.vertices.slice(), triangles: mesh.triangles.slice(), faceGroups: mesh.faceGroups });
         if (volume !== undefined) this.lastVolume = { shape: p.shape, volume };
+        // Not meshed here: it is before anything else works on it (see ensureShown).
+        this.unshown.add(p.shape);
         return mesh;
       }
     } catch {
