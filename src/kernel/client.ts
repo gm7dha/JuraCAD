@@ -23,7 +23,7 @@ export class KernelClient {
   private idleWaiters: (() => void)[] = [];
 
   constructor() {
-    this.worker = new Worker(new URL("./kernel.worker.ts", import.meta.url), { type: "module", name: "juracad-geometry" });
+    this.worker = new Worker(new URL("./kernel.worker.ts", import.meta.url), { type: "module", name: `juracad-geometry${rebuildCacheOff() ? " no-rebuild-cache" : ""}` });
 
     let markReady: () => void;
     let markFailed: (e: Error) => void;
@@ -208,4 +208,16 @@ export function mergeRebuilds(earlier: RebuildResult, later: RebuildResult): Reb
     rebuilt: [...later.rebuilt, ...keep],
     parts: [...later.parts, ...earlier.parts.filter((p) => keep.includes(p.studioId ?? "main"))],
   };
+}
+
+/**
+ * For finding problems: `?noRebuildCache` in the page's address (or localStorage `juracad.noRebuildCache` = "1")
+ * builds every Part Studio from scratch and meshes every part afresh (see engine.ts `incrementalOn`, `meshCacheOn`).
+ */
+function rebuildCacheOff(): boolean {
+  try {
+    return new URLSearchParams(globalThis.location?.search ?? "").has("noRebuildCache") || globalThis.localStorage?.getItem("juracad.noRebuildCache") === "1";
+  } catch {
+    return false;
+  }
 }

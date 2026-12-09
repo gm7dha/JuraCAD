@@ -18,6 +18,11 @@ const ctx = self as unknown as {
 const engine = new GeometryEngine();
 // The 3D print panel's check reuses the meshes the view is shown with.
 engine.keepDisplayMeshes = true;
+// Asked to keep nothing between rebuilds (for finding problems: see client.ts `rebuildCacheOff`).
+if (String((self as unknown as { name?: string }).name ?? "").includes("no-rebuild-cache")) {
+  engine.incrementalOn = false;
+  engine.meshCacheOn = false;
+}
 
 const ready = (async () => {
   const OC = await opencascade({ locateFile: () => opencascadeWasm });

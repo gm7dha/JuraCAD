@@ -154,6 +154,8 @@ describe("a threaded hole drilled into two parts", () => {
     for (const p of engine!.check("normal").parts) expect(p.geometryValid).toBe(true);
     // Rebuilt (nothing changed): the remembered results, part by part — taken from the cache, not cut again.
     expect(engine!.threadedReused).toBe(0);
+    // (From scratch: built on from the last build, the hole wouldn't be drilled again at all.)
+    engine!.incrementalOn = false;
     const again = engine!.rebuild(features);
     expect(again.featureErrors).toEqual({});
     expect(engine!.threadedReused).toBe(1);
