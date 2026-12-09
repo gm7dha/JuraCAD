@@ -7,7 +7,7 @@ import opencascadeWasm from "replicad-opencascadejs/wasm?url";
 import { setOC } from "replicad";
 
 import { describeError, GeometryEngine } from "./engine";
-import type { FromWorker, KernelResponseBody, ToWorker } from "./protocol";
+import { NO_REBUILD_CACHE, type FromWorker, type KernelResponseBody, type ToWorker } from "./protocol";
 import { printCheckTransfers, uniqueTransfers } from "./transfers";
 
 const ctx = self as unknown as {
@@ -18,11 +18,7 @@ const ctx = self as unknown as {
 const engine = new GeometryEngine();
 // The 3D print panel's check reuses the meshes the view is shown with.
 engine.keepDisplayMeshes = true;
-// Asked to keep nothing between rebuilds (for finding problems: see client.ts `rebuildCacheOff`).
-if (String((self as unknown as { name?: string }).name ?? "").includes("no-rebuild-cache")) {
-  engine.incrementalOn = false;
-  engine.meshCacheOn = false;
-}
+
 
 const ready = (async () => {
   const OC = await opencascade({ locateFile: () => opencascadeWasm });
@@ -38,6 +34,12 @@ ready.then(
 let queue: Promise<void> = ready.catch(() => undefined);
 
 ctx.onmessage = (event) => {
+  // Asked to keep nothing between rebuilds (for finding problems: see client.ts `rebuildCacheOff`).
+  if ((event.data as unknown as typeof NO_REBUILD_CACHE).noRebuildCache === true) {
+    engine.incrementalOn = false;
+    engine.meshCacheOn = false;
+    return;
+  }
   const { id, request } = event.data;
   queue = queue.then(async () => {
     try {

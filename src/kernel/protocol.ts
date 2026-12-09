@@ -436,6 +436,9 @@ export interface AssemblyCutsResult {
 /** Messages sent from the main thread to the worker. */
 export type ToWorker = { id: number; request: KernelRequest };
 
+/** Sent to the worker first, when the app is asked to keep nothing between rebuilds (client.ts `rebuildCacheOff`). */
+export const NO_REBUILD_CACHE = { noRebuildCache: true } as const;
+
 /** Messages sent from the worker back to the main thread. */
 export type FromWorker =
   | { kind: "ready" }

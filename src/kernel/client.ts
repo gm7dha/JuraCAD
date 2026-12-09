@@ -6,6 +6,7 @@ import type { BreakOutRequest, SectionRequest } from "../drawing/sections";
 import type { PrintPartResult } from "../model/printCheck";
 import type { LaserOutline, LaserSource } from "../laser/sources";
 import type { AssemblyCutsResult, CheckResult, ContactMeasure, DeleteFaceBlockers, ExportResult, FilamentColours, InstanceInput, Measurement, PartMesh, PrintCheckPart, PrintCheckSettings, PrintExportResult, StepResult, StepTree, StudioInput, ThreeMfResult, ViewProjection, FromWorker, KernelRequest, KernelResponseBody, RebuildResult, ToWorker } from "./protocol";
+import { NO_REBUILD_CACHE } from "./protocol";
 
 /**
  * Main-thread handle on the geometry worker. Every call returns a promise.
@@ -23,7 +24,9 @@ export class KernelClient {
   private idleWaiters: (() => void)[] = [];
 
   constructor() {
-    this.worker = new Worker(new URL("./kernel.worker.ts", import.meta.url), { type: "module", name: `juracad-geometry${rebuildCacheOff() ? " no-rebuild-cache" : ""}` });
+    this.worker = new Worker(new URL("./kernel.worker.ts", import.meta.url), { type: "module", name: "juracad-geometry" });
+    // Keep nothing between rebuilds, when asked (handled by the worker before any request).
+    if (rebuildCacheOff()) this.worker.postMessage(NO_REBUILD_CACHE);
 
     let markReady: () => void;
     let markFailed: (e: Error) => void;

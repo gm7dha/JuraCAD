@@ -404,20 +404,26 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   The engine (`rebuildStudios`) rebuilds only studios whose features/variables/part names changed and returns
   just their meshes; the client carries skipped results forward and the store merges by `studioId`.
 - Faster rebuilds (all results identical to building from scratch). Mesh cache (`src/kernel/meshCache.ts`): a part's
-  display mesh (+ face/edge refs, volume) is kept by its shape's KEY — a 128-bit hash of OpenCascade's BRep text (after
-  `BRepTools.Clean`, the free/modified/checked flags masked, `canonicalText`), worked out once per shape object BEFORE it's
-  meshed (meshing adds 2D curves on flat faces in place, changing the text) and passed to clones (`keyOf`/`sameKey`); on a
-  hit the face/edge ids (per-run labels) are put back from the new shape by explorer order. `sharedMeshes` (module-level,
-  ≤ `MOST_FLOATS` 32M numbers, oldest first) is shared by every engine (the extension's two); `check()` keeps each part's
-  findings and pairs' overlaps the same way (`partChecks`/`pairOverlaps`). Incremental rebuilds (`src/kernel/rebuildCache.ts`
+  display mesh (+ face/edge refs, volume) is kept by its shape's KEY — a 128-bit hash of OpenCascade's BRep text (the
+  free/modified/checked flags masked, `canonicalText`), worked out once per shape object BEFORE it's meshed (meshing adds 2D
+  curves on flat faces in place, changing the text) and passed to clones (`keyOf`/`sameKey`); on a hit the face/edge ids
+  (per-run labels) are put back from the new shape by explorer order. A hit leaves the shape unmeshed, but OpenCascade's later
+  work depends on the view mesh being on it (its boxes come from it: a clash check's cut gave 0 without it), so such parts
+  are in `unshown` and meshed for the view by `ensureShown` at the top of every public method that works on parts (check:
+  only parts/pairs it really works out). `sharedMeshes` (module-level, ≤ `MOST_FLOATS` 32M numbers, oldest first) is
+  shared by every engine (the extension's two); `check()` keeps each part's findings and pairs' overlaps the same way
+  (`partChecks`/`pairOverlaps`) — a part found there is still meshed at the check's quality, as checking always left it. Incremental rebuilds (`src/kernel/rebuildCache.ts`
   pure, engine `BuildState`/`StepPlan`/`BuildChain`): featureSteps saves everything it has made (parts deep-copied with cloned
   shapes — shared TShapes —, tools, curves, links, warnings, notes, followed frames, measured values, scope, FaceMakers via
-  `saveState`/`fromState`, counters, sketches/moved maps, the followed-prefix of the list) just before chosen features
+  `saveState`/`fromState`, counters, sketches/moved maps, the followed-prefix of the list, the scope entries measured
+  variables added) just before chosen features
   (`keptPlaces`: where this build differs from the last, the last 4 edited places, the end, n−1/2/4/8…); the next build of
-  that studio restores the latest state k whose features 0…k−1 have the same JSON, the same `globalKey` (the build key
-  less features + every scope name + values of variables the prefix names) and the same `lens` (later patterns/mirrors
+  that studio restores the latest state k whose features 0…k−1 have the same JSON, the same `globalKey` (`base`: suffix,
+  contexts, Derived/context sources' keys, measured names in all studios — not part names, applied after the loop, nor
+  variables — + every scope name + values of variables the prefix names) and the same `lens` (later patterns/mirrors
   repeating prefix features, later features the prefix names by id, all variable features) and goes on from feature k.
-  Sketch snap lists of the prefix come from the chain (`snap.features` re-pointed). States are freed with their chain;
+  Restored part and tool shapes get `BRepTools.Clean` (the view mesh off, as a build from scratch has them). Sketch snap
+  lists of the prefix come from the chain (`snap.features`/`shared` re-pointed). States are freed with their chain;
   ≤ `MOST_STATES` 60 in all (studios built longest ago drop first), all dropped past 3 GB of WASM memory. Switches:
   `engine.incrementalOn` / `meshCacheOn` (a throw in a rebuild turns incremental off for good, `rebuildFailed`); the app's
   `?noRebuildCache` (or localStorage `juracad.noRebuildCache` = "1") starts the worker with both off. `lastStarts` = where
