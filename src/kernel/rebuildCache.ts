@@ -83,6 +83,22 @@ export function prefixKeys(base: string, scope: Record<string, number>, words: r
   };
 }
 
+/**
+ * Whether a feature id is mentioned in `text`: not inside a longer word before it, nor followed by a letter or digit
+ * ("f1" isn't in "f12"); a "_" after it still counts ("f9_p3" is an item of sketch f9 — cautious, as is "~2", "@…").
+ */
+export function mentionsId(text: string, id: string): boolean {
+  if (!id) return false;
+  let at = text.indexOf(id);
+  while (at >= 0) {
+    const before = at > 0 ? text[at - 1] : "";
+    const after = text[at + id.length] ?? "";
+    if (!/[\p{L}\p{N}_]/u.test(before) && !/[\p{L}\p{N}]/u.test(after)) return true;
+    at = text.indexOf(id, at + 1);
+  }
+  return false;
+}
+
 /** What features 0…k−1 can see of the features after them (see the file's note). */
 export function lens(features: readonly Feature[], texts: readonly string[], k: number): string {
   const prefix = texts.slice(0, k).join("\n");
@@ -92,7 +108,7 @@ export function lens(features: readonly Feature[], texts: readonly string[], k: 
   for (let i = k; i < features.length; i++) {
     const f = features[i];
     for (const s of f.pattern?.sources ?? f.mirror?.sources ?? []) if (ids.has(s)) repeated.add(s);
-    if (prefix.includes(f.id)) referred.push([i - k, texts[i]]);
+    if (mentionsId(prefix, f.id)) referred.push([i - k, texts[i]]);
   }
   const variables = features.filter((f) => f.type === "variable").map((f) => [f.id, f.name, !!f.suppressed, f.measured?.name ?? null]);
   return JSON.stringify([[...repeated].sort(), referred, variables]);

@@ -97,4 +97,29 @@ describe("incremental rebuilds, stopped and moved", () => {
       kept.dispose();
     }
   }, 600_000);
+
+  it("keeps no states once OpenCascade's memory is past the limit", () => {
+    const engineClass = GeometryEngine as unknown as { MOST_MEMORY: number };
+    const most = engineClass.MOST_MEMORY;
+    const kept = new GeometryEngine();
+    try {
+      const a = feature("box", { width: 10, depth: 10, height: 10 });
+      const b = feature("box", { width: 5, depth: 5, height: 5, x: 20 });
+      kept.rebuild([a, b]);
+      kept.rebuild([a, { ...b, params: { ...b.params, width: "6" } }]);
+      expect(kept.lastStarts.main).toBeGreaterThan(0);
+      engineClass.MOST_MEMORY = 1;
+      kept.rebuild([a, { ...b, params: { ...b.params, width: "7" } }]);
+      expect(kept.lastStarts.main).toBe(0);
+      engineClass.MOST_MEMORY = most;
+      // (Memory never shrinks: it stays off.)
+      const r = kept.rebuild([a, { ...b, params: { ...b.params, width: "8" } }]);
+      expect(kept.lastStarts.main).toBe(0);
+      expect(r.parts.length).toBe(2);
+      expect((kept as unknown as { chains: Map<string, unknown> }).chains.size).toBe(0);
+    } finally {
+      engineClass.MOST_MEMORY = most;
+      kept.dispose();
+    }
+  });
 });

@@ -424,7 +424,7 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   repeating prefix features, later features the prefix names by id, all variable features) and goes on from feature k.
   Restored part and tool shapes get `BRepTools.Clean` (the view mesh off, as a build from scratch has them). Sketch snap
   lists of the prefix come from the chain (`snap.features`/`shared` re-pointed). States are freed with their chain;
-  ≤ `MOST_STATES` 60 in all (studios built longest ago drop first), all dropped past 3 GB of WASM memory. Switches:
+  ≤ `MOST_STATES` 60 in all (studios built longest ago drop first); past `MOST_MEMORY` 3 GB of WASM memory (`wasmBytes`: Module.wasmMemory, else the heap views; unknown = counts only) all are dropped and none saved again (`statesOff`, `memoryFull`). `lens` finds later features' ids by `mentionsId` (not inside a longer word; a "_" after still counts). Before a studio is built, the parts of the studios it derives from / uses in context are meshed for the view (`ensureShown`), as without the mesh cache. Switches:
   `engine.incrementalOn` / `meshCacheOn` (a throw in a rebuild turns incremental off for good, `rebuildFailed`); the app's
   `?noRebuildCache` (or localStorage `juracad.noRebuildCache` = "1") starts the worker with both off. `lastStarts` = where
   each studio's last build started (0 = scratch). Tests that count cache work (threadedReused) set `incrementalOn = false`.

@@ -3,7 +3,8 @@
  * prefix, from each feature's words worked out once — so a big imported file's JSON isn't searched again per feature.
  */
 import { describe, expect, it } from "vitest";
-import { globalKey, prefixKeys, wordsIn } from "../src/kernel/rebuildCache";
+import { globalKey, lens, mentionsId, prefixKeys, wordsIn } from "../src/kernel/rebuildCache";
+import type { Feature } from "../src/model/types";
 import { seeded } from "./support/randomEdits";
 
 describe("incremental rebuild keys", () => {
@@ -38,5 +39,21 @@ describe("incremental rebuild keys", () => {
     // (globalKey for each of these took ~16 s in all.)
     for (let i = 0; i <= texts.length; i++) expect(a(i)).toBe(b(i));
     expect(a(texts.length)).toBe(globalKey("B", scope, texts, texts.length));
+  });
+
+  it("a later feature counts as named by an earlier one only by its whole id", () => {
+    expect(mentionsId('{"sketchRef":"f12"}', "f1")).toBe(false);
+    expect(mentionsId('{"sketchRef":"f12"}', "f12")).toBe(true);
+    expect(mentionsId('{"partId":"f9~2"}', "f9")).toBe(true);
+    expect(mentionsId('{"item":"f9_p3"}', "f9")).toBe(true);
+    expect(mentionsId('{"id":"xf9"}', "f9")).toBe(false);
+    const f = (id: string, extra = {}) => ({ id, name: id, type: "box", ...extra }) as unknown as Feature;
+    const a = [f("f1", { sketchRef: "f12" }), f("f2"), f("f12")];
+    const texts = a.map((x) => JSON.stringify(x));
+    const b = [a[0], f("f2", { params: { width: "3" } }), a[2]];
+    // f2 changed, but the first feature names only f12: the state before f2 still holds.
+    expect(lens(b, b.map((x) => JSON.stringify(x)), 1)).toBe(lens(a, texts, 1));
+    const c = [a[0], a[1], f("f12", { params: { width: "3" } })];
+    expect(lens(c, c.map((x) => JSON.stringify(x)), 1)).not.toBe(lens(a, texts, 1));
   });
 });

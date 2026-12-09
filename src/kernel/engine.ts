@@ -2881,6 +2881,9 @@ export class GeometryEngine {
           const notBuilt = new Set<string>();
           // (Any left by a build stopped part-way are freed first.)
           this.contextParts.forEach((p) => p.shape.delete());
+          // Parts it uses from other Part Studios (Derived, in context) held their view mesh when it was built without the
+          // mesh cache: so they do now (a part whose mesh came from the cache isn't meshed yet; see ensureShown).
+          this.ensureShown(sourcesOf(studio).flatMap((id) => this.sourceBuild(id)?.parts ?? []));
           this.contextParts = studio.contexts?.length && usesContext(studio) ? this.placeContextParts(studio.contexts, notBuilt) : [];
           setCurrentScope(studio.variables ?? variables);
           // What each sketch could snap to is kept (cheaply) for when one is opened — not for other configurations.
@@ -3885,8 +3888,40 @@ export class GeometryEngine {
   /** At most this many states kept in all (each holds its own handles on every part's shape at that point). */
   static readonly MOST_STATES = 60;
 
+  /** OpenCascade's memory (bytes) past which no states are kept at all (WebAssembly's memory never shrinks). */
+  static readonly MOST_MEMORY = 3 * 1024 ** 3;
+  /** Set once OpenCascade's memory passed MOST_MEMORY: no more states are saved (they'd only be dropped again). */
+  private statesOff = false;
+
+  /** How much memory OpenCascade has taken (bytes), or null when it can't be told. */
+  private static wasmBytes(): number | null {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const oc = getOC() as any;
+      // (replicad-opencascadejs sets Module.wasmMemory; older Emscripten builds have only the heap views.)
+      const buffer = oc.wasmMemory?.buffer ?? oc.HEAPU8?.buffer ?? oc.HEAP8?.buffer;
+      return typeof buffer?.byteLength === "number" ? buffer.byteLength : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Past MOST_MEMORY: every kept state dropped and none saved from now on (true). Unknown memory: counts only. */
+  private memoryFull(): boolean {
+    if (!this.statesOff) {
+      const bytes = GeometryEngine.wasmBytes();
+      if (bytes === null || bytes <= GeometryEngine.MOST_MEMORY) return false;
+      this.statesOff = true;
+    }
+    this.dropChains();
+    return true;
+  }
+
   private planBuild(studio: StudioInput, base: string): StepPlan | null {
-    if (!this.incrementalOn) return null;
+    if (!this.incrementalOn || this.memoryFull()) {
+      this.lastStarts[studio.id] = 0;
+      return null;
+    }
     try {
       const features = studio.features;
       const texts = featureTexts(features);
@@ -3964,18 +3999,7 @@ export class GeometryEngine {
 
   /** Keep within MOST_STATES (the Part Studios built longest ago lose theirs first) and within the memory OpenCascade has. */
   private trimChains(latest: string): void {
-    const tooBig = (() => {
-      try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        return ((getOC() as any).wasmMemory?.buffer?.byteLength ?? 0) > 3 * 1024 ** 3;
-      } catch {
-        return false;
-      }
-    })();
-    if (tooBig) {
-      this.dropChains();
-      return;
-    }
+    if (this.memoryFull()) return;
     // Most recently built last.
     const c = this.chains.get(latest);
     if (c) {
