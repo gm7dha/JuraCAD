@@ -7,7 +7,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { GeometryEngine } from "../src/kernel/engine";
 import type { PartMesh, StudioInput } from "../src/kernel/protocol";
 import type { Feature } from "../src/model/types";
-import { planeOnFace } from "../src/sketch/planes";
 import { extrudeFeature, feature, loadOpenCascade, rectSketch, sketchFeature } from "./support/engineHelpers";
 import { everythingDesign } from "./support/rebuildDesigns";
 import { comparablePart, firstDifference } from "./support/compareBuilds";
@@ -19,7 +18,7 @@ function studiosFor(main: Feature[], blockId: string, top: PartMesh["faceRefs"][
   const derived: Feature = { ...feature("derived", { x: 0, y: 0, z: 40 }), id: "d1", name: "Derived 1", derived: { studioId: "main", partId: blockId } };
   const cut: Feature = { ...feature("cylinder", { diameter: 5, height: 80, x: 20, y: 20, z: 0 }, "remove"), id: "d2", name: "Cut" };
   const ctxPart = "ctx:c1:k1";
-  const onCtx = sketchFeature({ ...planeOnFace([0, 0, 1], [0, 0, 12], "context top"), face: { partId: ctxPart, ref: top } }, rectSketch(2, 2, 6, 6));
+  const onCtx = sketchFeature({ kind: "face", origin: [0, 0, 12], u: [1, 0, 0], v: [0, 1, 0], label: "context top", face: { partId: ctxPart, ref: top } }, rectSketch(2, 2, 6, 6));
   const pad: Feature = { ...extrudeFeature(onCtx.id, 3), id: "c3" };
   const ps3 = [{ ...onCtx, id: "c2" }, { ...pad, sketchRef: "c2" }];
   return [

@@ -83,7 +83,7 @@ export function everythingDesign(engine: GeometryEngine, threads = true): Design
   const faceAt = (n: [number, number, number]) => seen.faceRefs.find((f) => f.surface === "PLANE" && Math.hypot(f.normal[0] - n[0], f.normal[1] - n[1], f.normal[2] - n[2]) < 1e-6)!;
   const measured: Feature = { ...feature("variable", {}), measured: { name: "wide", kind: "distance", targets: [{ partId: block.id, ref: faceAt([-1, 0, 0]) }, { partId: block.id, ref: faceAt([1, 0, 0]) }] } };
   const top = faceAt([0, 0, 1]);
-  const onTop = sketchFeature({ ...planeOnFace([0, 0, 1], [0, 0, 12], "top"), face: { partId: block.id, ref: top } }, rectSketch(5, 5, 10, 8));
+  const onTop = sketchFeature({ kind: "face", origin: [0, 0, 12], u: [1, 0, 0], v: [0, 1, 0], label: "top", face: { partId: block.id, ref: top } }, rectSketch(5, 5, 10, 8));
   const boss: Feature = { ...feature("extrude", { depth: "wide / 10" }, "add"), sketchRef: onTop.id, extrude: { end: "blind", flip: false }, apart: true };
   let pts = emptySketch();
   for (const [x, y] of [[40, 10], [40, 30]]) pts = addPoint(pts, { x, y }).sketch;
