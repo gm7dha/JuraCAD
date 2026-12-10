@@ -156,6 +156,10 @@ export interface IslandPresetValues {
   /** The room (mm) left round the puzzle in a base's window (missing: the one kept in the browser, else the usual). An older
    *  preset's `baseFit` (v0.149–v0.152's "base fit gap") means something else and is left out. */
   baseRoom?: number;
+  /** The name typed for the base's engraving (missing: the window's suggestion). */
+  baseName?: string;
+  /** The details line typed for the base's engraving (missing: the window's suggestion). */
+  baseDetails?: string;
   /** A list island's nearby small islands taken in. */
   nearby: string[];
   /**
@@ -175,6 +179,10 @@ export interface IslandPresetValues {
   /** The list island the preset was saved with, when this JuraCAD's list no longer has it (`islandId` is then the usual one). */
   gone?: string;
 }
+
+/** The longest name and details line typed for a base's engraving (characters; JuraCUT's own boxes take 60 and 160). */
+export const BASE_NAME_MOST = 60;
+export const BASE_DETAILS_MOST = 160;
 
 /** The Island puzzle window's own starting choices. */
 export const ISLAND_PRESET_USUAL: IslandPresetValues = {
@@ -247,6 +255,8 @@ export function readIslandValues(v: unknown): IslandPresetValues {
     ...(typeof r.seaTop === "number" && r.seaTop >= 1.5 && r.seaTop <= 25 ? { seaTop: r.seaTop } : {}),
     ...(typeof r.seaStep === "number" && r.seaStep >= 0.2 && r.seaStep <= 5 ? { seaStep: r.seaStep } : {}),
     ...(typeof r.baseRoom === "number" && r.baseRoom >= LEAST_BASE_ROOM && r.baseRoom <= MOST_BASE_ROOM ? { baseRoom: r.baseRoom } : {}),
+    ...(typeof r.baseName === "string" && r.baseName.length <= BASE_NAME_MOST ? { baseName: r.baseName } : {}),
+    ...(typeof r.baseDetails === "string" && r.baseDetails.length <= BASE_DETAILS_MOST ? { baseDetails: r.baseDetails } : {}),
     nearby: withFirstNearby(strings(r.nearby, 50).filter((id) => nearbyKnown.has(id)), islandId, Array.isArray(r.nearbyOff) ? strings(r.nearbyOff, 50) : null),
     ...(Array.isArray(r.nearbyOff) ? { nearbyOff: strings(r.nearbyOff, 50).filter((id) => nearbyKnown.has(id)) } : {}),
     detail: oneOf(r.detail, DETAILS, u.detail),

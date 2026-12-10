@@ -27,8 +27,9 @@ export interface OsmData {
    */
   lines: { kind: OsmLineKind; name?: string; pts: LatLon[]; highway?: string; hike?: true; id?: string; ref?: string }[];
   /** Closed shapes: the first ring is the outline, any more are islands in it. `flowing`: a river's or canal's water, not a loch's. */
-  shapes: { kind: OsmShapeKind; name?: string; rings: LatLon[][]; flowing?: true }[];
-  names: { kind: OsmNameKind; text: string; at: LatLon }[];
+  shapes: { kind: OsmShapeKind; name?: string; rings: LatLon[][]; flowing?: true; depth?: number }[];
+  /** `place`: a place name's kind on the map (town, village, hamlet…), for choosing the most fitting one. */
+  names: { kind: OsmNameKind; text: string; at: LatLon; place?: string }[];
   /** Council, county and parish boundaries (`admin_level`: 4 nations, 6 counties and council areas, 8 districts, 10 parishes). */
   boundaries: { level: number; pts: LatLon[] }[];
   /** Each boundary's name, where the map puts its label (or its main town). */
@@ -297,7 +298,7 @@ export function readOsm(text: string): OsmData {
   }
   for (const { at, tags } of nodeTags) {
     const kind = tags.name ? nameKind(tags) : null;
-    if (kind) data.names.push({ kind, text: kind === "peak" ? peakText(tags) : tags.name, at });
+    if (kind) data.names.push({ kind, text: kind === "peak" ? peakText(tags) : tags.name, at, ...(kind === "place" ? { place: tags.place } : {}) });
   }
   return data;
 }
@@ -305,6 +306,9 @@ export function readOsm(text: string): OsmData {
 function shapeOf(kind: OsmShapeKind, tags: Tags, rings: LatLon[][]): OsmData["shapes"][number] {
   const s: OsmData["shapes"][number] = { kind, name: tags.name, rings };
   if (kind === "water" && isFlowing(tags)) s.flowing = true;
+  // How deep the loch is, when the map says (a base's details line can give it).
+  const depth = kind === "water" ? Number.parseFloat((tags.depth ?? tags.maxdepth ?? tags["max_depth"] ?? "").replace(",", ".")) : NaN;
+  if (Number.isFinite(depth) && depth > 0 && depth < 2000) s.depth = depth;
   return s;
 }
 

@@ -40,8 +40,8 @@ import { sendPuzzleBase } from "./juraLinkApp";
 import { loopsBox } from "../terrain/footprint";
 import { BASE_ROOM, BASE_ROOM_KEY, LEAST_BASE_ROOM, MOST_BASE_ROOM, readBaseRoom } from "../terrain/baseOutline";
 import { useBaseOutline } from "./baseOutlineRunner";
-import { latLonToGrid } from "../terrain/osGrid";
-import { peakFromLabel, puzzleCardDetails, type NamedPeak } from "../terrain/baseDetails";
+import { baseNamesQuery, baseWordsChoices, joinNames, listIsleWords, namesFromMap, NO_NAMES, type MapNames } from "../terrain/baseWords";
+import { BASE_DETAILS_MOST, BASE_NAME_MOST } from "../terrain/puzzlePresets";
 import { loadTerrainTile } from "./mountainTiles";
 import { amsSlotsOf, loadPrinter, printerBed, savePrinter } from "./printerSetting";
 import { ISLAND_COARSE, ISLAND_FLOOR, ISLAND_START, ISLAND_STEP, beatsKept, islandPrintsWell, mostPiecesSize, type CountedVerdict, type SearchResult, type SearchStep } from "../terrain/mostPieces";
@@ -153,6 +153,17 @@ const NO_NEARBY: ReadonlySet<string> = new Set<string>();
 /** The sea's height to sit flush in a base board when that's first ticked (mm): the 3 mm frame JuraCUT's base starts with. */
 const FLUSH_USUAL = 3;
 const areaKey = (a: Area) => `${a.sw.e},${a.sw.n},${a.width},${a.height}`;
+
+/** The base's words typed this session, by the place they were typed for (a list isle, a grid reference and size, a map file). */
+const typedWords = new Map<string, BaseTyped>();
+interface BaseTyped {
+  name?: string;
+  details?: string;
+}
+const wordsKeyOf = (source: Source, islandId: string, ref: string, km: [number, number], osmName: string | undefined) =>
+  source === "island" ? `isle:${islandId}` : source === "ref" ? `ref:${ref.trim().toUpperCase()}|${km[0]}x${km[1]}` : `osm:${osmName ?? ""}`;
+/** Names fetched for a base's words this session, by area ("asking" while the answer is on its way). */
+const fetchedNames = new Map<string, MapNames | "asking" | "failed">();
 
 /** The room round the puzzle in a base's window kept in the browser (null when there's none or it can't be read). */
 function storedBaseRoom(): string | null {
@@ -682,6 +693,8 @@ export function IslandPuzzleDialog() {
     ...(flush ? { seaTop } : {}),
     ...(stepOn ? { seaStep } : {}),
     baseRoom,
+    ...(typed.name !== undefined ? { baseName: typed.name } : {}),
+    ...(typed.details !== undefined ? { baseDetails: typed.details } : {}),
     nearby: [...nearby],
     nearbyOff: [...nearbyAtFirst(ISLANDS.find((i) => i.id === islandId)?.only)].filter((id) => !nearby.has(id)),
     detail,
@@ -710,6 +723,12 @@ export function IslandPuzzleDialog() {
     setStepOn(v.seaStep !== undefined);
     if (v.seaStep !== undefined) setSeaStep(v.seaStep);
     if (v.baseRoom !== undefined) setBaseRoom(v.baseRoom);
+    // The base's words, for the place the preset is of (none kept: the suggestions).
+    const words: BaseTyped = { ...(v.baseName !== undefined ? { name: v.baseName } : {}), ...(v.baseDetails !== undefined ? { details: v.baseDetails } : {}) };
+    const key = wordsKeyOf(v.source, v.islandId, v.ref, v.km, osmFile?.name);
+    if (words.name !== undefined || words.details !== undefined) typedWords.set(key, words);
+    else typedWords.delete(key);
+    if (key === wordsKey) setTyped(words);
     setDetail(v.detail);
     setMarks(v.marks);
     setTowerOff(v.towerOff);
@@ -900,17 +919,67 @@ export function IslandPuzzleDialog() {
     rings.map((r) => r.map(([x, y]): [number, number] => [Math.round((x - box[0]) * 1000) / 1000, Math.round((y - box[1]) * 1000) / 1000]));
   // In one piece there are no gaps to close: the window is the model's own outline.
   const oneModel = !puzzle?.cells;
+  // The words engraved on the base: suggested from the map (a list isle: its card), each box typed over as wanted.
+  const wordsKey = wordsKeyOf(source, islandId, ref, km, osmFile?.name);
+  const [typed, setTyped] = useState<BaseTyped>(() => typedWords.get(wordsKey) ?? {});
+  useEffect(() => setTyped(typedWords.get(wordsKey) ?? {}), [wordsKey]);
+  const typeWords = (w: BaseTyped) => {
+    const next: BaseTyped = { ...typed, ...w };
+    typedWords.set(wordsKey, next);
+    setTyped(next);
+  };
+  const suggestAgain = () => {
+    typedWords.delete(wordsKey);
+    setTyped({});
+  };
+  // Names for an area round a grid reference (summits, places, lochs): fetched once per area; a map file has its own.
+  const [namesTick, setNamesTick] = useState(0);
+  const namesArea = source === "ref" && loaded && puzzle ? loaded.area : null;
+  const namesKey = namesArea ? areaKey(namesArea) : "";
+  useEffect(() => {
+    if (!namesArea || fetchedNames.has(namesKey)) return;
+    const query = baseNamesQuery(namesArea.sw, namesArea.width, namesArea.height);
+    if (!query) return;
+    fetchedNames.set(namesKey, "asking");
+    setNamesTick((t) => t + 1);
+    overpassMap(query, "names")
+      .then((d) => fetchedNames.set(namesKey, namesFromMap(d)))
+      .catch(() => fetchedNames.set(namesKey, "failed"))
+      .finally(() => setNamesTick((t) => t + 1));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [namesKey]);
+  const namesFetched = namesKey ? fetchedNames.get(namesKey) : undefined;
+  const baseChoices = useMemo(() => {
+    if (!puzzle) return [];
+    const o = puzzle.origin ?? used?.sw ?? loaded?.area.sw ?? { e: 0, n: 0 };
+    const box = { sw: o, width: puzzle.width / puzzle.k, height: puzzle.height / puzzle.k, high: puzzle.high };
+    if (source === "island") {
+      const isl = ISLANDS.find((i) => i.id === islandId);
+      return [listIsleWords(isl?.title ?? isl?.name ?? loaded?.area.name ?? "Island", islandId, baseWordsChoices(box, NO_NAMES)[0].details)];
+    }
+    const fetched = namesFetched && typeof namesFetched === "object" ? namesFetched : NO_NAMES;
+    return baseWordsChoices(box, joinNames(namesFromMap(marksSource?.data), fetched));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [puzzle, source, islandId, marksSource, loaded, namesFetched, namesTick]);
+  const baseFirst = baseChoices[0];
+  const baseName = typed.name ?? baseFirst?.name ?? "";
+  const baseDetailsLine = typed.details ?? baseFirst?.details ?? "";
+  const namesNote =
+    source !== "ref"
+      ? ""
+      : namesFetched === "asking"
+        ? "Looking up names on the map for the suggestions…"
+        : namesFetched === "failed"
+          ? "Names couldn't be fetched from OpenStreetMap just now, so the suggestions use only the summits JuraCAD knows."
+          : namesArea && !baseNamesQuery(namesArea.sw, namesArea.width, namesArea.height)
+            ? "The area is too big to look up names on the map: the suggestions use only the summits JuraCAD knows."
+            : "";
   const makeBase = () => {
     if (!puzzle || (!oneModel && !baseShape)) return;
     // As built and pushed together, both with the room round them (so the pushed size is never bigger).
     const builtBox = baseBuilt ? loopsBox(baseBuilt) : null;
     const windows = baseBuilt && builtBox ? atOrigin(baseBuilt, builtBox) : oneModel && shape && shapeBox ? atOrigin(shape, shapeBox) : null;
-    const o = puzzle.origin ?? used?.sw ?? loaded?.area.sw ?? { e: 0, n: 0 };
-    // Named summits on the map file / the map fetched, besides the ones the app knows (the cards' and the well-known).
-    const mapPeaks = (marksSource?.data.names ?? []).flatMap((m): NamedPeak[] => {
-      const p = m.kind === "peak" ? peakFromLabel(m.text, latLonToGrid(m.at)) : null;
-      return p ? [p] : [];
-    });
+    const edited = (["name", "details"] as const).filter((k) => typed[k] !== undefined && typed[k]!.trim() !== baseFirst?.[k]);
     void sendPuzzleBase({
       width: baseShape ? baseShape.width : Math.round(finished[0] * 100) / 100,
       height: baseShape ? baseShape.height : Math.round(finished[1] * 100) / 100,
@@ -919,8 +988,9 @@ export function IslandPuzzleDialog() {
       ...(baseShape
         ? { pushed: { width: baseShape.pushedWidth, height: baseShape.pushedHeight, ...(pushedShape && pushedBox ? { windows: atOrigin(pushedShape, pushedBox) } : {}) } }
         : {}),
-      name: (source === "island" ? ISLANDS.find((i) => i.id === islandId)?.title : undefined) ?? loaded?.area.name ?? "Island",
-      details: puzzleCardDetails(o, puzzle.width / puzzle.k, puzzle.height / puzzle.k, puzzle.high, mapPeaks),
+      name: baseName.trim() || "Island",
+      details: baseDetailsLine.trim(),
+      ...(edited.length ? { edited } : {}),
       ...(source === "island" ? { islandId } : {}),
     });
   };
@@ -1478,6 +1548,47 @@ export function IslandPuzzleDialog() {
                       </p>
                     </>
                   )}
+                  <div className="base-words small">
+                    <label className="mountain-row">
+                      Name on the base{" "}
+                      <input type="text" value={baseName} maxLength={BASE_NAME_MOST} onChange={(e) => typeWords({ name: e.target.value })} aria-label="Name on the base" style={{ width: "16em" }} />
+                    </label>
+                    <label className="mountain-row">
+                      Details line{" "}
+                      <input type="text" value={baseDetailsLine} maxLength={BASE_DETAILS_MOST} onChange={(e) => typeWords({ details: e.target.value })} aria-label="Details line" style={{ width: "26em" }} />
+                    </label>
+                    <div className="mountain-row">
+                      {baseChoices.length > 1 && (
+                        <select
+                          value=""
+                          aria-label="Other suggestions"
+                          onChange={(e) => {
+                            const c = baseChoices[Number(e.target.value)];
+                            if (c) typeWords({ name: c.name, details: c.details });
+                          }}
+                        >
+                          <option value="">Other suggestions…</option>
+                          {baseChoices.map((c, i) => (
+                            <option key={c.kind + i} value={i}>
+                              {c.label} — {c.details}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      {(typed.name !== undefined || typed.details !== undefined) && (
+                        <button type="button" className="text-button" onClick={suggestAgain}>
+                          Suggest again
+                        </button>
+                      )}
+                    </div>
+                    <span className="muted">
+                      {source === "island"
+                        ? "As on the island's card. "
+                        : "Suggested from the map — a loch the area is about, its highest named summit, the nearest place or the grid reference. "}
+                      Type over either to change it: JuraCUT engraves the name in Coast & Contour's capitals with a dash each side, and the details line under it.
+                      {namesNote ? ` ${namesNote}` : ""}
+                    </span>
+                  </div>
                   <button className="text-button" onClick={makeBase} disabled={!oneModel && !baseShape} title="Opens JuraCUT's “Base for a printed puzzle” with this size filled in">
                     Make a base in JuraCUT
                   </button>

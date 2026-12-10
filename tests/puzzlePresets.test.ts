@@ -72,6 +72,16 @@ describe("preset values", () => {
     expect("baseFit" in readIslandValues({ baseFit: 0.02 })).toBe(false);
   });
 
+  it("keep the base's typed name and details line, when sensible", () => {
+    const v = readIslandValues({ baseName: "Loch Ness", baseDetails: "57.3° N · 4.5° W · Loch Ness · 56 km²" });
+    expect(v.baseName).toBe("Loch Ness");
+    expect(v.baseDetails).toBe("57.3° N · 4.5° W · Loch Ness · 56 km²");
+    expect(readIslandValues(JSON.parse(JSON.stringify(v)))).toEqual(v);
+    expect("baseName" in readIslandValues({ baseName: 3 })).toBe(false);
+    expect("baseDetails" in readIslandValues({ baseDetails: "x".repeat(400) })).toBe(false);
+    expect("baseName" in readIslandValues({})).toBe(false);
+  });
+
   it("fall back to the window's usual ones when bad, missing or unknown", () => {
     expect(readIslandValues(null)).toEqual(ISLAND_PRESET_USUAL);
     expect(readIslandValues({ wibble: 3 })).toEqual(ISLAND_PRESET_USUAL);

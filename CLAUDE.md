@@ -2503,6 +2503,20 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   left out), from `NAMED_PEAKS` (the 12 cards' summits + peaks.ts) and the map's peaks (`peakFromLabel` of osm names
   "Name 1345 m"); none = "HIGHEST POINT <high> m". JuraCUT replaces it with the card's own line (and lettering) for isles
   with a card (its cardDetails.ts, by islandId — the list's ids are its public/brand names). Tests: tests/baseDetails.
+  The base's words are editable (the owner's wish: puzzles from a grid reference too): boxes "Name on the base" and
+  "Details line" by "Make a base in JuraCUT", filled from pure `src/terrain/baseWords.ts` and typed over freely
+  (`typedWords`, session only, by `wordsKeyOf` — list isle / grid ref + size / map file; presets `baseName`/`baseDetails`;
+  "Suggest again" forgets them; "Other suggestions…" puts a choice into both). List isles: their name + `CARD_LINES` (a copy
+  of JuraCUT's CARD_DETAILS — keep them the same). Other areas: `baseWordsChoices(box, names)`, best first — the loch the
+  area is about (`mainLoch`: ≥ `LOCH_SHARE` 15% of the box, or ≥ `CENTRED_LOCH_SHARE` 2% across its middle; lochs joined by
+  name) "57.3° N · 4.5° W · Loch Ness · 56 km²" (`areaWords` of the whole polygon) or "· 230 m deep" when OSM tags `depth`/
+  `maxdepth` (osm.ts keeps `shapes[].depth`); the highest named summit (`highestNamedPeak`) "· Ben Nevis 1,345 m"; the
+  nearest place (`names[].place` rank: towns beat farms, `PLACE_RANK`) with the summit/highest-point line; the grid
+  reference "NN 166 712" (`middleRef`). Names: `namesFromMap` of the map file / marks fetched, joined with one Overpass fetch
+  per grid-ref area (`baseNamesQuery`: named peaks/hills, places, named water; ≤ `NAMES_MOST` 130 km; `fetchedNames`). Sent
+  mixed case with " · " (JuraCUT's style), plus `PuzzleBaseInfo.edited` ("name"/"details": typed, not the suggestion), so
+  JuraCUT keeps typed details over the card line and an isle's artwork name only while the name is still the isle's.
+  Tests: tests/baseWords (fixture maps: a summit area, a loch with and without depth, nothing named → grid ref; parcel).
   Base shaped to the coast (the owner's wish): every non-rectangle puzzle (no sea, or a border of sea) carries
   `IslandPuzzle.footprint` (buildIsland's `puzzleFootprint`: all cells pieces own, signed field less the fit as `pieceMesh`
   makes it, traced by pure `src/terrain/footprint.ts` `traceField` (pieceMesh's squares/saddle rule), outside loops only,
