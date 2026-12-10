@@ -110,6 +110,12 @@ export interface PuzzleBaseInfo {
    * with: the window is cut exactly to them. Missing: older JuraCADs, sizes at the puzzle's own fit gap.
    */
   baseFit?: number;
+  /**
+   * The words the owner typed or chose in JuraCAD (not its own suggestion): "name" — engrave the name as typed (a list isle's
+   * own lettering only when it still reads as that isle's name); "details" — engrave the details line as typed, not the
+   * island card's. Missing (older JuraCADs): the name and details are JuraCAD's own.
+   */
+  edited?: ("name" | "details")[];
 }
 
 /** The most coast points sent (they're for a small engraved outline). */
@@ -155,6 +161,10 @@ export function readPuzzleBase(text: string): PuzzleBaseInfo | null {
   const windows = readWindows(r.windows);
   if (windows) out.windows = windows;
   if (typeof r.baseFit === "number" && Number.isFinite(r.baseFit) && r.baseFit >= 0 && r.baseFit <= 1) out.baseFit = r.baseFit;
+  if (Array.isArray(r.edited)) {
+    const edited = (["name", "details"] as const).filter((k) => (r.edited as unknown[]).includes(k));
+    if (edited.length) out.edited = edited;
+  }
   if (r.pushed && typeof r.pushed === "object") {
     const q = r.pushed as Record<string, unknown>;
     // Pushed together it can only be smaller than as built, and never by much.
