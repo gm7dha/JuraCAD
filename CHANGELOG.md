@@ -8,6 +8,11 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.159 — Your own words on a puzzle base
+- The Island puzzle window has **Name on the base** and **Details line** boxes by "Make a base in JuraCUT", filled in for you and free to change.
+- For a grid reference or a map file, JuraCAD suggests the words: a loch the area is about (with its depth if the map has it, else its area), the highest named summit, the nearest place, or the grid reference. "Other suggestions…" lists the rest.
+- What you type is kept for the session and saved in presets.
+
 ## v0.158 — Faster rebuilds
 - Changing a feature near the end of the list, undoing, or adding a feature is now nearly instant, even with springs and other slow shapes: JuraCAD picks up from just before the change instead of rebuilding everything.
 - Parts that come out the same aren't meshed for the view again, and their check results are kept, so Claude's "describe design" is quick too.
