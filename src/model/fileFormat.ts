@@ -55,6 +55,7 @@ export function serializeDocument(doc: JuraCADDocument, savedAt = new Date()): s
     ...(doc.libraryInserts?.length ? { libraryInserts: doc.libraryInserts } : {}),
     ...(doc.contexts?.length ? { contexts: doc.contexts } : {}),
     ...(doc.namedViews?.length ? { namedViews: doc.namedViews } : {}),
+    ...(doc.displayStates?.length ? { displayStates: doc.displayStates } : {}),
     // Saved versions go last (they're the bulk of a file that has them; each is packed, see versions.ts).
     ...(doc.versions?.length ? { versions: doc.versions } : {}),
   };
