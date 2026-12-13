@@ -314,6 +314,18 @@ export class SceneManager {
     return this.sketchPicksParts ? null : this.sketchControllerRaw;
   }
   private readonly frameListeners = new Set<() => void>();
+  /**
+   * Render on demand: the view is drawn only when something marked it (`requestRender`, any SceneManager method
+   * called outside a frame, a pointer/key/wheel event on the view, the camera moving). Idle = no frames drawn.
+   */
+  private dirty = true;
+  /** True while a frame is being worked out (calls made by the frame itself don't ask for another one). */
+  private inFrame = false;
+  /** The camera as last drawn (position, turn, zoom, frustum, size), so any camera change is drawn. */
+  private drawnCamera: number[] = [];
+  /** How many frames have been drawn (shown to the smoke test, to check the view is idle). */
+  framesDrawn = 0;
+  private readonly wakeEvents: [EventTarget, string, () => void][] = [];
 
   private width = 1;
   private height = 1;
@@ -468,6 +480,20 @@ export class SceneManager {
     this.controls.minZoom = 0.002;
     this.controls.maxZoom = 2000;
     this.controls.addEventListener("start", () => (this.animation = null));
+    this.controls.addEventListener("change", () => this.requestRender());
+
+    // Anything the pointer, keys or wheel do over the view may change what's shown (hover, previews, Shift's
+    // snapping): draw again. Generous on purpose — a frame too many is cheap, a frame missing shows stale things.
+    const wake = () => this.requestRender();
+    const listen = (target: EventTarget, type: string) => {
+      target.addEventListener(type, wake, { capture: true, passive: true });
+      this.wakeEvents.push([target, type, wake]);
+    };
+    for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "pointerleave", "pointerenter", "wheel", "dblclick", "contextmenu", "touchstart", "touchmove", "touchend"]) listen(container, type);
+    for (const type of ["keydown", "keyup", "resize", "focus", "blur"]) listen(window, type);
+    listen(document, "visibilitychange");
+    listen(el, "webglcontextrestored");
+    this.sketchLayer.onChange = wake;
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
@@ -1711,6 +1737,14 @@ export class SceneManager {
     return this.worldPerPixel();
   }
 
+  /**
+   * Ask for the view to be drawn again on the next animation frame (and its frame listeners run). Cheap: call it
+   * whenever anything shown may have changed.
+   */
+  requestRender(): void {
+    this.dirty = true;
+  }
+
   /** Called after every frame is drawn (used to keep HTML labels in place). */
   addFrameListener(fn: () => void): () => void {
     this.frameListeners.add(fn);
@@ -1755,6 +1789,9 @@ export class SceneManager {
 
   dispose(): void {
     cancelAnimationFrame(this.frame);
+    for (const [target, type, fn] of this.wakeEvents) target.removeEventListener(type, fn, { capture: true });
+    this.wakeEvents.length = 0;
+    this.sketchLayer.onChange = null;
     this.cornerDots?.geometry.dispose();
     this.cornerDots?.material.dispose();
     if (this.longPressTimer) clearTimeout(this.longPressTimer);
@@ -3499,8 +3536,36 @@ export class SceneManager {
 
   private loop = () => {
     this.frame = requestAnimationFrame(this.loop);
+    this.inFrame = true;
+    try {
+      this.frameStep();
+    } finally {
+      this.inFrame = false;
+    }
+  };
+
+  /** Called by every SceneManager method (see the end of this file): something may have changed, so draw again. */
+  /** (Internal: the wrapper round every method calls it.) */
+  touched(): void {
+    if (!this.inFrame) this.dirty = true;
+  }
+
+  /** The camera's state as numbers, to tell whether it moved since the last frame drawn. */
+  private cameraNow(): number[] {
+    const c = this.camera;
+    return [c.position.x, c.position.y, c.position.z, c.quaternion.x, c.quaternion.y, c.quaternion.z, c.quaternion.w, c.zoom, c.left, c.right, c.top, c.bottom, c.up.x, c.up.y, c.up.z, this.width, this.height];
+  }
+
+  private frameStep(): void {
+    // Animations (the view turning to a standard view, zoom to fit) keep asking for frames until they're done.
+    if (this.animation) this.dirty = true;
     this.stepAnimation(performance.now());
+    if (this.pendingMove) this.dirty = true;
     this.processHover();
+    const cam = this.cameraNow();
+    if (!this.dirty && cam.length === this.drawnCamera.length && cam.every((v, i) => v === this.drawnCamera[i])) return;
+    this.dirty = false;
+    this.drawnCamera = cam;
 
     // Keep labels and the origin triad a constant size on screen.
     const wpp = this.worldPerPixel();
@@ -3523,7 +3588,26 @@ export class SceneManager {
     this.renderer.render(this.scene, this.camera);
     this.viewCube.render(this.renderer, this.camera, this.width, this.height);
     for (const fn of this.frameListeners) fn();
-  };
+    this.framesDrawn++;
+  }
+}
+
+// Render on demand: every SceneManager method (setters, highlights, camera moves, picture saving…) marks the view to
+// be drawn again, unless the frame itself is calling it. Plain methods only (not getters), and not the ones the frame
+// bookkeeping itself uses.
+{
+  const proto = SceneManager.prototype as unknown as Record<string, unknown>;
+  const quiet = new Set(["constructor", "touched", "frameStep", "cameraNow", "requestRender"]);
+  for (const name of Object.getOwnPropertyNames(SceneManager.prototype)) {
+    if (quiet.has(name)) continue;
+    const d = Object.getOwnPropertyDescriptor(SceneManager.prototype, name);
+    if (!d || typeof d.value !== "function") continue;
+    const fn = d.value as (this: SceneManager, ...args: unknown[]) => unknown;
+    proto[name] = function (this: SceneManager, ...args: unknown[]): unknown {
+      this.touched();
+      return fn.apply(this, args);
+    };
+  }
 }
 
 /** "Up" for a view looking back along `dir`: world Z, or Y when looking straight down (or up) Z. */

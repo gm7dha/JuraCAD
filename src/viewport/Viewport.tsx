@@ -1098,7 +1098,10 @@ export function Viewport() {
     manager.setNiceLighting(s.niceLighting);
     manager.setSelection(s.selection);
     manager.setDatums({ selected: s.selectedPlane, listHover: s.listHoverPlane, hidden: activeHiddenDatums(s) });
+    // The view is drawn on demand: any change in the design or the app's state draws it again (generous on purpose).
+    const unwatch = useStore.subscribe(() => manager.requestRender());
     return () => {
+      unwatch();
       unguard();
       viewportApi.current = null;
       manager.dispose();

@@ -171,6 +171,13 @@ export class SketchLayer {
   private readonly nearbyMarkers: THREE.Points;
   /** Pictures laid on the sketch being edited, to trace over. */
   private readonly pictures = new Pictures();
+  /** Called when something arrives later (a picture's image loaded): the view should be drawn again. */
+  get onChange(): (() => void) | null {
+    return this.pictures.onLoad;
+  }
+  set onChange(fn: (() => void) | null) {
+    this.pictures.onLoad = fn;
+  }
   private active: ActiveSketch | null = null;
   private transient: SketchTransient | null = null;
   private activeFrame: PlaneFrame | null = null;
@@ -486,6 +493,7 @@ class Pictures {
   readonly group = new THREE.Group();
   private readonly textures = new Map<string, THREE.Texture>();
   private shown = "";
+  onLoad: (() => void) | null = null;
 
   show(frame: PlaneFrame | null, images: SketchImage[]) {
     const key = frame ? JSON.stringify([frame, images.map((m) => [m.id, m.x, m.y, m.width, m.height, m.opacity, m.src.length])]) : "";
@@ -503,7 +511,7 @@ class Pictures {
       used.add(m.src);
       let tex = this.textures.get(m.src);
       if (!tex) {
-        tex = new THREE.TextureLoader().load(m.src);
+        tex = new THREE.TextureLoader().load(m.src, () => this.onLoad?.());
         tex.colorSpace = THREE.SRGBColorSpace;
         this.textures.set(m.src, tex);
       }
