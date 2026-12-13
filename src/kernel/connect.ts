@@ -81,7 +81,6 @@ function configuredKey(doc: JuraCADDocument): string {
  * and the document is saved to browser storage.
  */
 export function connectKernel(): () => void {
-  const store = useStore.getState();
   // The engine stopped part-way through (worker died or OpenCascade crashed): the design lives here, so it's safe.
   const onStopped = (reason: string) => {
     if (client !== kernel) return;
