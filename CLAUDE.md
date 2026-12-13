@@ -105,6 +105,17 @@
   mirrored, `midpoint` relation on the first point, kept `standalone`), in the toolbar's "line" family. Tests: tests/sketchFeelStore.
   Tangent lines (`src/sketch/tangents.ts`): the line tool offers lines touching two circles/arcs (outer + crossing) or
   from a point to one (`tangentLineAt`), made by `addTangentLine` (ends `pointOnCircle`, plus `tangent` to each).
+  Bézier curve (Onshape's; tool "bezier" in the spline family, no key): a spline with `bezier: true` whose `points` are the
+  control points (degree = points − 1, 3…`MOST_BEZIER_POINTS` 16, never closed, no handles; missing = an ordinary spline, old files
+  unchanged), like a conic's corner. Pure `src/sketch/bezier.ts`: `bezierCubics` (≤ cubic: ONE exact piece, a quadratic raised;
+  higher: `piecesFor` Hermite pieces within `BEZIER_TOLERANCE` 2e-7 mm) is what `splineBeziers(…, bezier)` gives every consumer
+  (regions, areas, solver, laser, engine, projected/Use); `curveParam` walks it exactly on 0…1 (`bezierEval`), `pieceOf` cuts it
+  into Béziers of the same degree (`bezierControlsBetween`, blossoming — new inner control points), Extend carries the same
+  polynomial on (no straight piece). `addBezier` adds its control polygon as construction lines (ordinary lines: drag, dimension,
+  constrain the points); `controlPolygonOf` finds them, Trim/Split replace them per piece (`polygonsAfterCut`, in
+  replaceWithPieces) and a Bézier isn't cut by its own polygon (`cutsOn`). Controller: clicks add points, the last clicked again /
+  Enter (`finishCurve`, App's sketchShortcut — also finishes a spline) / Esc finish (≥ 3). Tests: sketchBezier (pure),
+  sketchBezierStore, engineBezier (exact volumes). Not done: Claude's add_sketch shapes, deleting a control point leaves a gap in the polygon.
   Circular sketch patterns round a point add `patternCopy` constraints (+ `equal` with extra [1] for
   sizes); copies nothing else holds are left out of the solve and placed afterwards (`splitDerived` in solver.ts).
   Linear patterns add `patternMove` (copy = original moved a set distance along a line, or at an angle; placed afterwards too).
