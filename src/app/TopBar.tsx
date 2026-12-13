@@ -81,7 +81,7 @@ export function TopBar() {
             : `Saved to ${fileName}`
         }
       >
-        {unsaved ? (fileName ? "Unsaved changes" : "Not saved to a file") : fileName ? `Saved · ${fileName}` : ""}
+        {unsaved ? (fileName ? "Unsaved changes" : "Not saved") : fileName ? `Saved · ${fileName}` : ""}
       </span>
       )}
       <button

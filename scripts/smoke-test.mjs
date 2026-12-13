@@ -169,6 +169,23 @@ try {
     timeout: 30_000,
   });
 
+  step = "the geometry engine stopping part-way, then restarted";
+  {
+    // A worker error (as running out of memory gives) after the engine started: the design is kept, a Restart button
+    // starts a fresh engine and everything is rebuilt.
+    const kernelWorker = page.workers().find((w) => w.url().includes("kernel.worker"));
+    if (!kernelWorker) throw new Error("couldn't find the geometry engine's worker");
+    await kernelWorker.evaluate(() => {
+      setTimeout(() => {
+        throw new Error("pretend the engine ran out of memory");
+      });
+    });
+    await page.waitForSelector(".engine-status >> text=Your design is safe", { timeout: 10_000 });
+    await page.getByRole("button", { name: "Restart the geometry engine" }).click();
+    await page.waitForSelector(".engine-status", { state: "detached", timeout: 120_000 });
+    await page.waitForFunction(() => document.querySelector(".part-list")?.textContent?.includes("Part 1") && !document.querySelector(".feature-row.failed"), null, { timeout: 30_000 });
+  }
+
   step = "the Part Studio's toolbar fits a 1280 px window";
   let toolbarReport;
   {

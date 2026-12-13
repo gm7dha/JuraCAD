@@ -81,9 +81,15 @@ function configuredKey(doc: JuraCADDocument): string {
  * and the document is saved to browser storage.
  */
 export function connectKernel(): () => void {
-  client = new KernelClient();
-  const kernel = client;
   const store = useStore.getState();
+  // The engine stopped part-way through (worker died or OpenCascade crashed): the design lives here, so it's safe.
+  const onStopped = (reason: string) => {
+    if (client !== kernel) return;
+    useStore.getState().setRebuildBusy(false);
+    useStore.getState().setKernelStatus("stopped", reason);
+  };
+  client = new KernelClient(onStopped);
+  let kernel = client;
 
   const rebuild = () => {
     useStore.getState().setRebuildBusy(true);
@@ -97,7 +103,7 @@ export function connectKernel(): () => void {
       const s = useStore.getState();
       if (result instanceof Error) {
         s.setRebuildBusy(false);
-        s.showToast(result.message, "error");
+        if (!kernel.stopped) s.showToast(result.message, "error");
         return;
       }
       noteShownDraft(sent, sentIn && !(sent && result.featureErrors?.[sent.id]));
@@ -145,13 +151,27 @@ export function connectKernel(): () => void {
     );
   };
 
-  kernel.ready.then(
-    () => {
-      store.setKernelStatus("ready");
-      rebuild();
-    },
-    (e: Error) => store.setKernelStatus("failed", e.message),
-  );
+  const whenReady = (k: KernelClient) =>
+    k.ready.then(
+      () => {
+        if (client !== k) return;
+        useStore.getState().setKernelStatus("ready");
+        rebuild();
+      },
+      (e: Error) => {
+        if (client === k) useStore.getState().setKernelStatus("failed", e.message);
+      },
+    );
+  whenReady(kernel);
+  // "Restart the geometry engine": a fresh worker, then everything rebuilt from the design (nothing is lost).
+  restarter = () => {
+    kernel.terminate();
+    useStore.getState().setKernelStatus("loading");
+    useStore.getState().setSketchCandidates(null);
+    client = new KernelClient(onStopped);
+    kernel = client;
+    whenReady(kernel);
+  };
 
   let lastFeatures = useStore.getState().history.present.features;
   let lastVariables = useStore.getState().history.present.variables;
@@ -230,7 +250,15 @@ export function connectKernel(): () => void {
     globalThis.removeEventListener?.("storage", onStorage);
     kernel.terminate();
     client = null;
+    restarter = null;
   };
+}
+
+let restarter: (() => void) | null = null;
+
+/** Start the geometry engine again after it stopped (see EngineStatus); the design is rebuilt from scratch. */
+export function restartKernel(): void {
+  restarter?.();
 }
 
 /** A build's measured variables into the store (the same object while nothing changed). */

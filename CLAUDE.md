@@ -16,6 +16,12 @@
   lives, so keep very heavy tests in a file of their own (like `engineStl.test.ts`, ~3 GB) and put no wall-clock limits
   tighter than "generous" in tests: CI machines are often busy. CI's reporter (`tests/support/ciReporter.ts`) turns every
   failure, including a crashed test process, into an annotation and adds a time/memory notice per file.
+  Engine stopping part-way (pure `src/kernel/engineCrash.ts`): after `ready`, a worker error event or a `fatal` message (the
+  worker posts one when a request threw `isEngineCrash` — a WebAssembly trap, out of memory) makes `KernelClient.stop`: waiting
+  calls fail, later ones fail at once (`STOPPED_CALL`), `onStopped` once → kernelStatus "stopped" → EngineStatus says
+  `STOPPED_MESSAGE` with "Restart the geometry engine" (`restartKernel` in connect.ts: a fresh KernelClient, rebuilt from the
+  store). A rebuild busy for `SLOW_REBUILD_MS` (2 min) offers the same restart in a small banner (`EngineSlow`), never unasked.
+  Tests: tests/engineStopped (a fake Worker); the smoke test throws inside the real worker and restarts it.
 - Sketches: data and pure edits in `src/sketch/` (own constraint solver in `solver.ts`, closed-shape finding in
   `regions.ts`; the areas curves divide the plane into, where they cross, in `areas.ts` — a feature's `areas` are picks
   [x, y, size, ...signature] — a point inside each clicked area, its mm², and the solid curve ids (+/− side) round its outline —
@@ -325,7 +331,10 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   engine projectView always runs its own HLR with EncodeRegularity, Rg1Line = tangent, RgN (seams) left out as before),
   and auto dimension's `outlinePoints`/`extentPoints` skip them (`sharpLines`) and ends where one edge only carries
   straight on into another (`runsOn`: a rounded corner seen edge-on meeting the flat side) — so a 60 mm plate with R4
-  corners gets 60, not 4/56/60. `missingPick(f, features?)`: a Rib needs a sketch with solid lines; Move / copy needs a
+  corners gets 60, not 4/56/60. `runsOn` also takes a curve (chords) arriving within 12° (`SMOOTH`) of
+  straight on, and one edge drawn twice as one way (a top edge rounded R1 seen end-on: no "1"/"39"/"19" from the round's
+  ends); `extentPoints` always adds the ends of straight edges along the view's edges (short extension lines). Sizes at one
+  centre (a hole and the round on its rim: R5, R6) get leaders `LEADER_APART` 35° apart (`clearAngle`). `missingPick(f, features?)`: a Rib needs a sketch with solid lines; Move / copy needs a
   part and a move (`stillMove`: transformMotion still, scale 1; a copy or mate connector features count as ready).
   Bug hunt 3 (sketching; tests/sketchBugHunt3): curve-only tools (Trim, Extend, Split, Offset, Mirror, Slot along) pick with
   the controller's `curveAt` (hitTest `points: false`), so a click by a line's end finds the line; `intersections` (tools.ts)
@@ -1462,7 +1471,8 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   closes it and orbits) → `otherHitsAt` (every face/edge/area/curve/plane on the ray, plus mate connectors and sketch lines a tool
   wants) → pure `src/viewport/selectOther.ts` `orderChoices` (front to back, edges before their face, once each, filter,
   whole parts last, ≤ `MOST_CHOICES`) + `choiceLabel` → `selectOtherState.ts` → `SelectOtherMenu` (hover = `previewPick`, click =
-  `pickChoice` → handlePick as a click). Named views `src/model/namedViews.ts` (pure): `doc.namedViews` (`NamedView`: owner = Part
+  `pickChoice` → handlePick as a click). Rows that would read the same are told apart (`choiceLabels`: a flat face by
+  where it faces — `facingWord`, "(top)"… from `ChoiceNames.facing` —, else "(face 6)"). Named views `src/model/namedViews.ts` (pure): `doc.namedViews` (`NamedView`: owner = Part
   Studio or assembly id, dir/target/zoom/up; saved by fileFormat, parsed by parseDocument, missing = none; a same name replaces;
   views of a deleted studio/assembly are dropped), store `saveNamedView`/`renameNamedView`/`deleteNamedView` (undoable),
   `viewOwner`; `SceneManager.cameraState`/`goToCamera`; toolbar "Views" (studios and assemblies) and the Picture window's View
@@ -1878,7 +1888,8 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   `e.shiftKey` alone. The touch bar (`src/app/TouchBar.tsx`, only on `(pointer: coarse)` or after a finger touched the page) has those
   toggles plus Clear/Back (Esc), Delete, Planes (P), Look at (N), Fit — the plain keys are sent as real keydown events (`pressKey`,
   sent from the focused element unless that's the bar itself — so while a text box has the focus the shortcuts leave it alone), so each button does exactly what its key does; both held
-  keys are let go when the tab changes. `src/app/touchCompat.ts`: on ordinary controls (not the canvas, the sheet, text
+  keys are let go when the tab changes. The bar is one row (`width: max-content`, no wrap; scrolls sideways if the view is
+  narrower still) — at left 50% a shrink-to-fit box only had half the view and wrapped into two rows over the model. `src/app/touchCompat.ts`: on ordinary controls (not the canvas, the sheet, text
   boxes or `[data-own-touch]`) a long press sends `contextmenu` (and drops the made-up mouse events/click of that finger only: for
   `LIFT_MS` after it lifts, only events from touch — `sourceCapabilities.firesTouchEvents`, else near the lift point — and never
   after a mouse/pen pointerdown, so a touchscreen laptop's or an iPad's trackpad clicks always get through; tests/touchCompat.test.ts) and a
@@ -1920,7 +1931,8 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   groups — that section's `GROUP_ORDER` first (print: Puzzles, Fixings, Hinges, Storage, Gridfinity, Household, Moulds and casting, Desk, Garden, Workshop, Electronics, Test prints; laser: none), the rest in order of first use;
   laser: Boxes and stands, Signs and stamps, Home, Workshop, Toys and gifts, Garden, Desk). The window also has a search box (`browse.ts` `searchDesigns`: every
   typed word must start a word of the name/group/section/description or a choice's label — "M8" finds the bolt set — name matches first; results across both tabs, under
-  section headings; cleared on close).
+  section headings; cleared on close). A tab with ≥ 3 headings shows a row of heading chips (`.library-jump`; pure
+  `withToolHeadings`, `headingId` in insert.ts) that scroll to them.
   Text inputs: `InputKind` "text" (`maxLength` default 60, `multiline` = lines split by "\n", ≤ `MAX_TEXT_LINES` 6, `optional`;
   CRLF → LF in `completeValues`; parse.ts keeps strings ≤ 1000) — saved in the insert's `values`, changed by Edit design sizes,
   never variables; the font is a plain "choice" (`textKit.fontInput`). `textKit.ts`: words go in as ordinary sketch Text (one
@@ -3000,7 +3012,7 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   showSaveFilePicker with `suggestedName`/`startIn` = the last file saved or opened (`currentHandle`), so saving over it is
   one click; other browsers `askFileName` → `src/app/SaveNameDialog.tsx` (own window, `withExtension` in download.ts),
   then a download. Save as is the same thing. JuraCUT got the same change (its v0.66).
-- Light/dark: `src/app/theme.ts` sets `data-theme` on <html> (CSS variables in styles.css; use variables, not
+- Light/dark: `src/app/theme.ts` sets `data-theme` on <html> (plane labels in the 3D view: SceneManager's `setPlaneLabelTheme`, a lighter orange on dark) (CSS variables in styles.css; use variables, not
   fixed colours, for anything outside the drawing paper) and `store.theme` (the viewport recolours sketches).
 - Offline/installable: `public/manifest.webmanifest` + `public/sw.js` (registered in main.tsx, production only);
   bump `CACHE` in sw.js if its caching rules change.
