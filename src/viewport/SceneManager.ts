@@ -3041,7 +3041,7 @@ export class SceneManager {
       const down = this.pointerDown;
       this.pointerDown = null;
       const { x, y } = this.localPoint(e);
-      if (down?.button === 2 && Math.hypot(x - down.x, y - down.y) <= CLICK_SLOP && !this.sketchController && !this.dragEnabled && !this.viewCube.contains(x, y, this.width)) this.openSelectOther(x, y);
+      if (down?.button === 2 && Math.hypot(x - down.x, y - down.y) <= CLICK_SLOP && !this.sketchController && !this.dragEnabled && !this.viewCube.contains(x, y, this.width)) this.openSelectOther(x, y, true);
       // …in a sketch: the sketch's own menu (relations that fit, construction, copy…).
       else if (down?.button === 2 && Math.hypot(x - down.x, y - down.y) <= CLICK_SLOP && this.sketchController && !this.viewCube.contains(x, y, this.width)) this.openSketchMenu(x, y, 1);
       return;
@@ -3431,12 +3431,15 @@ export class SceneManager {
     return cb({ x: rect.left + x, y: rect.top + y }, p, tol);
   }
 
-  /** Ask for the Select other list at (x, y) in the view; false when there's nothing there. */
-  private openSelectOther(x: number, y: number): boolean {
+  /**
+   * Ask for the Select other list at (x, y) in the view; false when there's nothing there. `empty` (a right-click): asked
+   * even over empty space, where the menu offers Fit, planes and views (Onshape's).
+   */
+  private openSelectOther(x: number, y: number, empty = false): boolean {
     const cb = this.callbacks.onSelectOther;
     if (!cb) return false;
     const hits = this.otherHitsAt(x, y);
-    if (!hits.length) return false;
+    if (!hits.length && !empty) return false;
     const rect = this.renderer.domElement.getBoundingClientRect();
     cb(hits, { x: rect.left + x, y: rect.top + y });
     return true;

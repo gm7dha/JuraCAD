@@ -113,3 +113,12 @@ export function sketchItemsInBox(s: SketchData, r: Rect, crossing: boolean): str
   }
   return out;
 }
+
+/**
+ * Ctrl/⌘ + A in a sketch (Onshape's): every shape, text and lone point of the sketch — what a box round everything would
+ * pick — less what's hidden (Shift+P's construction) and the planes' lines brought in as references.
+ */
+export function allSketchItems(s: SketchData, hidden: ReadonlySet<string> = new Set(), skip: (id: string) => boolean = () => false): string[] {
+  const everything = { x0: -Infinity, y0: -Infinity, x1: Infinity, y1: Infinity };
+  return sketchItemsInBox(s, everything, false).filter((id) => !hidden.has(id) && !skip(id));
+}

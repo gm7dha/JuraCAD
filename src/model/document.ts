@@ -757,6 +757,9 @@ export function parseFeatures(list: unknown[], seen: Set<string>): Feature[] | n
         ...(ex?.second === true ? { second: true } : {}),
         ...(parseVertexPick(ex?.upToCorner) ? { upToCorner: parseVertexPick(ex?.upToCorner)! } : {}),
       };
+      // A part's flat faces extruded instead of a sketch (missing = the sketch, as before).
+      const exFaces = Array.isArray(ex?.faces) ? ex.faces.map(parsePick).filter((p): p is NonNullable<typeof p> => p !== null) : [];
+      if (exFaces.length) feature.extrude.faces = exFaces;
     }
     const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
     if (feature.type === "linearPattern" || feature.type === "circularPattern" || feature.type === "curvePattern") {

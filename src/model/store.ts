@@ -1,4 +1,6 @@
 import { scopePickingAfter, toggleScopePart } from "./mergeScope";
+import { startingFaces } from "./faceExtrude";
+import { draftStart } from "./draftStart";
 import { sketchFromDxf, type LinkedSketch } from "../link/receive";
 import { clickRadiusPoint, tidyRadiusPoints } from "./variableFillet";
 import { defaultTemplate } from "../drawing/templateStorage";
@@ -1169,6 +1171,24 @@ export const useStore = create<AppState>((set, get) => {
           .filter((item) => item.kind === "face")
           .map((item) => pickFor(s.parts, item))
           .filter((p): p is TopoPick => p !== null);
+      }
+      // A new Draft with one flat face lying flat to Top selected: that face is the neutral plane (draftStart.ts).
+      if (type === "draft") {
+        const start = draftStart(draft.picks ?? [], s.parts.find((p) => p.id === draft.picks?.[0]?.partId)?.name);
+        draft.picks = start.picks;
+        if (start.neutral) draft.neutral = start.neutral;
+      }
+      // A new Extrude with flat faces selected (and no areas or sketch picked): those faces, added onto the part (Onshape's).
+      if (type === "extrude" && draft.extrude && !s.areaSelection && !features.some((f) => f.id === s.selectedFeatureId && f.type === "sketch")) {
+        const faces = startingFaces(s.selection.filter((item) => item.kind === "face").map((item) => pickFor(s.parts, item)).filter((p): p is TopoPick => p !== null));
+        if (faces.length) {
+          draft.extrude = { ...draft.extrude, faces };
+          delete draft.sketchRef;
+          delete draft.areas;
+          delete draft.moreAreas;
+          draft.operation = "add";
+          draft.apart = true;
+        }
       }
       // A new Wrap: a round face selected is the face to wrap onto, flat ones what's wrapped.
       if (type === "wrap" && draft.wrap) {

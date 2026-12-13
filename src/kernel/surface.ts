@@ -5,6 +5,7 @@
  * surface part can be thickened into a solid, or several can be closed up
  * into one (Enclose). All with OpenCascade.
  */
+import { isInternalText } from "./errorWords";
 import { basicFaceExtrusion, cast, getOC, loft, makeBSplineApproximation, makeCompound, makePolygon, measureShapeVolumeProperties, measureVolume, makeNonPlanarFace, makeSolid, measureLength, revolution, Vector, type Edge, type Face, type Shape3D, type Wire, assembleWire, makeFace } from "replicad";
 
 import { planeFrame, toWorld, type SketchPlane } from "../sketch/planes";
@@ -152,14 +153,19 @@ function surfaceAlong(profilePlane: SketchPlane, wires: Wire[], spine: Wire, con
   const frame = planeFrame(profilePlane);
   /* eslint-disable @typescript-eslint/no-explicit-any */
   const oc = getOC() as any;
+  /** " (what went wrong)" when it's in plain words; OpenCascade's own names are left out (errorWords.ts). */
   const why = (e: unknown): string => {
-    if (e instanceof Error) return e.message;
-    try {
-      const [, message] = oc.getExceptionMessage(e);
-      return String(message);
-    } catch {
-      return String(e);
+    let said = "";
+    if (e instanceof Error) said = e.message;
+    else {
+      try {
+        const [, message] = oc.getExceptionMessage(e);
+        said = String(message);
+      } catch {
+        said = "";
+      }
     }
+    return said && !isInternalText(said) ? ` (${said})` : "";
   };
   try {
     return joined(
@@ -195,10 +201,10 @@ function surfaceAlong(profilePlane: SketchPlane, wires: Wire[], spine: Wire, con
         } catch (e) {
           throw new Error(
             guide
-              ? `Couldn't twist the outline along that path (${why(e)}). Try a smaller twist or a smoother path.`
+              ? `Couldn't twist the outline along that path ${why(e)}. Try a smaller twist or a smoother path.`
               : scaled
-                ? `Couldn't sweep the outline along that path while changing its size (${why(e)}). Try a scale nearer 1, or round the path's corners.`
-                : `Couldn't sweep the outline along that path (${why(e)}). Check it sits at the start of the path and is small enough for its bends.`,
+                ? `Couldn't sweep the outline along that path while changing its size ${why(e)}. Try a scale nearer 1, or round the path's corners.`
+                : `Couldn't sweep the outline along that path ${why(e)}. Check it sits at the start of the path and is small enough for its bends.`,
           );
         } finally {
           pipe.delete();

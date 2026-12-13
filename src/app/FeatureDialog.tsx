@@ -1,4 +1,5 @@
 import { BoundaryOptions, FaceBlendOptions } from "./BoundaryBlendOptions";
+import { extrudeFaces, sameFace, withoutExtrudeFaces } from "../model/faceExtrude";
 import { acceptBlocker } from "../model/draftReady";
 import { FinalToggle } from "./FinalToggle";
 import { MergeScopeField } from "./MergeScopeField";
@@ -6,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { evaluate } from "../model/expr";
 import { formatLength, lengthNumber, showLength, storeLength } from "../model/units";
-import { describeRef } from "../geometry/topoRef";
+import { describeRef, type TopoPick } from "../geometry/topoRef";
 import { AreaPicker } from "./AreaPicker";
 import { LoftOptions } from "./LoftOptions";
 import { VariableFilletOptions } from "./VariableFilletOptions";
@@ -918,6 +919,8 @@ function ThinOptions() {
   if (!draft || (draft.type !== "extrude" && draft.type !== "revolve" && draft.type !== "sweep" && draft.type !== "loft") || draft.surface) return null;
   // A sweep of a part's face has no sketch lines to make a wall from.
   if (draft.type === "sweep" && (draft.sweepControl?.face || draft.sweepControl?.picking === "face")) return null;
+  // (Nor an extrude of part faces.)
+  if (draft.type === "extrude" && draft.extrude?.faces?.length && !draft.thin) return null;
   const thin = draft.thin;
   const def = FEATURE_DEFS[draft.type];
   const param = (key: string, label?: string) => {
@@ -956,6 +959,18 @@ function ThinOptions() {
   );
 }
 
+/** The name of a part, as the Parts list shows it. */
+function partNameOf(id: string): string {
+  return useStore.getState().parts.find((p) => p.id === id)?.name ?? "a part";
+}
+
+/** An Extrude's face taken out of its list (none left: back to choosing a sketch). */
+function toggleExtrudeFaceOff(draft: Feature, face: TopoPick): Partial<Pick<Feature, "extrude">> {
+  const left = extrudeFaces(draft).filter((f) => !sameFace(f, face));
+  const rest = withoutExtrudeFaces(draft) ?? { end: "blind" as const, flip: false };
+  return { extrude: left.length ? { ...rest, faces: left } : rest };
+}
+
 function SketchSolidOptions() {
   const draft = useStore((s) => s.editing?.draft);
   const mode = useStore((s) => s.editing?.mode);
@@ -977,15 +992,39 @@ function SketchSolidOptions() {
   const pickSketch = (id: string | undefined) => {
     const data = sketches.find((f) => f.id === id)?.sketch?.data;
     setDraftField(
-      draft.type === "revolve" && data ? { sketchRef: id, areas: undefined, moreAreas: undefined, revolve: { ...rev, axis: defaultAxis(data) } } : { sketchRef: id, areas: undefined, moreAreas: undefined },
+      draft.type === "revolve" && data
+        ? { sketchRef: id, areas: undefined, moreAreas: undefined, revolve: { ...rev, axis: defaultAxis(data) } }
+        : { sketchRef: id, areas: undefined, moreAreas: undefined, ...(draft.type === "extrude" && opts.faces ? { extrude: withoutExtrudeFaces(draft) } : {}) },
     );
   };
+  // An Extrude of part faces (Onshape's: a face clicked instead of a sketch).
+  const faces = draft.type === "extrude" ? extrudeFaces(draft) : [];
 
   return (
     <fieldset className="param-group">
-      <legend>Sketch</legend>
-      {sketches.length === 0 ? (
-        <p className="dialog-error">There are no sketches yet. Cancel, then use Sketch to draw a shape first.</p>
+      <legend>{faces.length ? "Faces" : "Sketch"}</legend>
+      {faces.length > 0 ? (
+        <>
+          <ul className="pick-list" aria-label="Faces to extrude">
+            {faces.map((f, i) => (
+              <li key={i}>
+                <span>
+                  {describeRef(f.ref, true)} <span className="muted">· {partNameOf(f.partId)}</span>
+                </span>
+                <button type="button" className="icon-button small" aria-label="Leave this face out" title="Leave this face out" onClick={() => setDraftField(toggleExtrudeFaceOff(draft, f))}>
+                  <Icons.Cross size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="dialog-hint field-hint">Click more flat faces to extrude them too, or an area of a sketch to extrude that instead. {draft.operation === "remove" || draft.operation === "intersect" ? "It goes into the part" : "It goes out of the part"} (Flip direction turns it round).</p>
+        </>
+      ) : sketches.length === 0 ? (
+        draft.type === "extrude" ? (
+          <p className="dialog-hint field-hint">There are no sketches yet: click a flat face of a part to extrude it, or cancel and draw a shape with Sketch first.</p>
+        ) : (
+          <p className="dialog-error">There are no sketches yet. Cancel, then use Sketch to draw a shape first.</p>
+        )
       ) : (
         <select
           className="full-select"
@@ -1001,8 +1040,10 @@ function SketchSolidOptions() {
           ))}
         </select>
       )}
-      {sketches.length > 0 && !draft.sketchRef && !draft.surface && <p className="dialog-hint field-hint">Or click an area of any sketch in the 3D view.</p>}
-      {chosen && !draft.surface && (
+      {sketches.length > 0 && !faces.length && !draft.sketchRef && !draft.surface && (
+        <p className="dialog-hint field-hint">Or click an area of any sketch in the 3D view{draft.type === "extrude" ? " — or a flat face of a part" : ""}.</p>
+      )}
+      {chosen && !faces.length && !draft.surface && (
         <AreaPicker data={chosenData ?? chosen} areas={draft.areas} verb={draft.type === "revolve" ? "revolve" : "extrude"} onChange={(areas) => setDraftField({ areas })} taken={taken} />
       )}
       <MoreAreasNote />

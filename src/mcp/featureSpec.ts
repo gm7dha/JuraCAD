@@ -71,7 +71,7 @@ const OPERATIONS = ["new", "add", "remove", "intersect"] as const;
 
 /** The settings each kind takes (besides type, name and operation). */
 export const KIND_KEYS: Record<FeatureKind, string[]> = {
-  extrude: ["sketch", "depth", "end", "up_to_face", "up_to_vertex", "up_to_part", "flip", "second_depth", "draft", "areas", "more_sketches", "thin", "thin_other_side", "thin_centred", "thin_flip"],
+  extrude: ["sketch", "face", "depth", "end", "up_to_face", "up_to_vertex", "up_to_part", "flip", "second_depth", "draft", "areas", "more_sketches", "thin", "thin_other_side", "thin_centred", "thin_flip"],
   revolve: ["sketch", "axis", "angle", "symmetric", "second_angle", "flip", "areas", "more_sketches", "thin", "thin_other_side", "thin_centred", "thin_flip"],
   sweep: ["sketch", "profile_face", "path", "path_edges", "path_part", "twist", "twist_turns", "twist_pitch", "twist_opposite", "keep_orientation", "lock_direction", "lock_faces", "scale", "surface", "areas", "more_sketches", "thin", "thin_other_side", "thin_centred", "thin_flip"],
   loft: ["sections", "start_point", "end_point", "start", "end", "start_magnitude", "end_magnitude", "start_direction", "end_direction", "guide", "guides", "connections", "path", "straight", "match_corners", "turns", "closed_loop", "surface", "thin", "thin_other_side", "thin_centred", "thin_flip"],
@@ -286,6 +286,27 @@ function loftGuideOf(g: unknown, where: string, ctx: SpecContext): LoftCurve {
   }
   const c = ctx.session.feature(g, where, ["sketch", "curve"], ctx.doc);
   return c.type === "curve" ? { curve: c.id } : { sketch: c.id };
+}
+
+/**
+ * Extrude's "face": {"part", "face"} or a list of them — flat faces of parts extruded instead of a sketch (out of the part
+ * for new/add, into it for remove/intersect). Null/false: back to a sketch. Editing without it: the faces it had.
+ */
+function extrudeFacesArg(a: Obj, ctx: SpecContext, current: TopoPick[] | undefined): TopoPick[] | null {
+  if (!has(a, "face")) return ctx.editing && current?.length && !has(a, "sketch") ? current : null;
+  if (a.face === null || a.face === false) return null;
+  const list = Array.isArray(a.face) ? a.face : [a.face];
+  if (!list.length) throw new InputError('"face" needs at least one {"part": "<name>", "face": "F3"} (see list_faces).');
+  return list.map((item, i) => {
+    const where = list.length > 1 ? `face[${i}]` : "face";
+    if (!item || typeof item !== "object") throw new InputError(`${where} must be {"part": "<name>", "face": "F3"} (or "top", "front"…): a flat face of a part.`);
+    const o = item as Obj;
+    noExtras(o, ["part", "face"], where);
+    const part = ctx.session.part(ctx.parts, o.part, `${where}.part`);
+    const face = pickFace(part, o.face, `${where}.face`);
+    if (face.ref.surface !== "PLANE") throw new InputError(`${where}: ${face.id} isn't flat. Only flat faces can be extruded; draw the shape in a sketch instead.`);
+    return { partId: part.id, ref: face.ref };
+  });
 }
 
 /** Sweep's "profile_face": {"part", "face"} — a flat face of a part as the profile, instead of a sketch. */
@@ -634,7 +655,10 @@ export function applyFeature(f: Feature, kind: FeatureKind, a: Obj, ctx: SpecCon
 
     case "extrude": {
       const oldSketch = f.sketchRef;
-      f.sketchRef = sketchRef(a, ctx, f.sketchRef);
+      // A part's flat face(s) extruded instead of a sketch (Onshape's): "face": {"part", "face"} (or a list of them).
+      const faces = extrudeFacesArg(a, ctx, f.extrude?.faces);
+      if (faces) delete f.sketchRef;
+      else f.sketchRef = sketchRef(a, ctx, f.sketchRef);
       // A different sketch: the areas picked (in this sketch and any extra sketches) were the old one's.
       if (oldSketch && f.sketchRef !== oldSketch) {
         delete f.areas;
@@ -642,8 +666,10 @@ export function applyFeature(f: Feature, kind: FeatureKind, a: Obj, ctx: SpecCon
       }
       const ex = { ...(f.extrude ?? { end: "blind" as const, flip: false }) };
       if (has(a, "end")) ex.end = END_OF[oneOf(a.end, Object.keys(END_OF) as (keyof typeof END_OF)[], "end")];
+      if (faces) ex.faces = faces;
+      else delete ex.faces;
       if (has(a, "flip")) ex.flip = bool(a.flip, "flip");
-      else if (!ctx.editing && f.operation === "remove") {
+      else if (!ctx.editing && f.operation === "remove" && !faces) {
         // A cut drawn on a face of the part goes into the part (the face's normal points out of it).
         const plane = ctx.doc.features.find((x) => x.id === f.sketchRef)?.sketch?.plane;
         if (plane?.kind === "face" && / face of /.test(plane.label)) ex.flip = true;
@@ -682,6 +708,14 @@ export function applyFeature(f: Feature, kind: FeatureKind, a: Obj, ctx: SpecCon
       }
       f.extrude = ex;
       param(f, a, "draft", "draft", ctx, { unit: "°" });
+      if (faces) {
+        if (has(a, "areas") || has(a, "more_sketches") || has(a, "thin")) throw new InputError('"areas", "more_sketches" and "thin" go with a sketch, not "face". Leave them out, or give "sketch" instead.');
+        if (has(a, "sketch")) throw new InputError('Give "sketch" or "face", not both.');
+        delete f.areas;
+        delete f.moreAreas;
+        f.apart = true;
+        break;
+      }
       areas(f, a, ctx);
       moreSketches(f, a, ctx);
       thinWall(f, a, ctx);

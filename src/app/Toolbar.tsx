@@ -136,6 +136,8 @@ export function Toolbar() {
   };
   const ready = useStore((s) => s.kernelStatus === "ready");
   const hasSketch = useStore((s) => activeFeatures(s).some((f) => f.type === "sketch"));
+  // A flat face selected in the 3D view can be extruded itself (Onshape's).
+  const flatFacePicked = useStore((s) => s.selection.some((x) => x.kind === "face" && s.parts.find((p) => p.id === x.partId)?.faceRefs?.[x.index]?.surface === "PLANE"));
   const sketchCount = useStore((s) => activeFeatures(s).filter((f) => f.type === "sketch").length);
   const hasPart = useStore((s) => studioParts(s).length > 0);
   const hasSurface = useStore((s) => studioParts(s).some((p) => p.surface));
@@ -197,8 +199,11 @@ export function Toolbar() {
       title: editing ? finishFirst : `Redo (${shortcut(platform, platform === "mac" ? "Z" : "Y", { shift: platform === "mac" })})`,
     },
     sketch: { key: "sketch", label: "Sketch", icon: <Icons.Sketch />, onClick: startSketchFromSelection, disabled: !ready, title: "Sketch (Shift+S) — select a plane or flat face first, or pick one after" },
-    extrude: feature("extrude", "Extrude", <Icons.Extrude />, hasSketch, "Extrude (Shift+E) — turn a sketch's closed shapes into a solid", "Draw a sketch first, then extrude it"),
-    revolve: feature("revolve", "Revolve", <Icons.Revolve />, hasSketch, "Revolve — spin a sketch's closed shapes around a line, for round parts", "Draw a sketch first, then revolve it"),
+    extrude: {
+      ...feature("extrude", "Extrude", <Icons.Extrude />, hasSketch || flatFacePicked, "Extrude (Shift+E) — turn a sketch's closed shapes, or a part's flat face, into a solid", "Draw a sketch first (or select a flat face of a part), then extrude it"),
+      shortcut: "Shift+E",
+    },
+    revolve: { ...feature("revolve", "Revolve", <Icons.Revolve />, hasSketch, "Revolve (Shift+W) — spin a sketch's closed shapes around a line, for round parts", "Draw a sketch first, then revolve it"), shortcut: "Shift+W" },
     sweep: feature(
       "sweep",
       "Sweep",

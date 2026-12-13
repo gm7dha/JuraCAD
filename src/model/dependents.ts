@@ -171,6 +171,8 @@ function usesOf(f: Feature): Uses {
   need(f.transform?.toConnector);
   if (UP_TO_PICK.has(f.extrude?.end ?? "")) needPart(f.extrude?.upTo?.partId);
   if (f.extrude?.end === "upToVertex") needPart(f.extrude.upToCorner?.partId);
+  // An Extrude of part faces: the faces it extrudes (some lost = partial, all = it goes).
+  if (f.extrude?.faces?.length) lists.push({ what: "face it extrudes", many: "faces it extrudes", parts: f.extrude.faces.map((p) => p.partId) });
   needPart(f.extendTo?.target?.partId);
   needPart(f.transform?.partId);
   // Split face's parts are its picks' (a list below).
@@ -367,6 +369,7 @@ export function withoutGone(f: Feature, gone: Set<string>): Feature {
   if (f.picks?.some((p) => partGone(p.partId))) set({ picks: f.picks.filter((p) => !partGone(p.partId)) });
   if (out.variableFillet) out = tidyRadiusPoints(out);
   if (f.wrap?.faces?.some((p) => partGone(p.partId))) set({ wrap: { ...f.wrap, faces: f.wrap.faces.filter((p) => !partGone(p.partId)) } });
+  if (f.extrude?.faces?.some((p) => partGone(p.partId))) set({ extrude: { ...f.extrude, faces: f.extrude.faces.filter((p) => !partGone(p.partId)) } });
   if (f.blend?.side2.some((p) => partGone(p.partId))) set({ blend: { ...f.blend, side2: f.blend.side2.filter((p) => !partGone(p.partId)) } });
   if (f.pattern?.sources.some(featureGone)) set({ pattern: { ...f.pattern, sources: f.pattern.sources.filter((id) => !featureGone(id)) } });
   if (f.mirror?.sources.some(featureGone)) set({ mirror: { ...f.mirror, sources: f.mirror.sources.filter((id) => !featureGone(id)) } });

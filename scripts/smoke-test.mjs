@@ -450,6 +450,82 @@ try {
     await st(() => window.juracadStore.getState().selectFeature(null));
   }
 
+  step = "right-click menus on empty space and on a face, Ctrl+A, and extruding a face";
+  {
+    const st = (fn, arg) => page.evaluate(fn, arg);
+    const vb = await page.locator(".viewport canvas").first().boundingBox();
+    // Empty space (top left, clear of the part and the view cube): Fit, planes and views.
+    await page.mouse.click(vb.x + 60, vb.y + 60, { button: "right" });
+    const space = page.getByRole("menu", { name: "View" });
+    await space.waitFor({ timeout: 10_000 });
+    const spaceRows = await space.getByRole("menuitem").allInnerTexts();
+    for (const want of ["Fit (F)", "Isometric view (Shift+7)"]) if (!spaceRows.includes(want)) throw new Error(`the empty-space menu lists ${JSON.stringify(spaceRows)}`);
+    if (!spaceRows.some((r) => /planes \(P\)/.test(r))) throw new Error(`the empty-space menu has no Show/Hide planes: ${JSON.stringify(spaceRows)}`);
+    await space.getByRole("menuitem", { name: "Fit (F)" }).click();
+    await space.waitFor({ state: "detached", timeout: 5_000 });
+    // Ctrl+A in a Part Studio picks the parts, never the page's words.
+    await page.mouse.click(vb.x + 60, vb.y + 60);
+    await page.keyboard.press("Control+A");
+    await page.waitForFunction(() => window.juracadStore.getState().selectedParts.length >= 1, null, { timeout: 5_000 });
+    if (await st(() => (window.getSelection()?.toString() ?? "").length)) throw new Error("Ctrl+A selected the page's text");
+    await st(() => window.juracadStore.getState().setSelectedParts([]));
+    // The top face's own menu: a sketch on it, Extrude it, View normal to, Hide / Show only this part.
+    const topAt = () =>
+      st(() => {
+        const s = window.juracadStore.getState();
+        const part = s.parts.find((p) => p.name === "Part 1");
+        const i = part.faceRefs.findIndex((f) => f.surface === "PLANE" && f.normal[2] > 0.99);
+        return window.juracadViewport.current.screenPointOnFace(part.id, i);
+      });
+    const top = await topAt();
+    if (!top) throw new Error("couldn't find the block's top face on screen");
+    await page.mouse.click(vb.x + top.x, vb.y + top.y, { button: "right" });
+    const faceMenu = page.getByRole("menu", { name: "Select other" });
+    await faceMenu.waitFor({ timeout: 10_000 });
+    const faceRows = await faceMenu.getByRole("menuitem").allInnerTexts();
+    for (const want of ["New sketch on this face", "Extrude this face…", "View normal to", "Show only this part"]) if (!faceRows.includes(want)) throw new Error(`the face menu lists ${JSON.stringify(faceRows)}`);
+    await page.keyboard.press("Escape");
+    // Extrude the top face itself: click it, Shift+E, 7 mm, accept — the block is 7 mm taller, one part, no sketch.
+    const tallBefore = await st(() => Math.max(...[...window.juracadStore.getState().parts.find((p) => p.name === "Part 1").vertices].filter((_, k) => k % 3 === 2)));
+    await page.mouse.click(vb.x + top.x, vb.y + top.y);
+    await page.waitForFunction(() => window.juracadStore.getState().selection.some((x) => x.kind === "face"), null, { timeout: 5_000 });
+    await page.keyboard.press("Shift+E");
+    const dlg = page.locator(".feature-dialog");
+    await dlg.getByRole("list", { name: "Faces to extrude" }).waitFor({ timeout: 10_000 });
+    const op = await st(() => window.juracadStore.getState().editing?.draft.operation);
+    if (op !== "add") throw new Error(`a face extrude started as ${op}, not Add`);
+    await page.locator("#param-depth").fill("7");
+    await page.locator("#param-depth").press("Tab");
+    await dlg.locator(".dialog-ok").click();
+    await page.waitForFunction(
+      (was) => {
+        const s = window.juracadStore.getState();
+        const part = s.parts.find((p) => p.name === "Part 1");
+        if (!part || s.editing) return false;
+        let z = -Infinity;
+        for (let k = 2; k < part.vertices.length; k += 3) z = Math.max(z, part.vertices[k]);
+        return Math.abs(z - (was + 7)) < 1e-3;
+      },
+      tallBefore,
+      { timeout: 30_000 },
+    );
+    const made = await st(() => {
+      const s = window.juracadStore.getState();
+      const f = s.history.present.features.at(-1);
+      return { faces: f?.extrude?.faces?.length ?? 0, sketch: f?.sketchRef ?? null, errors: Object.keys(s.featureErrors).length, parts: s.parts.filter((p) => !p.surface).length };
+    });
+    if (made.faces !== 1 || made.sketch || made.errors) throw new Error(`the face extrude came out as ${JSON.stringify(made)}`);
+    await st(() => window.juracadStore.getState().undo());
+    await page.waitForFunction((was) => {
+      const part = window.juracadStore.getState().parts.find((p) => p.name === "Part 1");
+      let z = -Infinity;
+      for (let k = 2; k < part.vertices.length; k += 3) z = Math.max(z, part.vertices[k]);
+      return Math.abs(z - was) < 1e-3;
+    }, tallBefore, { timeout: 30_000 });
+    await st(() => window.juracadStore.getState().setSelection([]));
+    await st(() => window.juracadViewport.current.setView("iso", false));
+  }
+
   step = "saving a picture of the view";
   let pictureReport;
   {

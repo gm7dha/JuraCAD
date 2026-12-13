@@ -6,6 +6,7 @@
  * This file says which handles a draft shows and where (`manipulatorsFor`), and what a dragged value does to the
  * draft (`manipPatch`). Dragging maths (pointer ray → value, hit tests) is in viewport/manipulatorDrag.ts.
  */
+import { faceExtrudeArrow } from "./faceExtrude";
 import { resolveParams } from "./features";
 import { evaluate } from "./expr";
 import { radiusPointAt, radiusPointPick } from "./variableFillet";
@@ -311,6 +312,9 @@ export function manipulatorsFor(draft: Feature, ctx: ManipContext): Manipulator[
   const params = draft.params;
   const base = (key: string, label: string): Base => ({ key, label, values, params });
   const sketch = ctx.sketch;
+  // An Extrude of part faces: its arrow from the first face's middle, along the way it goes (faceExtrude.ts).
+  const faceArrow = draft.type === "extrude" ? faceExtrudeArrow(draft) : null;
+  if (faceArrow) return extrudeArrows(draft, faceArrow.origin, faceArrow.dir, base);
   if ((draft.type === "extrude" || draft.type === "revolve") && sketch?.plane) {
     const made = extrudeRevolveHandles(draft, sketch as { plane: SketchPlane; data: SketchData }, base, values);
     return made.map((m) => ({ ...m, passesClicks: true }));
@@ -319,14 +323,22 @@ export function manipulatorsFor(draft: Feature, ctx: ManipContext): Manipulator[
 }
 
 function extrudeRevolveHandles(draft: Feature, sketch: { plane: SketchPlane; data: SketchData }, base: (key: string, label: string) => Base, values: Record<string, number>): Manipulator[] {
-  const out: Manipulator[] = [];
   const frame = planeFrame(sketch.plane);
   const mid = profileMiddle(sketch.data, draft.areas);
   if (!mid) return [];
   const p0 = toWorld(frame, mid[0], mid[1]);
   if (draft.type === "extrude") {
     const ex = draft.extrude ?? { end: "blind", flip: false };
-    const d = scale(frame.n, ex.flip ? -1 : 1);
+    return extrudeArrows(draft, p0, scale(frame.n, ex.flip ? -1 : 1), base);
+  }
+  return revolveArcs(draft, sketch, frame, p0, base, values);
+}
+
+/** An Extrude's depth arrows from `p0` along `d` (its way out, flip included): a sketch's middle or a picked face's. */
+function extrudeArrows(draft: Feature, p0: Vec3, d: Vec3, base: (key: string, label: string) => Base): Manipulator[] {
+  const out: Manipulator[] = [];
+  const ex = draft.extrude ?? { end: "blind", flip: false };
+  {
     if (ex.end === "blind") {
       out.push(make(base("depth", "Depth"), { id: "depth", kind: "arrow", origin: p0, dir: d, scale: 1, angle: false, flips: !ex.second, max: Infinity, tip: "Drag to change the depth (hold Shift to stop it snapping)" }));
       if (ex.second && !draft.surface)
@@ -342,6 +354,10 @@ function extrudeRevolveHandles(draft: Feature, sketch: { plane: SketchPlane; dat
     }
     return out;
   }
+}
+
+function revolveArcs(draft: Feature, sketch: { plane: SketchPlane; data: SketchData }, frame: ReturnType<typeof planeFrame>, p0: Vec3, base: (key: string, label: string) => Base, values: Record<string, number>): Manipulator[] {
+  const out: Manipulator[] = [];
   const rv = draft.revolve ?? { axis: "vertical", flip: false };
   const ax = axisInSketch(sketch.data, rv.axis);
   if (!ax) return [];

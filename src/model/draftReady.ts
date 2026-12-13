@@ -109,6 +109,9 @@ export function missingPick(f: Feature, features?: readonly Feature[]): string |
       return null;
     case "extrude":
     case "revolve":
+      // (An Extrude may take a part's flat faces instead.)
+      if (f.type === "extrude" && f.extrude?.faces?.length) return null;
+      if (f.type === "extrude" && !f.sketchRef) return "Click the areas to extrude in the 3D view — or a flat face of a part — (or choose a sketch) first.";
       return !f.sketchRef ? `Click the areas to ${f.type} in the 3D view (or choose a sketch) first.` : null;
     case "sweep":
       // (A part's flat face can be the profile instead.)
