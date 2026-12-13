@@ -106,7 +106,7 @@ describe("Draft started from a face", () => {
     const flat = draftStart([top], "Part 1");
     expect(flat.picks).toEqual([]);
     expect(flat.neutral?.kind).toBe("face");
-    expect(flat.neutral?.label).toMatch(/Part 1/);
+    expect(flat.neutral?.kind === "face" ? flat.neutral.label : "").toMatch(/Part 1/);
     expect(draftStart([side]).picks).toEqual([side]);
     expect(draftStart([side]).neutral).toBeUndefined();
     expect(draftStart([top, side]).picks).toEqual([top, side]);
