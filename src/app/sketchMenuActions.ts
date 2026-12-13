@@ -128,6 +128,9 @@ export function runSketchMenu(action: SketchMenuAction): void {
     case "delete":
       deleteSketchSelection();
       break;
+    case "editValue":
+      s.setEditingDimension(action.dimension);
+      break;
     case "roundSwitch": {
       const d = id();
       if (d) switchSketchRoundDimension(d);

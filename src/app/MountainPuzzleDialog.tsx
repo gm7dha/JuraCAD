@@ -1038,7 +1038,7 @@ export function MountainPuzzleDialog() {
               {numberBox(Math.round(spec.scale * 100), (v) => set("scale", v / 100), 10, 20, together ? 100 : 1000, "%")}
               <span className="muted small">
                 {together
-                  ? ` 100% = the finished puzzle fills the bed (${placeBed[0]} × ${placeBed[1]} mm, less 5 mm round the edge${keepOut.length ? ", the parts kept free" : ""}${multi && !towerOff ? " and the back-left corner for the prime tower" : ""}), in the middle, where Bambu Studio puts it; it can't be bigger`
+                  ? ` 100% = the finished puzzle fills the bed (${placeBed[0]} × ${placeBed[1]} mm, less 5 mm round the edge${keepOut.length ? ", clear of the parts of the bed it can't print on" : ""}${multi && !towerOff ? " and the back-left corner for the prime tower" : ""}), in the middle, where Bambu Studio puts it; it can't be bigger`
                   : ` 100% = the finished puzzle covers the bed (${bed[0]} × ${bed[1]} mm)`}
               </span>
             </span>
