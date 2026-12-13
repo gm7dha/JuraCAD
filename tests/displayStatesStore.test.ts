@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { displayStatesOf } from "../src/model/displayStates";
 import { emptyDocument, historyOf } from "../src/model/document";
 import { useStore, viewOwner } from "../src/model/store";
-import type { Feature, Instance, PartMesh } from "../src/model/types";
+import type { PartMesh } from "../src/kernel/protocol";
+import type { Feature, Instance } from "../src/model/types";
 
 const s = () => useStore.getState();
 const feat = (id: string): Feature => ({ id, name: id, type: "box", operation: "new", suppressed: false, params: {} });
