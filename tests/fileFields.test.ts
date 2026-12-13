@@ -50,6 +50,7 @@ function everyField(): Required<JuraCADDocument> {
     libraryInserts: [{ id: "lib1", design: "finger-box", name: "Finger box", prefix: "box", values: { width: 120, lid: true, measure: "inside" }, features: [box.id], variables: { width: "v1" } }],
     contexts: [{ id: "ctx1", name: "Assembly 1 (Plate <1>)", studioId: "ps2", assemblyId: "a1", instance: "i1", parts: [{ key: "i2", partId: box.id, studioId: "first", name: "Box <2>", placement: { position: [0, 0, 10], rotation: [0, 0, 0, 1] } }] }],
     namedViews: [{ id: "nv1", name: "Front left", owner: "main", dir: [0.6, -0.8, 0], target: [1, 2, 3], zoom: 1.5, up: [0, 0, 1] }],
+    displayStates: [{ id: "ds1", name: "Lid off", owner: "a1", hidden: ["i2"], seeThrough: ["i1"], colours: { [box.id]: "#3366cc" }, explode: 1 }],
   };
   return full;
 }
