@@ -8,6 +8,11 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.168 — Exploded views along the mates
+- The exploded view now slides mated parts apart along their mates, like Onshape: a nut and washer come off the end of their bolt, a lid lifts straight off its box. Saved explode steps are unchanged.
+- Making a mate on a thin face or a small part now picks the face — a corner is only picked when the pointer is right on it.
+- Balloon leader lines on drawings no longer cross each other.
+
 ## v0.167 — Rebuild status, quieter measuring, shortcut sheet
 - A rebuild that takes a while shows a small "Rebuilding…" spinner over the view; when nothing needed rebuilding the corner says "Up to date".
 - Assemblies: picking a copy shows a one-line Measure chip instead of a big box (click it for the rest).
