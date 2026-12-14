@@ -32,6 +32,7 @@ import { WhatsNewDialog } from "./WhatsNewDialog";
 import { VariablesDialog } from "./VariablesDialog";
 import { LibraryDialog } from "./LibraryDialog";
 import { IslandPuzzleDialog } from "./IslandPuzzleDialog";
+import { LochModelDialog } from "./LochModelDialog";
 import { MountainPuzzleDialog } from "./MountainPuzzleDialog";
 import { useMountain } from "./mountainState";
 import { ConfigurationsDialog } from "./ConfigurationsDialog";
@@ -460,6 +461,7 @@ export function App() {
       <SketchContextMenu />
       {libraryOpen && <LibraryDialog />}
       {mountainOpen && (puzzleKind === "island" ? <IslandPuzzleDialog /> : <MountainPuzzleDialog />)}
+      <LochModelDialog />
       <ToastView />
     </div>
   );

@@ -857,6 +857,30 @@ try {
     const linkedSketch = await page.evaluate(() => window.juracadStore.getState().history.present.features.at(-1));
     if (!cadGot.ok || linkedSketch.type !== "sketch" || linkedSketch.name !== "From JuraCUT: Tag" || !linkedSketch.sketch.data.curves.some((c) => c.type === "circle"))
       throw new Error(`JuraCUT's design didn't become a sketch: ${JSON.stringify(cadGot)} ${linkedSketch?.name}`);
+    // A loch's depths from JuraCUT's Loch depths: the Loch depth model window opens, and saves a 3MF.
+    await page.evaluate(() => {
+      const cut = window.fakeJuraCUT;
+      const sq = (c, h, ccw = true) => {
+        const r = [[c - h, c - h], [c + h, c - h], [c + h, c + h], [c - h, c + h]];
+        return ccw ? r : r.reverse();
+      };
+      const loch = { format: "jura-depth-bands", version: 1, name: "Loch Smoke", units: "ft", width: 60, height: 60, bands: [{ depth: 0, rings: [sq(30, 30), sq(15, 3, false)] }, { depth: 25, rings: [sq(35, 15)] }, { depth: 50, rings: [sq(35, 6)] }] };
+      cut.channel.postMessage({ type: "parcel", tab: cut.cadTab, parcel: { id: "from-cut-2", from: "juracut", to: "juracad", name: "Loch Smoke", kind: "depth-bands", content: JSON.stringify(loch) } });
+    });
+    await page.waitForFunction(() => window.fakeJuraCUT.inbox.some((m) => m.type === "got" && m.id === "from-cut-2"), null, { timeout: 10_000 });
+    const lochGot = await page.evaluate(() => window.fakeJuraCUT.inbox.find((m) => m.type === "got" && m.id === "from-cut-2"));
+    if (!lochGot.ok) throw new Error(`JuraCAD refused the loch: ${lochGot.message}`);
+    const lochWindow = page.locator(".modal[aria-label='Loch depth model — Loch Smoke']");
+    await lochWindow.waitFor({ timeout: 10_000 });
+    const lochParts = await lochWindow.locator(".loch-model-parts li").count();
+    if (lochParts !== 4) throw new Error(`the loch model has ${lochParts} parts, not 4 (land, two terraces, the base)`);
+    const lochFile = page.waitForEvent("download", { timeout: 30_000 });
+    await lochWindow.getByRole("button", { name: "Save the model (.3mf)" }).click();
+    const lochDownload = await lochFile;
+    const lochBytes = readFileSync(await lochDownload.path());
+    if (!lochDownload.suggestedFilename().endsWith(".3mf") || lochBytes.subarray(0, 2).toString() !== "PK") throw new Error(`the loch model saved as ${lochDownload.suggestedFilename()} (${lochBytes.length} bytes)`);
+    await lochWindow.locator(".modal-footer button:has-text('Close')").click();
+    await lochWindow.waitFor({ state: "detached" });
     await page.evaluate(() => {
       window.fakeJuraCUT.channel.close();
       window.juracadStore.getState().undo();
@@ -866,7 +890,7 @@ try {
     await page.getByRole("button", { name: "Close export for laser" }).click();
     await page.waitForSelector(".laser-panel", { state: "detached" });
     await page.keyboard.press("Escape");
-    laserReport = `the top face saved for a laser as a 40 × 30 mm SVG (${laserSvgText.length} characters) and a DXF, sent to JuraCUT, and a design from JuraCUT made into a sketch`;
+    laserReport = `the top face saved for a laser as a 40 × 30 mm SVG (${laserSvgText.length} characters) and a DXF, sent to JuraCUT, a design from JuraCUT made into a sketch, and a loch from JuraCUT saved as a stepped 3MF`;
   }
 
   step = "editing a feature three times, then undoing once";
