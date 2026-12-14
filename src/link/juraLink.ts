@@ -33,8 +33,10 @@ export interface Parcel {
   /**
    * JuraCAD sends SVG (laser layers as colours); JuraCUT sends DXF (for a sketch). "puzzle-base": JuraCAD's Island
    * puzzle asks JuraCUT for a base board to sit in — the content is `puzzleBaseText` (read with `readPuzzleBase`).
+   * "depth-bands": JuraCUT's Loch depths sends a loch's depth bands for JuraCAD's Loch depth model — the content is
+   * `depthBandsText` (read with `readDepthBands`).
    */
-  kind: "svg" | "dxf" | "puzzle-base";
+  kind: "svg" | "dxf" | "puzzle-base" | "depth-bands";
   content: string;
 }
 
@@ -70,7 +72,7 @@ export function readMessage(data: unknown): LinkMessage | null {
       const p = m.parcel as Record<string, unknown> | undefined;
       if (!isText(m.tab) || !p || typeof p !== "object") return null;
       if (!isText(p.id) || !isApp(p.from) || !isApp(p.to) || typeof p.name !== "string" || p.name.length > 200) return null;
-      if ((p.kind !== "svg" && p.kind !== "dxf" && p.kind !== "puzzle-base") || typeof p.content !== "string" || p.content.length > MAX_CONTENT) return null;
+      if ((p.kind !== "svg" && p.kind !== "dxf" && p.kind !== "puzzle-base" && p.kind !== "depth-bands") || typeof p.content !== "string" || p.content.length > MAX_CONTENT) return null;
       return { type: "parcel", tab: m.tab, parcel: { id: p.id, from: p.from, to: p.to, name: p.name, kind: p.kind, content: p.content } };
     }
     default:
@@ -190,6 +192,71 @@ function readWindows(v: unknown): [number, number][][] | null {
     rings.push((ring as [number, number][]).map(([x, y]) => [x, y]));
   }
   return rings.length ? rings : null;
+}
+
+/**
+ * A loch's depth, as JuraCUT's Loch depths traces it from a survey chart, for JuraCAD's Loch depth model (all lengths mm,
+ * y up, 0,0 the lower-left of the box drawn round the loch): one band per depth on the chart's key, shallowest first, each
+ * the water at least that deep as rings — outsides anticlockwise, islands (holes) clockwise — each band inside the one
+ * before.
+ */
+export interface DepthBandsInfo {
+  name: string;
+  /** What the depths are in, as on the chart's key. */
+  units: "ft" | "m";
+  /** The box's size. */
+  width: number;
+  height: number;
+  bands: { depth: number; rings: [number, number][][] }[];
+  /** Where the depths came from, to credit (e.g. the survey and plate). */
+  source?: string;
+}
+
+/** The most points sent across every band (a big loch traced finely). */
+export const MOST_DEPTH_POINTS = 400_000;
+/** The most bands. */
+export const MOST_DEPTH_BANDS = 30;
+
+/** A loch's depth bands as a parcel's content. */
+export function depthBandsText(d: DepthBandsInfo): string {
+  return JSON.stringify({ format: "jura-depth-bands", version: 1, ...d });
+}
+
+/** A parcel's content as a loch's depth bands, checked (sizes within reason, depths rising, rings whole); null when it isn't one. */
+export function readDepthBands(text: string): DepthBandsInfo | null {
+  let v: unknown;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  if (o.format !== "jura-depth-bands" || o.version !== 1) return null;
+  const size = (x: unknown) => typeof x === "number" && Number.isFinite(x) && x > 0 && x <= 10_000;
+  if (typeof o.name !== "string" || o.name.length > 200 || (o.units !== "ft" && o.units !== "m") || !size(o.width) || !size(o.height)) return null;
+  if (!Array.isArray(o.bands) || !o.bands.length || o.bands.length > MOST_DEPTH_BANDS) return null;
+  const num = (x: unknown) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= 100_000;
+  let points = 0;
+  let last = -Infinity;
+  const bands: DepthBandsInfo["bands"] = [];
+  for (const b of o.bands as unknown[]) {
+    if (!b || typeof b !== "object") return null;
+    const { depth, rings } = b as Record<string, unknown>;
+    if (!num(depth) || (depth as number) <= last || !Array.isArray(rings) || !rings.length) return null;
+    last = depth as number;
+    const out: [number, number][][] = [];
+    for (const r of rings as unknown[]) {
+      if (!Array.isArray(r) || r.length < 3) return null;
+      points += r.length;
+      if (points > MOST_DEPTH_POINTS) return null;
+      if (!r.every((p) => Array.isArray(p) && p.length === 2 && num(p[0]) && num(p[1]))) return null;
+      out.push((r as [number, number][]).map(([x, y]) => [x, y]));
+    }
+    bands.push({ depth: depth as number, rings: out });
+  }
+  const source = typeof o.source === "string" && o.source.length <= 500 ? o.source : undefined;
+  return { name: o.name, units: o.units, width: o.width as number, height: o.height as number, bands, ...(source ? { source } : {}) };
 }
 
 export interface ChannelLike {
