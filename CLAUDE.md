@@ -688,7 +688,15 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   automatic place if at the new size it would cover another view or leave the border, `viewClear`). Dimension arrows: `Dimension.arrows`
   / `Drawing.dimArrows` ("inside"/"outside"; missing = automatic, drawn exactly as before; Outside adds `ARROW_LEADER` lines; lengths,
   diameters and radii only — `ARROWABLE`), flipped from the panel or by right-clicking the number — decided on button-up, `rightClickFlip` in select.ts, as macOS sends contextmenu on button-down; at a chosen sheet scale `SheetLayout.offSheet` lists views off the paper or on the title block, `offSheetMessage`; the hole table wraps into columns
-  when long (`holeTableShape`) or sits where it was dragged (`holeTableAt`). Dragging a dimension by its number (anywhere on its text: `dimTextOutlines` in select.ts) keeps
+  when long (`holeTableShape`) or sits where it was dragged (`holeTableAt`). Bend table (Onshape's): `Drawing.bendTable`/`bendTableAt` (page fields;
+  missing = the old list under the flat view, byte for byte); pure `src/drawing/bendTable.ts` (`bendTableView` = the sheet's own
+  "flat", else the first flat@ view with bends; `bendRows`/`flatBendRows`, `bendCells` — BEND/DIRECTION/ANGLE/RADIUS/K-FACTOR/
+  ALLOWANCE, lengths in the design's unit; `withBendTable`, `bendTableLines` for Claude); FlatPatternData/ViewProjection bends carry
+  `allowance` (Bend.allowance) and the view's `k`; layoutAt sets `bendList: false` on that view (no list, labels B1… stay), the table
+  sits above the hole table (`bendTableShape` = the hole table's wrapping, `BEND_BLOCK_W` 110), `SheetLayout.bendTable` for dragging
+  (DrawingUI `tableDrag.which`). Toolbar "Bend table" (`addBendTable`), panel tick; the Part Studio's flat pattern window lists the
+  same rows (`.bend-table`, preview labelled — `flatPrims(…, {labels})`, saved files unlabelled). Claude: add_drawing_note
+  `bend_table` true/false (+ `at`), describe_drawing lists it. Tests: bendTable (pure), engineBendTable, mcpBendTable. Dragging a dimension by its number (anywhere on its text: `dimTextOutlines` in select.ts) keeps
   the number under the pointer (`dragDimensionLabel`): lengths — across moves the line (`offset`), along slides the number
   (`textAlong`; past an extension line the line carries on to it), Shift lifts it off (`textAcross`); diameters/radii — the
   number goes anywhere, inside the circle too (`Dimension.textAt`, model mm from the centre; `circleLeader`; `angle`/`offset`

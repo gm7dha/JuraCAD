@@ -15,7 +15,7 @@ import type { Drawing, DrawingPage, PageField, PartTitle, ViewKind } from "../mo
 import { nextSectionLetter } from "./sections";
 
 /** The parts of a drawing that belong to one sheet. */
-export const PAGE_FIELDS: readonly PageField[] = ["sheet", "scale", "fit", "views", "dimensions", "notes", "sections", "details", "breakouts", "shortened", "holeTable", "holeTableAt"];
+export const PAGE_FIELDS: readonly PageField[] = ["sheet", "scale", "fit", "views", "dimensions", "notes", "sections", "details", "breakouts", "shortened", "holeTable", "holeTableAt", "bendTable", "bendTableAt"];
 
 /** Sheet 1's id (it has no entry in `pages`). */
 export const FIRST_PAGE = "sheet1";

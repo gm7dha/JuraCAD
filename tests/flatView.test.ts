@@ -32,7 +32,7 @@ describe("flat pattern drawing view", () => {
     expect(p.visible).toHaveLength(3);
     expect(p.visible[0]).toEqual([0, 0, 80, 0, 80, 40, 0, 40, 0, 0]);
     expect(p.points).toHaveLength(8);
-    expect(p.bends).toEqual([{ line: [60, 0, 60, 40], angle: 90, radius: 1.5, up: true }]);
+    expect(p.bends).toEqual([{ line: [60, 0, 60, 40], angle: 90, radius: 1.5, up: true, k: 0.45, allowance: (Math.PI / 2) * (1.5 + 0.45 * 1.5) }]);
   });
 
   it("is ticked on like other views, drawn with its name, numbered bend lines and a bend list", () => {

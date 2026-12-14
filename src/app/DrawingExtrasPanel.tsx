@@ -10,6 +10,7 @@ import { changePage } from "../drawing/pages";
 import { isRectCrop, withoutCrop } from "../drawing/crop";
 import { CsvError, MAX_CSV_CHARS, parseCsv } from "../drawing/tables";
 import { cutListNote } from "../drawing/cutListTable";
+import { hasFlatView, withBendTable } from "../drawing/bendTable";
 import { applyTemplate, putTemplate, templateFrom, type DrawingTemplate } from "../drawing/templates";
 import { defaultTemplateId, loadTemplates, saveTemplates, setDefaultTemplateId } from "../drawing/templateStorage";
 import { MAX_TITLE_FIELDS, SHEETS } from "../drawing/sheet";
@@ -276,6 +277,25 @@ export function pickCsvTable(changeShownPage: (fn: (d: Drawing) => Drawing) => v
 }
 
 /** Put a Cut list table (the frame members' lengths, filled in each time) on the sheet on show: one per sheet. */
+/** The drawing toolbar's Bend table: puts the sheet's bend table on (the flat pattern view's bends, labelled B1, B2…). */
+export function addBendTable(changeShownPage: (fn: (d: Drawing) => Drawing) => void) {
+  const s = useStore.getState();
+  let said = "";
+  changeShownPage((d) => {
+    if (d.bendTable) {
+      said = "This sheet already has a bend table. Drag it to move it; untick Bend table in the panel to take it off.";
+      return d;
+    }
+    if (!hasFlatView(d)) {
+      said = "Add a flat pattern view first (tick Flat pattern under Views): the bend table lists its bends.";
+      return d;
+    }
+    return withBendTable(d, true);
+  });
+  if (said) s.showToast(said);
+  else s.showToast("Put a bend table on the sheet: each bend line is labelled B1, B2… and listed with its direction, angle, radius, K-factor and allowance.", "success");
+}
+
 export function addCutListTable(changeShownPage: (fn: (d: Drawing) => Drawing) => void) {
   const s = useStore.getState();
   let had = false;
