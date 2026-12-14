@@ -1543,7 +1543,7 @@ export function nearestOnPath(path: [number, number][], p: [number, number]): [n
 
 /** The spline drawn as short straight pieces. */
 export function splinePath(s: SketchData, c: SketchSpline, steps?: number): [number, number][] {
-  return splinePolyline(splinePoints(s, c), c.closed, steps, c.conic, splineHandles(c), splineHandlesIn(c));
+  return splinePolyline(splinePoints(s, c), c.closed, steps, c.conic, splineHandles(c), splineHandlesIn(c), c.bezier);
 }
 
 /** One end of a spline point's handle: dragging it sets the curve's direction and speed there. */
@@ -1563,7 +1563,7 @@ export function splineHandleEnds(s: SketchData, selection: Iterable<string>): Sp
   const sel = new Set(selection);
   const out: SplineHandleEnd[] = [];
   for (const c of s.curves) {
-    if (c.type !== "spline" || c.conic !== undefined) continue;
+    if (c.type !== "spline" || c.conic !== undefined || c.bezier) continue;
     if (!sel.has(c.id) && !c.points.some((id) => sel.has(id))) continue;
     const pts = splinePoints(s, c);
     const tangents = splineTangents(pts, c.closed, splineHandles(c));

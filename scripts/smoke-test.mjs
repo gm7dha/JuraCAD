@@ -323,6 +323,12 @@ try {
     if (!/Centre of mass 20(\.0+)? mm, 15(\.0+)? mm, 10(\.0+)? mm/.test(text)) throw new Error(`the drilled block's centre of mass should be (20, 15, 10): ${text}`);
     massReport = text.slice(0, 160);
     await shot("mass");
+    // Made small it's a chip saying the weight; clicked, it opens again.
+    await page.getByRole("button", { name: "Make mass properties small" }).click();
+    const chip = (await page.locator(".readout-chip").innerText({ timeout: 5_000 })).trim();
+    if (!chip.includes("27.8 g")) throw new Error(`the small mass chip should say the weight: ${chip}`);
+    await page.locator(".readout-chip").click();
+    await page.waitForSelector(".mass-panel", { timeout: 5_000 });
     await page.getByRole("button", { name: "Close mass properties" }).click();
     await page.waitForSelector(".mass-panel", { state: "detached" });
   }

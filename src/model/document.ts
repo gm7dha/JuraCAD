@@ -2,6 +2,7 @@ import { isSimplifyLevel } from "./simplify";
 import { isImportUnit } from "./importScale";
 import { parseVariableFillet } from "./variableFillet";
 import { parseNamedViews } from "./namedViews";
+import { parseDisplayStates } from "./displayStates";
 import { parsePick } from "../geometry/topoRef";
 import { parseWrapDef } from "./wrap";
 import { newMeasuredDef, parseMeasuredDef } from "./measuredVariable";
@@ -1104,6 +1105,7 @@ export function parseDocument(data: unknown): JuraCADDocument | null {
     ...(parseLibraryInserts(d.libraryInserts).length ? { libraryInserts: parseLibraryInserts(d.libraryInserts) } : {}),
     ...(parseContexts(d.contexts).length ? { contexts: parseContexts(d.contexts) } : {}),
     ...(parseNamedViews(d.namedViews).length ? { namedViews: parseNamedViews(d.namedViews) } : {}),
+    ...(parseDisplayStates(d.displayStates).length ? { displayStates: parseDisplayStates(d.displayStates) } : {}),
   };
 }
 

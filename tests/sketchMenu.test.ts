@@ -76,6 +76,15 @@ describe("the right-click menu", () => {
     expect(sketchMenuItems(d.sketch, [d.dimensionId], ctx).map((i) => i.label)).toContain("Show as a radius");
   });
 
+  it("a dimension offers Edit value… (the double-click), a driven one doesn't", () => {
+    const c = addCircle(emptySketch(), at(0, 0), 3);
+    const d = addDimension(c.sketch, [c.circleId]);
+    const edit = sketchMenuItems(d.sketch, [d.dimensionId], ctx).find((i) => i.label === "Edit value…");
+    expect(edit?.action).toEqual({ kind: "editValue", dimension: d.dimensionId });
+    const driven = { ...d.sketch, constraints: d.sketch.constraints.map((k) => (k.id === d.dimensionId ? { ...k, driven: true } : k)) };
+    expect(sketchMenuItems(driven, [d.dimensionId], ctx).map((i) => i.label)).not.toContain("Edit value…");
+  });
+
   it("Select other lists what's under the pointer, points first", () => {
     const { s, a } = twoLines();
     const line = s.curves.find((c) => c.id === a)!;

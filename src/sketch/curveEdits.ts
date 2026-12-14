@@ -9,6 +9,7 @@
 import { evaluate } from "../model/expr";
 import { crossings, curveParam, ellipseSpan, nearestParam, offsetParams, offsetPieces, OFFSET_TOLERANCE, pieceOf, splinePieces, splineThrough, type CurveParam, type P2 } from "./curves";
 import { bezierAt, bezierD1, bezierD2, conicAt, conicBetween, cubicOn } from "./spline";
+import { bezierControlsBetween, bezierEval, controlPolygonOf, polygonsAfterCut } from "./bezier";
 import { curveEnds, curvePoints, deleteItems, onCurveType, settle, sketchId, type EditResult } from "./ops";
 import { offsetSpan, solveSketch } from "./solver";
 import type { SketchConstraint, SketchCurve, SketchData, SketchEllipse, SketchPoint, SketchSpline } from "./types";
@@ -34,7 +35,7 @@ function endIds(c: Wavy): [string, string] {
 }
 
 /** What it is, for messages. */
-const named = (c: Wavy) => (c.type === "ellipse" ? (c.start ? "part of an ellipse" : "ellipse") : c.conic !== undefined ? "conic" : "spline");
+const named = (c: Wavy) => (c.type === "ellipse" ? (c.start ? "part of an ellipse" : "ellipse") : c.conic !== undefined ? "conic" : c.bezier ? "Bézier curve" : "spline");
 
 /**
  * Offset copies follow their original by where along it each point sits;
@@ -78,7 +79,10 @@ function unlinkOffsets(s: SketchData, ids: Set<string>): SketchData {
  */
 function replaceWithPieces(before: SketchData, original: Wavy, pieces: SketchCurve[], points: SketchPoint[], what: string): EditResult {
   const unlinked = unlinkOffsets(before, new Set([original.id]));
-  const draft: SketchData = { ...unlinked, points: [...unlinked.points, ...points], curves: unlinked.curves.flatMap((c) => (c.id === original.id ? pieces : [c])) };
+  let curves = unlinked.curves.flatMap((c) => (c.id === original.id ? pieces : [c]));
+  // A Bézier's control polygon follows its pieces.
+  if (original.type === "spline" && original.bezier) curves = polygonsAfterCut(curves, original, pieces, () => sketchId("l"));
+  const draft: SketchData = { ...unlinked, points: [...unlinked.points, ...points], curves };
   const paths = pieces.map((c) => ({ c, path: curveParam(draft, c) }));
   const pos = new Map<string, P2>(draft.points.map((p) => [p.id, [p.x, p.y]]));
   const onPiece = (pointId: string) => {
@@ -140,8 +144,10 @@ interface Cut {
 /** Where the other curves cross this one (by its parameter), nearest first along it. */
 function cutsOn(s: SketchData, target: Wavy, path: CurveParam): Cut[] {
   const cuts: Cut[] = [];
+  // A Bézier isn't cut by its own control polygon.
+  const own = new Set(target.type === "spline" ? controlPolygonOf(s.curves, target).map((l) => l.id) : []);
   for (const other of s.curves) {
-    if (other.id === target.id) continue;
+    if (other.id === target.id || own.has(other.id)) continue;
     for (const x of crossings(path, curveParam(s, other))) cuts.push({ u: x.ua, p: x.p, by: other.id });
   }
   return cuts.sort((a, b) => a.u - b.u);
@@ -235,7 +241,7 @@ export function splitWavy(s: SketchData, target: Wavy, at: { x: number; y: numbe
   if (u - path.lo <= span * 0.02 || path.hi - u <= span * 0.02) return { sketch: s, lineIds: [], error: `Click further from the ${named(target)}'s ends to split it.` };
   // Right on one of a spline's own points: split there, at that point.
   let splitId: string | null = null;
-  if (target.type === "spline" && target.conic === undefined && Math.abs(u - Math.round(u)) < 1e-6) {
+  if (target.type === "spline" && target.conic === undefined && !target.bezier && Math.abs(u - Math.round(u)) < 1e-6) {
     u = Math.round(u);
     splitId = target.points[u];
   }
@@ -274,7 +280,7 @@ export function offsetWavy(s: SketchData, target: Wavy, at: { x: number; y: numb
   const side = d[0] * (at.y - q[1]) - d[1] * (at.x - q[0]) >= 0 ? 1 : -1;
   const signed = side * r.value;
   // Past the tightest bend on that side the copy folds back over itself there: it's still made (the sketch panel warns, see offsetCheck.ts).
-  const knots = target.type === "spline" && target.conic === undefined ? Array.from({ length: Math.round(path.hi - path.lo) + 1 }, (_, i) => path.lo + i) : undefined;
+  const knots = target.type === "spline" && target.conic === undefined && !target.bezier ? Array.from({ length: Math.round(path.hi - path.lo) + 1 }, (_, i) => path.lo + i) : undefined;
   const us = offsetParams(path, signed, OFFSET_TOLERANCE / 2, knots);
   const params = path.closed ? us.slice(0, -1) : us;
   const pieces = offsetPieces(path, signed, offsetSpan(path, params, path.closed));
@@ -361,12 +367,16 @@ export function extendWavy(s: SketchData, target: Wavy, at: { x: number; y: numb
   const endId = atEnd ? last : first;
   // The piece at that end, as a path by its own parameter t (0…1), to be carried on past t = 1 (or before t = 0).
   const conic = target.conic !== undefined && target.points.length === 3;
-  const pieces = conic ? [] : splinePieces(s, target);
+  const bez = !!target.bezier;
+  const ctrl = bez ? target.points.map(P) : [];
+  const pieces = conic || bez ? [] : splinePieces(s, target);
   const piece = atEnd ? pieces[pieces.length - 1] : pieces[0];
   const [a, apex, b] = conic ? target.points.map(P) : [];
   const f = conic
     ? (t: number) => conicAt(a, apex, b, target.conic!, t)
-    : (t: number) => ({ p: bezierAt(piece, t), d1: bezierD1(piece, t), d2: bezierD2(piece, t) });
+    : bez
+      ? (t: number) => bezierEval(ctrl, t)
+      : (t: number) => ({ p: bezierAt(piece, t), d1: bezierD1(piece, t), d2: bezierD2(piece, t) });
   // A conic's weights must stay positive where it's carried on (beyond that it would jump through infinity).
   const conicOk = (t: number) => {
     if (!conic) return true;
@@ -426,6 +436,13 @@ export function extendWavy(s: SketchData, target: Wavy, at: { x: number; y: numb
     const part = atEnd ? conicBetween(a, apex, b, target.conic!, 0, T) : conicBetween(a, apex, b, target.conic!, T, 1);
     moves.set(target.points[1], part.apex);
     next = { ...target, conic: part.rho };
+  } else if (bez) {
+    // A Bézier carried on is the same polynomial over a longer stretch: new control points, the far end kept.
+    const moved = atEnd ? bezierControlsBetween(ctrl, 0, T) : bezierControlsBetween(ctrl, T, 1);
+    target.points.forEach((id, k) => {
+      if (id !== endId && k > 0 && k < target.points.length - 1) moves.set(id, moved[k]);
+    });
+    next = target;
   } else {
     const all = pieces.slice();
     if (atEnd) all[all.length - 1] = cubicOn(piece, 0, T);
@@ -445,7 +462,7 @@ export function extendWavy(s: SketchData, target: Wavy, at: { x: number; y: numb
  */
 function extendStraight(s: SketchData, target: SketchSpline, atEnd: boolean, endId: string, dir: P2, reach: number, kind: string, pieces: [P2, P2, P2, P2][]): EditResult {
   const away = `That ${kind}'s end curves away from everything ahead of it, so carrying it on would turn it right round. Draw a line on from its end instead, or move what it should reach.`;
-  if (target.conic !== undefined) return { sketch: s, error: away };
+  if (target.conic !== undefined || target.bezier) return { sketch: s, error: away };
   const q = s.points.find((p) => p.id === endId)!;
   const from: P2 = [q.x, q.y];
   const sp = Math.hypot(dir[0], dir[1]);

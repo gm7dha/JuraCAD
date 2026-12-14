@@ -1345,7 +1345,7 @@ export function IslandPuzzleDialog() {
               {numberBox(Math.round(spec.scale * 100), (v) => set("scale", v / 100), 10, 20, inPlace ? 100 : 1000, "%")}
               <span className="muted small">
                 {inPlace
-                  ? ` 100% = the island fills the bed (${placeBed[0]} × ${placeBed[1]} mm, less 5 mm round the edge${keepOut.length ? " and the parts kept free" : ""}), in the middle, where Bambu Studio puts it; it can't be bigger`
+                  ? ` 100% = the island fills the bed (${placeBed[0]} × ${placeBed[1]} mm, less 5 mm round the edge${keepOut.length ? " and clear of the parts of the bed it can't print on" : ""}), in the middle, where Bambu Studio puts it; it can't be bigger`
                   : ` 100% = the finished puzzle covers the bed (${bed[0]} × ${bed[1]} mm)`}
               </span>
             </span>
@@ -1484,9 +1484,21 @@ export function IslandPuzzleDialog() {
         <div className="mountain-main">
           {!loaded ? (
             <div className="mountain-empty muted">
-              <p>
-                Choose an island and press <strong>Get the heights</strong>.
-              </p>
+              {error && !loading ? (
+                // A failed download said where the eye is, not only under the button.
+                <p className="error-text" role="alert">
+                  {error}{" "}
+                  {areaReady && (
+                    <button type="button" className="text-button" onClick={getHeights}>
+                      Try again
+                    </button>
+                  )}
+                </p>
+              ) : (
+                <p>
+                  Choose an island and press <strong>Get the heights</strong>.
+                </p>
+              )}
               <p className="small">Heights come free from Amazon's open Terrain Tiles; boundaries from OpenStreetMap.</p>
             </div>
           ) : (
@@ -1496,6 +1508,7 @@ export function IslandPuzzleDialog() {
                   puzzle={puzzle}
                   pick={puzzle && loaded ? { lines: pickableLines(featuresForIsland(mapFeatures, puzzle.k).features.lines, dropped, landIds.current), dropped, onChange: setDropped, pending: working } : null}
                   origin={puzzle ? (puzzle.origin ?? used?.sw ?? loaded?.area.sw ?? null) : null}
+                  onePiece={onePiece}
                 />
                 <Mountain3D puzzle={puzzle} explode={onePiece ? 0 : explode} paint={colourOn ? (coloured?.preview ?? null) : plainPaint} />
               </div>
@@ -1804,7 +1817,7 @@ function AreaView({ grid, area, used, sea, trimmed }: { grid: HeightGrid; area: 
 }
 
 /** From above, north up: each piece in its own colour with its number. */
-function IslandTopView({ puzzle, pick, origin }: { puzzle: IslandBuilt | null; pick: TopViewPick | null; origin: { e: number; n: number } | null }) {
+function IslandTopView({ puzzle, pick, origin, onePiece = false }: { puzzle: IslandBuilt | null; pick: TopViewPick | null; origin: { e: number; n: number } | null; onePiece?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -1876,7 +1889,7 @@ function IslandTopView({ puzzle, pick, origin }: { puzzle: IslandBuilt | null; p
         <canvas ref={ref} className="mountain-top" />
       </PickableView>
       <figcaption className="muted small">
-        {puzzle?.pieces.length === 1 ? "From above, north up: the outline is the model, with the map's paths, rivers and lochs." : "From above, north up: each piece numbered, with the map's paths, rivers and lochs."}
+        {puzzle?.pieces.length === 1 || onePiece ? "From above, north up: the outline is the model, with the map's paths, rivers and lochs." : "From above, north up: each piece numbered, with the map's paths, rivers and lochs."}
       </figcaption>
     </figure>
   );
