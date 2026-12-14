@@ -8,6 +8,11 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.170 — Bend table
+- Sheet metal drawings can have a **bend table**: each bend line on the flat pattern is labelled B1, B2… and listed with its direction, angle, inside radius, K-factor and bend allowance. Add it from the drawing toolbar; drag it anywhere; it's in PDF, SVG and DXF.
+- The Part Studio's **Flat pattern** window lists the same bends and labels them on the picture.
+- Claude can add or remove the bend table on a drawing.
+
 ## v0.169 — Loch depth model
 
 - New: **Loch depth model**, which opens when JuraCUT's new Loch depths window sends a loch (traced from the
