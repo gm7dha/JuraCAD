@@ -1483,7 +1483,16 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   Studio or assembly id, dir/target/zoom/up; saved by fileFormat, parsed by parseDocument, missing = none; a same name replaces;
   views of a deleted studio/assembly are dropped), store `saveNamedView`/`renameNamedView`/`deleteNamedView` (undoable),
   `viewOwner`; `SceneManager.cameraState`/`goToCamera`; toolbar "Views" (studios and assemblies) and the Picture window's View
-  choice. Not in drawings or the Claude extension. Copy/paste features `src/model/featureClipboard.ts` (pure): `copyFeatures` (picked
+  choice. Not in drawings or the Claude extension. Display states (Onshape's) `src/model/displayStates.ts` (pure):
+  `doc.displayStates` (`DisplayState`: owner, `hidden`/`seeThrough` keys — Part Studio part ids or assembly copy keys —, `colours`
+  part id → colour ("" = usual), `explode` (assemblies; null = together); parseDisplayStates, missing = none), save (same name
+  replaces)/update/rename/remove, `removeDisplayStatesOf` with the views when a studio/assembly goes, `assemblyKeys`,
+  `applyDisplayState` (keys not there now ignored, other tabs' entries kept; colours via setColourIn + spool dropped, explode).
+  Store `saveDisplayState`/`updateDisplayState`/`applyDisplayState` (hidden/see-through set like the eye — session only; colours
+  and explode one undo step when they change)/`renameDisplayState`/`deleteDisplayState`, `shownNow`; assemblies got
+  `transparentInstances` + `toggleInstanceSeeThrough` (InstanceMenu "Make see-through", Viewport setTransparent via hiddenMeshes).
+  UI: the Views popup's second section (`DisplayStatesList` in ViewTools.tsx). Tests: displayStates (pure), displayStatesStore.
+  Copy/paste features `src/model/featureClipboard.ts` (pure): `copyFeatures` (picked
   + the sketches/curves they use + variables used, `outside` = other features referred to), JSON text `juracad-features` v1 read back
   through document.ts's `parseFeatures`; `pasteFeatures` — new ids, every id remapped as a whole word in the JSON (`remapIds`: also
   "<id>~2", "<id>@…"; never inside a longer id — "lib_x" ≠ "lib_x_plate", "<id>-2", "<id>.3", "<id>_p3" — except

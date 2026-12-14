@@ -1249,12 +1249,13 @@ export function Viewport() {
   const ghosts = useMemo(() => (assembly ? [] : ghostParts(parts, compare, ghostStudio)), [parts, compare, ghostStudio, assembly]);
   useEffect(() => viewportApi.current?.setGhosts(ghosts), [ghosts]);
   const transparentParts = useStore((s) => s.transparentParts);
+  const transparentInstances = useStore((s) => s.transparentInstances);
   useEffect(
     () =>
       viewportApi.current?.setTransparent(
-        assembly ? NO_IDS : contextShown.length || afterSketch ? [...transparentParts, ...contextShown.map((p) => p.id), ...(afterSketch?.seeThrough ?? [])] : transparentParts,
+        assembly ? (transparentInstances.length ? hiddenMeshes(transparentInstances, leaves) : NO_IDS) : contextShown.length || afterSketch ? [...transparentParts, ...contextShown.map((p) => p.id), ...(afterSketch?.seeThrough ?? [])] : transparentParts,
       ),
-    [transparentParts, assembly, contextShown, afterSketch],
+    [transparentParts, assembly, contextShown, afterSketch, transparentInstances, leaves],
   );
   // Plane features (and the one being made), drawn as squares you can click to sketch on.
   const planeDraft = useStore((s) => (s.editing?.draft.type === "plane" ? s.editing.draft : null));

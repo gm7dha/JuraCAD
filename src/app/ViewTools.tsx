@@ -4,6 +4,7 @@
  */
 import { Fragment, useMemo, useRef, useState } from "react";
 
+import { stateNameProblem, type DisplayState } from "../model/displayStates";
 import { viewNameProblem, type NamedView } from "../model/namedViews";
 import { activeAssembly, activeDrawing, activeStudioId, studioParts, useStore, viewOwner } from "../model/store";
 import { firstStudioId } from "../model/studios";
@@ -27,6 +28,14 @@ const boxOf = (el: HTMLElement | null) => {
 };
 
 const NO_VIEWS: NamedView[] = [];
+const NO_STATES: DisplayState[] = [];
+
+/** The display states of the Part Studio or assembly on show (a new array only when they change). */
+function useOwnStates(): DisplayState[] {
+  const all = useStore((s) => s.history.present.displayStates);
+  const owner = useStore(viewOwner);
+  return useMemo(() => (all?.length ? all.filter((v) => v.owner === owner) : NO_STATES), [all, owner]);
+}
 
 /** The named views of the Part Studio or assembly on show (a new array only when they change). */
 function useOwnViews(): NamedView[] {
@@ -100,13 +109,14 @@ export function NamedViewsButton({ compact = false }: { compact?: boolean }) {
   const button = useRef<HTMLButtonElement>(null);
   return (
     <>
-      <button ref={button} className={`tool-button${compact ? " icon-only" : ""}`} onClick={() => setOpen((o) => !o)} aria-label="Named views" aria-expanded={open} title="Named views — save the way you're looking at the model under a name, and come back to it">
+      <button ref={button} className={`tool-button${compact ? " icon-only" : ""}`} onClick={() => setOpen((o) => !o)} aria-label="Named views" aria-expanded={open} title="Views — save the way you're looking at the model, or what's hidden, see-through and coloured, under a name, and come back to it">
         <CameraIcon />
         {!compact && <span>Views</span>}
       </button>
       {open && (
         <PlacedPopup className="colour-popover view-tools-popup" role="dialog" label="Named views" anchor={() => boxOf(button.current)} owner={button} onClose={() => setOpen(false)} focusFirst>
           <NamedViewsList views={views} onGo={() => undefined} />
+          <DisplayStatesList />
         </PlacedPopup>
       )}
     </>
@@ -177,6 +187,78 @@ function NamedViewsList({ views, onGo }: { views: NamedView[]; onGo: (v: NamedVi
         <input value={name} placeholder="Name (e.g. Front left)" aria-label="Name for this view" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && save()} />
         <button className="primary-button" onClick={save} title="Save the way you're looking at the model now (a name already used is replaced)">
           Save this view
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Display states (Onshape's): what's hidden, see-through and what colour each part is (and, in an assembly, whether
+ * it's exploded), saved under a name, to flip back to. Showing one never changes the shape of anything.
+ */
+function DisplayStatesList() {
+  const states = useOwnStates();
+  const doc = useStore((s) => s.history.present);
+  const inAssembly = useStore((s) => !!activeAssembly(s));
+  const [name, setName] = useState("");
+  const [renaming, setRenaming] = useState<{ id: string; text: string } | null>(null);
+  const save = () => {
+    useStore.getState().saveDisplayState(name);
+    setName("");
+  };
+  const rename = () => {
+    if (!renaming) return;
+    if (!stateNameProblem(doc, renaming.id, renaming.text)) useStore.getState().renameDisplayState(renaming.id, renaming.text);
+    setRenaming(null);
+  };
+  const problem = renaming ? stateNameProblem(doc, renaming.id, renaming.text) : null;
+  const what = inAssembly ? "which parts are hidden or see-through, their colours and whether it's exploded" : "which parts are hidden or see-through, and their colours";
+  return (
+    <div className="named-views display-states">
+      <h4 className="view-tools-heading">Display states</h4>
+      {states.length === 0 && <p className="view-tools-note">None saved yet. Hide parts, make them see-through or colour them, then save it here to come back to — {what}.</p>}
+      <ul className="named-view-list">
+        {states.map((v) => (
+          <li key={v.id}>
+            {renaming?.id === v.id ? (
+              <input
+                autoFocus
+                value={renaming.text}
+                aria-label="New name"
+                aria-invalid={!!problem}
+                title={problem ?? "Enter to keep the new name, Esc to leave it"}
+                onChange={(e) => setRenaming({ id: v.id, text: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") rename();
+                  if (e.key === "Escape") {
+                    e.stopPropagation();
+                    setRenaming(null);
+                  }
+                }}
+                onBlur={rename}
+              />
+            ) : (
+              <button className="menu-item" onClick={() => useStore.getState().applyDisplayState(v.id)} title={`Show the parts as saved in ${v.name} — ${what}`}>
+                {v.name}
+              </button>
+            )}
+            <button className="icon-button" onClick={() => useStore.getState().updateDisplayState(v.id)} title={`Update ${v.name} to what's on show now`} aria-label={`Update ${v.name}`}>
+              ⟳
+            </button>
+            <button className="icon-button" onClick={() => setRenaming({ id: v.id, text: v.name })} title={`Rename ${v.name}`} aria-label={`Rename ${v.name}`}>
+              ✎
+            </button>
+            <button className="icon-button" onClick={() => useStore.getState().deleteDisplayState(v.id)} title={`Delete ${v.name}`} aria-label={`Delete ${v.name}`}>
+              <Icons.Trash size={16} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="named-view-save">
+        <input value={name} placeholder="Name (e.g. Lid off)" aria-label="Name for this display state" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && save()} />
+        <button className="primary-button" onClick={save} title={`Save ${what} as they are now (a name already used is replaced)`}>
+          Save what's shown
         </button>
       </div>
     </div>

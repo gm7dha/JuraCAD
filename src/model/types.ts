@@ -4,6 +4,7 @@ import type { TopoPick } from "../geometry/topoRef";
 import type { VertexPick, VertexRef } from "../geometry/vertexRef";
 import type { Variable } from "./variables";
 import type { NamedView } from "./namedViews";
+import type { DisplayState } from "./displayStates";
 import type { Configuration } from "./configurations";
 import type { HoleFit, HoleKind } from "./holes";
 import type { FitName, PrintFits } from "./printSettings";
@@ -765,6 +766,8 @@ export interface JuraCADDocument {
   libraryInserts?: LibraryInsert[];
   /** Cameras saved under a name, per Part Studio or assembly (see namedViews.ts). Optional: older saves have none. */
   namedViews?: NamedView[];
+  /** What's on show saved under a name, per Part Studio or assembly (see displayStates.ts). Optional: older saves have none. */
+  displayStates?: DisplayState[];
   /** Assemblies' parts shown in Part Studios for reference (Edit in context; src/assembly/inContext.ts). Optional: older saves have none. */
   contexts?: EditContext[];
 }
