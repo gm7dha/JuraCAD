@@ -335,6 +335,16 @@ export function rowStyle(distances: number[]): "baseline" | "chain" | "ordinate"
   return distances.length >= 5 ? "ordinate" : "baseline";
 }
 
+/**
+ * Do a chain's numbers fit in their links on paper? Each link (its gap × the scale) must be wider than its number
+ * (about 0.55 × the text height a character, as dimensions.ts guesses before measuring) with a little room either side.
+ */
+export function chainFits(distances: number[], scale: number): boolean {
+  const gap = distances.length > 1 ? distances[1] - distances[0] : distances[0] ?? 0;
+  const label = String(Math.round(gap * 100) / 100).length * 0.55 * 3.5 + 2;
+  return gap * scale >= label;
+}
+
 /** One direction's dimensions on a view, measured from its corner, in the style that reads best. */
 function baseline(p: ViewProjection, row: Row, existing: Dimension[], scale: number, newId: () => string, third: boolean, shown: string[]): Dimension[] {
   const i = row.dir === "h" ? 0 : 1;
@@ -362,7 +372,10 @@ function baseline(p: ViewProjection, row: Row, existing: Dimension[], scale: num
     pts.filter((q) => same(q[i], v)).sort((a, b) => (where === "below" ? a[1] - b[1] : where === "above" ? b[1] - a[1] : where === "left" ? a[0] - b[0] : b[0] - a[0]))[0];
   const targets = chosen.map(pointAt).filter((q): q is P2 => !!q);
   // Something already measured here: just add the rest from the corner, so styles don't get mixed up.
-  const style = mine.length ? "baseline" : rowStyle(targets.map((q) => Math.abs(q[i] - datum[i])));
+  const distances = targets.map((q) => Math.abs(q[i] - datum[i]));
+  const rowKind = mine.length ? "baseline" : rowStyle(distances);
+  // A chain whose links are too short for their numbers to sit side by side reads better as ordinates (spread apart).
+  const style = rowKind === "chain" && !chainFits(distances, scale) ? "ordinate" : rowKind;
   const firstRow = mine.filter((d) => d.type !== "ordinate").length;
   const dim = (a: P2, b: P2, rowNo: number, kind: "length" | "ordinate" = "length"): Dimension => ({
     id: newId(),

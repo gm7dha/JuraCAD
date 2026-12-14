@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { autoDimensions, autoDimensionSheet, clearAngle, LEADER_APART, ORDINATE_PITCH, outlinePoints, spreadLabels } from "../src/drawing/autoDimension";
+import { autoDimensions, autoDimensionSheet, chainFits, clearAngle, LEADER_APART, ORDINATE_PITCH, outlinePoints, spreadLabels } from "../src/drawing/autoDimension";
 import { measureDim, resolveDim } from "../src/drawing/dimensions";
 import type { ViewProjection } from "../src/kernel/protocol";
 
@@ -137,6 +137,25 @@ describe("auto dimension", () => {
     const lineY = (d: (typeof dims)[number]) => Math.min(d.a.at[1], d.b!.at[1]) + d.offset;
     expect(new Set(chain.map(lineY)).size).toBe(1);
     expect(lineY(overall)).toBeLessThan(lineY(chain[0]));
+  });
+
+  it("uses ordinates instead of a chain whose numbers wouldn't fit in their links (a nut's corners on a small sheet)", () => {
+    const strip = view(
+      "top",
+      [
+        [0, 0],
+        [50, 0],
+        [50, 10],
+        [0, 10],
+      ],
+      [10, 20, 30, 40].map((cx) => ({ cx, cy: 5, r: 2, hidden: false, full: true })),
+    );
+    // At 1:2.5 the 10 mm links are 4 mm on paper: "10" (≈ 6 mm with room) doesn't fit.
+    const dims = autoDimensions({ top: strip }, ["top"], [], 0.4, id).filter((d) => d.type !== "diameter" && (d.axis ?? "h") === "h" && d.type !== "vertical");
+    expect(dims.every((d) => d.type === "ordinate")).toBe(true);
+    expect(dims.length).toBe(6);
+    expect(chainFits([10, 20, 30, 50], 1)).toBe(true);
+    expect(chainFits([10, 20, 30, 50], 0.4)).toBe(false);
   });
 
   it("uses ordinate dimensions when there are many uneven positions", () => {
