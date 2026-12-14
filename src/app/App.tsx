@@ -7,6 +7,8 @@ import { FaceColourMenu } from "./FaceColourMenu";
 import { SketchContextMenu } from "./SketchContextMenu";
 import { closeSketchMenu, runSketchKey, sketchMenuNow } from "./sketchMenuActions";
 import { sketchKeyFor } from "../sketch/sketchView";
+import { SKETCH_LETTER_TOOLS } from "./shortcutTables";
+import { ShortcutsDialog } from "./ShortcutsDialog";
 import { useEffect } from "react";
 
 import { connectKernel } from "../kernel/connect";
@@ -137,24 +139,12 @@ function sketchShortcut(e: KeyboardEvent): boolean {
   }
   // Shift+A while drawing lines: carry on with an arc from the last end (and back), as in Onshape.
   if (e.shiftKey) return e.key.toLowerCase() === "a" && !!viewportApi.sketch?.toggleLineArc();
-  const tools: Record<string, Parameters<typeof setSketchTool>[0]> = {
-    l: "line",
-    r: "rectangle",
-    c: "circle",
-    a: "arc",
-    p: "point",
-    d: "dimension",
-    s: "slot",
-    g: "polygon",
-    t: "trim",
-    o: "offset",
-    m: "mirror",
-    u: "useEdge",
-  };
+  // (The same table lists them in the shortcut sheet.)
   const key = e.key.toLowerCase();
   if (!s.editing?.draft.sketch?.plane) return false;
-  if (tools[key]) {
-    setSketchTool(tools[key]);
+  const letter = Object.prototype.hasOwnProperty.call(SKETCH_LETTER_TOOLS, key) ? SKETCH_LETTER_TOOLS[key] : undefined;
+  if (letter) {
+    setSketchTool(letter.tool);
     return true;
   }
   if (key === "q") {
@@ -250,7 +240,7 @@ function useShortcuts() {
         return;
       }
       if (activeDrawing(s)) {
-        if (e.key === "?") s.openDialog("help");
+        if (e.key === "?") s.openDialog("shortcuts");
         return;
       }
       const asm = activeAssembly(s);
@@ -267,7 +257,7 @@ function useShortcuts() {
           return;
         }
         if (e.key === "f" || e.key === "F") viewportApi.current?.fit();
-        if (e.key === "?") s.openDialog("help");
+        if (e.key === "?") s.openDialog("shortcuts");
         return;
       }
       if (e.shiftKey && !s.editing && s.kernelStatus === "ready") {
@@ -316,7 +306,7 @@ function useShortcuts() {
           break;
         }
         case "?":
-          s.openDialog("help");
+          s.openDialog("shortcuts");
           break;
         case "Escape":
           if (!s.editing) {
@@ -455,6 +445,7 @@ export function App() {
       {dialog === "export" && <ExportDialog />}
       {dialog === "picture" && <PictureDialog />}
       {dialog === "help" && <HelpDialog />}
+      {dialog === "shortcuts" && <ShortcutsDialog />}
       {dialog === "flatPattern" && <FlatPatternDialog />}
       {dialog === "whatsNew" && <WhatsNewDialog />}
       {dialog === "variables" && <VariablesDialog />}

@@ -277,14 +277,24 @@ function DesignForm({ design, typed, setTyped }: { design: LibraryDesign; typed:
 }
 
 /** Design library: pick a ready-made design, set its sizes, and insert it as ordinary, editable features. */
+/** The library's search box as last left (session only; see LibraryDialog). */
+let lastSearch = "";
+
 export function LibraryDialog() {
   const view = useStore((s) => s.library);
   const openLibrary = useStore((s) => s.openLibrary);
   const insertDesign = useStore((s) => s.insertLibraryDesign);
   const editDesign = useStore((s) => s.editLibraryDesign);
   const doc = useDocument();
-  const [search, setSearch] = useState("");
-  const close = () => {
+  // The last search stays for the next opening (this session) when the window is just closed; inserting a design or
+  // opening a tool clears it.
+  const [search, setSearchNow] = useState(() => lastSearch);
+  const setSearch = (text: string) => {
+    lastSearch = text;
+    setSearchNow(text);
+  };
+  const close = () => openLibrary(null);
+  const finished = () => {
     setSearch("");
     openLibrary(null);
   };
@@ -304,7 +314,7 @@ export function LibraryDialog() {
   // While the Map puzzles are locked, the search doesn't show them either.
   const foundTools = useMemo(() => searchTools(search, shownTools(unlocked)), [search, unlocked]);
   const openTool = (t: LibraryTool) => {
-    close();
+    finished();
     openMountain(true, t.id);
   };
   const chooseTab = (t: LibrarySection) => {
@@ -324,7 +334,7 @@ export function LibraryDialog() {
     if (!design || !values) return;
     const problem = insert ? editDesign(insert.id, values) : insertDesign(design.id, values, into);
     if (problem) setError(problem);
-    else close();
+    else finished();
   };
 
   if (!view) return null;

@@ -1135,6 +1135,14 @@ export function Viewport() {
   const allAssemblies = useStore((s) => s.history.present.assemblies);
   const instanceKey = assembly ? assembly.id + "|" + leaves.map((l) => `${l.key}:${meshIdOf(l.instance)}`).join(",") : null;
   const hadNothing = useRef(true);
+  // A feature dialog opened in an empty Part Studio (the first Box, the first Extrude): its preview is fitted at its
+  // first size, so once it's accepted the view is fitted again to the part as made.
+  const editingOpen = useStore((s) => s.editing !== null);
+  const fitWhenMade = useRef(false);
+  useEffect(() => {
+    if (editingOpen) fitWhenMade.current = !assembly && hadNothing.current;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingOpen]);
   // Sheet metal shown flat: each sheet part's unfolded mesh, fetched when asked for or when the parts are rebuilt.
   const showFlat = useStore((s) => s.showFlat);
   const [flatMeshes, setFlatMeshes] = useState<{ for: PartMesh[]; meshes: Record<string, PartMesh> } | null>(null);
@@ -1404,6 +1412,10 @@ export function Viewport() {
     viewportApi.current?.setParts(display);
     // The first part in an empty Part Studio: zoom to show it.
     if (hadNothing.current && display.length > 0 && !assembly && !useStore.getState().editing) viewportApi.current?.fit();
+    else if (fitWhenMade.current && display.length > 0 && !assembly && !useStore.getState().editing) {
+      fitWhenMade.current = false;
+      viewportApi.current?.fit();
+    }
     hadNothing.current = display.length === 0;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [display]);

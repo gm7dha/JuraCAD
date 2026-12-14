@@ -68,7 +68,7 @@ export function helpRows(p: Platform) {
     [`${k.mod} + S`, "Save to a .juracad file: the Save window opens at the file you had, to save over it or choose a new name"],
     [`${k.mod} + O`, "Open a .juracad file (or drag one onto the window)"],
     [`${k.mod} + D`, "Duplicate the selected parts"],
-    ["?", "Show this help"],
+    ["?", "Show every keyboard shortcut"],
     [`${k.shift} + S`, "Start a sketch on the selected plane or flat face"],
     [`${k.shift} + E`, "Extrude a sketch"],
     [`${k.shift} + F`, "Fillet (round) the selected edges"],

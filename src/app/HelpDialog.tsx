@@ -80,6 +80,12 @@ export function HelpDialog() {
           ))}
         </div>
       </div>
+      <p className="small">
+        <button type="button" className="text-button small-text inline-link" onClick={() => openDialog("shortcuts")}>
+          Every keyboard shortcut on one sheet
+        </button>{" "}
+        (or press <kbd>?</kbd>).
+      </p>
       <h3 className="help-heading">Mouse</h3>
       <KeyTable rows={rows.mouse} keysFirst={false} />
       <h3 className="help-heading">Keyboard</h3>
