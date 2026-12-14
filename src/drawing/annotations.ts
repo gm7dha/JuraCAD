@@ -153,6 +153,7 @@ export function hatchLines(triangles: number[], spacing: number, angle = 45): nu
  * Where to put numbered balloons (sheet mm) around a view, each pointing at
  * its spot on the view: pushed straight out from the view's middle to just
  * outside its outline, then turned a little until it doesn't touch another.
+ * Leaders that would cross are untangled by swapping their balloons' spots.
  */
 export function placeBalloons(box: [number, number, number, number], targets: P2[], radius = 4, gap = 6): P2[] {
   const cx = (box[0] + box[2]) / 2;
@@ -184,7 +185,38 @@ export function placeBalloons(box: [number, number, number, number], targets: P2
     }
     placed.push(best);
   });
-  return placed;
+  return untangleLeaders(placed, targets);
+}
+
+/** Whether segments ab and cd cross (properly: not just touching at an end). */
+function segmentsCross(a: P2, b: P2, c: P2, d: P2): boolean {
+  const side = (p: P2, q: P2, r: P2) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  const d1 = side(c, d, a);
+  const d2 = side(c, d, b);
+  const d3 = side(a, b, c);
+  const d4 = side(a, b, d);
+  return ((d1 > 1e-9 && d2 < -1e-9) || (d1 < -1e-9 && d2 > 1e-9)) && ((d3 > 1e-9 && d4 < -1e-9) || (d3 < -1e-9 && d4 > 1e-9));
+}
+
+/**
+ * Balloon spots swapped wherever two leaders (spot → target) cross, until none do. Each swap shortens the
+ * leaders in all (the two crossing ones are the diagonals of a four-sided shape; swapped, they're two of its
+ * sides), so it always ends; the spots themselves stay where they were placed, only which balloon sits where changes.
+ */
+export function untangleLeaders(spots: readonly P2[], targets: readonly P2[]): P2[] {
+  const out = spots.slice();
+  for (let round = 0; round < 50 * Math.max(1, out.length); round++) {
+    let swapped = false;
+    for (let i = 0; i < out.length && !swapped; i++)
+      for (let j = i + 1; j < out.length; j++)
+        if (segmentsCross(out[i], targets[i], out[j], targets[j])) {
+          [out[i], out[j]] = [out[j], out[i]];
+          swapped = true;
+          break;
+        }
+    if (!swapped) break;
+  }
+  return out;
 }
 
 /** The point of a mesh nearest the middle of its bounding box (a spot on its surface for a balloon to point at). */

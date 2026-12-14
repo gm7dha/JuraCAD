@@ -2192,6 +2192,28 @@ try {
   for (const t of tops) {
     if (dialogBox && canvasBox && t.x + canvasBox.x < dialogBox.x + dialogBox.width && t.y + canvasBox.y < dialogBox.y + dialogBox.height) throw new Error(`a face to click (${Math.round(t.x)}, ${Math.round(t.y)}) is under the mate dialog`);
   }
+  // While mating, a corner wins only when the pointer is right on its dot: a few pixels in from a corner of a top face
+  // picks the face (or its edge), not the corner — so thin faces and small parts can be mated by their faces.
+  {
+    const probe = await page.evaluate(([top]) => {
+      const v = window.juracadViewport.current;
+      const p = v.shownParts()[2];
+      const c = p.faceRefs.find((f) => f.surface === "PLANE" && f.normal[2] > 0.99).center;
+      // The top face's corners: the ones nearest points far off in each direction, level with it.
+      for (const near of [[1, -1], [-1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => [c[0] + sx * 1e4, c[1] + sy * 1e4, c[2]])) {
+        const at = v.cornerOnScreen(p.id, near);
+        if (!at || v.pickKindAt(at.x, at.y) !== "vertex") continue;
+        const d = Math.hypot(top.x - at.x, top.y - at.y);
+        if (d < 20) continue;
+        const ux = (top.x - at.x) / d, uy = (top.y - at.y) / d;
+        return { on: v.pickKindAt(at.x + ux, at.y + uy), off: v.pickKindAt(at.x + 4 * ux, at.y + 4 * uy) };
+      }
+      return null;
+    }, [tops[1]]);
+    if (!probe) throw new Error("no corner of Part 2 <1>'s top could be found on screen while mating");
+    if (probe.on !== "vertex") throw new Error(`a pixel from a corner should still pick the corner while mating, not ${probe.on}`);
+    if (probe.off === "vertex" || !probe.off) throw new Error(`4 pixels in from a corner should pick the face or its edge while mating, not ${probe.off}`);
+  }
   await canvas.click({ position: tops[0] });
   await canvas.click({ position: tops[1] });
   await page.waitForSelector(".connector-slot.filled >> nth=1", { timeout: 5_000 });

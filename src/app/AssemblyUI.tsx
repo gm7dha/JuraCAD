@@ -1667,7 +1667,8 @@ export function ExplodePanel() {
           onBlur={commit}
         />
         <p className="dialog-hint">
-          Parts move straight out from the middle{asm.instances.some((i) => i.fixed) ? " of the fixed parts, which stay put" : ""}. Only the picture changes —
+          Mated parts slide apart along their mates — a nut and washer off their bolt, a lid straight up off its box. Parts with no mates move straight
+          out from the middle{asm.instances.some((i) => i.fixed) ? " of the fixed parts, which stay put" : ""}. Only the picture changes —
           mates, exports and clash checks use the real places. Drawings of this assembly can show it exploded too. To move or change a part itself, close the
           exploded view first.
         </p>

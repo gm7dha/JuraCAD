@@ -471,7 +471,7 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   tests/support/rebuildDesigns.ts, comparison in compareBuilds.ts, edits in randomEdits.ts.
 - Assemblies: `src/assembly/` — `math.ts` (placements: move + quaternion), `assembly.ts` (pure document edits, parts
   list, parsing), `connectors.ts` (mate connector frames from display meshes), `mates.ts` (mate types, limits and the solver:
-  spreads out from fixed parts; closed loops are closed — see below), `explode.ts` (exploded-view offsets; display and drawings only), `groups.ts` (Group: parts locked together; the solver links each to the group's first part), `suppress.ts` (suppressed
+  spreads out from fixed parts; closed loops are closed — see below), `explode.ts` (exploded-view offsets; display and drawings only — the spread follows the mates (Onshape's auto explode): `explodeLinks` (mate connector z in the assembly, `out` = −normal of a flat face's side; groups = move together) → `explodeOffsets(items, amount, links, copyOf)`: a tree from the fixed parts (else the biggest), each part slid along its mate's axis away from the part it's stacked on (a nut on a bolt sliding the same way is stacked on the bolt's own parent: bolt up, washer and nut down), nearest first, clear of what it would hit + max(`EXPLODE_MIN_GAP` 3% of the assembly, `EXPLODE_GAP_SHARE` ½ its length), × amount; unmated parts/whole groups radial as before, no links = the old code exactly; pattern copies without mates = their seed's offset turned; steps untouched; tests/explodeMates), `groups.ts` (Group: parts locked together; the solver links each to the group's first part), `suppress.ts` (suppressed
   instances: `withoutSuppressed` is what the solver sees; exports/checks/parts list skip them), `origin.ts` (mates to the
   assembly origin: connector instanceId `@origin`, a virtual fixed part in the solver), `properties.ts` (part number,
   description, custom properties: `doc.partProperties`), `assemblyCheck.ts` (clash report; `judgeContact` decides clash vs
@@ -661,7 +661,7 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   pin untouched, a hole's rim bevelled and deleted with the hole), engineAssemblyEdges2 (a rim chamfer stays on its hole when the
   plate moves by the holes' spacing; needs only that hole; a notch-shortened edge needs nothing), engineAssemblyCuts4.
 - Drawings: `src/drawing/` — `drawing.ts` (document edits, parsing), `cameras.ts` (view directions; first-angle),
-  `annotations.ts` (centre marks/lines, section hatching, balloons), `sections.ts` (section cuts drawn on a view:
+  `annotations.ts` (centre marks/lines, section hatching, balloons — `placeBalloons` ends with `untangleLeaders`: spots swapped while two leaders cross), `sections.ts` (section cuts drawn on a view:
   cut plane, camera, letters; views are keyed by `viewKey` — the kind, or "section:<id>"), `sheet.ts` (lays the sheet out as simple line/text shapes in sheet mm, y up), `export.ts` (SVG and a hand-written
   PDF from those shapes, one page per sheet), `hidden.ts`, `pages.ts` (sheets 2, 3… in `Drawing.pages`; sheet 1 is the
   drawing's own fields, so old files open unchanged — work on a sheet with `pageOf`/`changePage`; a sheet may draw its own part or
@@ -1622,7 +1622,7 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   Measure (engine `measure` takes VertexPicks: a point, "Corner — X / Y / Z", closest distance via a made vertex; no angle) and
   the status line include corners. SceneManager: `setCornerPicking` (Viewport from pure `cornerWanted` in geomClicks.ts: nothing
   open, Extrude Up to vertex, Plane point/pointNormal/threePoint/fit, Mate connector, Move triad/from/to — never assemblies or
-  sketches, so other tools' clicks are unchanged), `cornerAt` (projected corners within `CORNER_PICK_PIXELS` 7 × reach, nearest
+  sketches, so other tools' clicks are unchanged), `cornerAt` (projected corners within `CORNER_PICK_PIXELS` 5 × reach — pure `src/viewport/cornerPick.ts` `cornerWins`: over a face/edge only within `CORNER_ON_PART_PIXELS` 3, so thin rims and small parts mate by their faces — nearest
   first, in sight by a ray from the eye through the corner — separate `occluder` Raycaster), checked in `pickAt` right after mate
   connectors (before areas, curves, edges, faces), `otherHitsAt` (kind "vertex", listed first by `orderChoices`), dots for the
   hovered/picked corners (`drawCornerDots`, a Points object, depthTest off), `cornerOnScreen` (smoke). Uses: `extrude.upToCorner`

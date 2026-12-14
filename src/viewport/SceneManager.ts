@@ -1,3 +1,4 @@
+import { CORNER_PICK_PIXELS, cornerWins } from "./cornerPick";
 import { rectOf, shapeInBox, type Rect } from "./boxSelect";
 import { allows, boxPicks, NO_FILTER, partHitAs, type SelectFilter } from "./selectionFilter";
 import type { OtherHit } from "./selectOther";
@@ -98,7 +99,7 @@ const FRUSTUM_HEIGHT = 200;
 /** How close (in screen pixels) the pointer must be to an edge to pick it. */
 const EDGE_PICK_PIXELS = 6;
 /** How near (screen pixels) the pointer must be to a part's corner to pick it (more for fingers). */
-export const CORNER_PICK_PIXELS = 7;
+export { CORNER_PICK_PIXELS } from "./cornerPick";
 /** Pointer movement (pixels) above which a click becomes a drag. */
 const CLICK_SLOP = 4;
 /** How long (ms) the mouse button is held still on the view before Select other opens (Onshape's click and hold). */
@@ -887,7 +888,7 @@ export class SceneManager {
   }
 
   /** The corner of a part on show nearest the screen point, within `CORNER_PICK_PIXELS` × reach, in sight; or null. */
-  private cornerAt(x: number, y: number, reach = 1): { partId: string; index: number; point: [number, number, number]; local: [number, number, number]; distance: number } | null {
+  private cornerAt(x: number, y: number, reach = 1): { partId: string; index: number; point: [number, number, number]; local: [number, number, number]; distance: number; pixels: number } | null {
     if (!this.cornerPicking) return null;
     const meshes: THREE.Object3D[] = [];
     const found: { partId: string; index: number; d: number }[] = [];
@@ -919,7 +920,7 @@ export class SceneManager {
       if (!w || !this.inSight(w, meshes)) continue;
       const p = this.parts.get(f.partId)!;
       const ray = this.raycaster.ray;
-      return { partId: f.partId, index: f.index, point: w.toArray() as [number, number, number], local: p.mesh.worldToLocal(w.clone()).toArray() as [number, number, number], distance: w.clone().sub(ray.origin).dot(ray.direction) };
+      return { partId: f.partId, index: f.index, point: w.toArray() as [number, number, number], local: p.mesh.worldToLocal(w.clone()).toArray() as [number, number, number], distance: w.clone().sub(ray.origin).dot(ray.direction), pixels: f.d };
     }
     return null;
   }
@@ -2140,10 +2141,11 @@ export class SceneManager {
       const key = this.connectorAt(x, y, reach, (o) => !faceHit || new THREE.Vector3(...o).sub(ray.origin).dot(ray.direction) <= faceHit.distance + threshold * 2);
       if (key) return { kind: "connector", key };
     }
-    // A corner near the pointer, in sight (corners in front win over the face or edge under them, only near the corner).
+    // A corner near the pointer, in sight (corners in front win over the face or edge under them, only when the pointer
+    // is right on the corner's dot — so thin faces and small parts still pick their face).
     if (this.cornerPicking && !this.facesOnly && allows(filter, "vertex")) {
       const c = this.cornerAt(x, y, reach);
-      if (c) return { kind: "part", item: { partId: c.partId, kind: "vertex", index: c.index }, point: c.point, local: c.local };
+      if (c && cornerWins(c.pixels, !!faceHit || !!edgeHit, reach)) return { kind: "part", item: { partId: c.partId, kind: "vertex", index: c.index }, point: c.point, local: c.local };
     }
     // Nothing open: an area wins when it's in front of the part (or on its face), unless an edge in front of it is under the pointer.
     if (area && areaTarget && this.pickAreas?.mode === "nearest" && (!faceHit || area.distance <= faceHit.distance + threshold) && (!edgeHit || this.facesOnly || edgeHit.distance > area.distance + threshold * 2)) {
