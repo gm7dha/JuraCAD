@@ -74,6 +74,20 @@ export function groupDesigns(designs: readonly LibraryDesign[], order: readonly 
   return out.sort((a, b) => rank(a.group) - rank(b.group));
 }
 
+/**
+ * The headings a tab shows, in order: headings only the section's tools (Map puzzle windows…) are under get a place of
+ * their own first, then the designs' groups. Pure, shared by the cards and the row of heading chips that jump to them.
+ */
+export function withToolHeadings(groups: readonly DesignGroup[], toolGroups: readonly (string | null | undefined)[]): DesignGroup[] {
+  const toolOnly = [...new Set(toolGroups)]
+    .filter((g): g is string => !!g && !groups.some((d) => d.group === g))
+    .map((g): DesignGroup => ({ group: g, designs: [] }));
+  return [...toolOnly, ...groups];
+}
+
+/** The page id of a heading in the library window (for the chips that scroll to it). */
+export const headingId = (group: string): string => `library-group-${group.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`;
+
 /** A section's designs under their headings. */
 export const designGroups = (category: DesignCategory): DesignGroup[] => groupDesigns(designsIn(category), GROUP_ORDER[category]);
 

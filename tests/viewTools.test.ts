@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { allows, boxPicks, filterSummary, NO_FILTER, partHitAs, toggleFilter } from "../src/viewport/selectionFilter";
-import { choiceLabel, MOST_CHOICES, orderChoices, shapeWord, type OtherHit } from "../src/viewport/selectOther";
+import { choiceLabel, choiceLabels, facingWord, MOST_CHOICES, orderChoices, shapeWord, type OtherHit } from "../src/viewport/selectOther";
 import { cleanCamera, nextViewName, parseNamedViews, removeNamedView, removeViewsOf, renameNamedView, saveNamedView, viewNameProblem, viewsOf } from "../src/model/namedViews";
 import { emptyDocument, parseDocument } from "../src/model/document";
 
@@ -97,6 +97,27 @@ describe("select other", () => {
     expect(choiceLabel({ kind: "plane", plane: "Front", distance: 1 }, names)).toBe("Front plane");
     expect(shapeWord("face", "CYLINDRE")).toBe("round");
     expect(shapeWord("edge", "BSPLINE")).toBe("curved");
+  });
+
+  it("never lists two rows with the same words", () => {
+    const normals: Record<number, [number, number, number]> = { 0: [0, 0, 1], 5: [0, 0, -1], 7: [0, 0, 1], 9: [0.6, 0, 0.8] };
+    const names = {
+      part: (id: string) => (id === "a" ? "Part 1" : "Part 2"),
+      feature: (id: string) => id,
+      shape: () => "PLANE",
+      facing: (_p: string, i: number) => normals[i],
+    };
+    const choices = orderChoices([face("a", 0, 1), face("a", 5, 2), face("b", 3, 3)], NO_FILTER, false);
+    const labels = choiceLabels(choices, names);
+    expect(labels).toEqual(["Flat face of Part 1 (top)", "Flat face of Part 1 (bottom)", "Flat face of Part 2"]);
+    // Two faces facing the same way, and one at a slant: numbered.
+    const more = choiceLabels(orderChoices([face("a", 0, 1), face("a", 7, 2), face("a", 9, 3)], NO_FILTER, false), names);
+    expect(more).toEqual(["Flat face of Part 1 (top, face 1)", "Flat face of Part 1 (top, face 8)", "Flat face of Part 1 (face 10)"]);
+    expect(new Set(more).size).toBe(3);
+    // One of a kind: unchanged.
+    expect(choiceLabels(orderChoices([face("a", 0, 1)], NO_FILTER, false), names)).toEqual(["Flat face of Part 1"]);
+    expect(facingWord([0, -1, 0])).toBe("front");
+    expect(facingWord([1, 1, 0])).toBe("");
   });
 });
 

@@ -7,6 +7,7 @@ import opencascadeWasm from "replicad-opencascadejs/wasm?url";
 import { setOC } from "replicad";
 
 import { describeError, GeometryEngine } from "./engine";
+import { isEngineCrash } from "./engineCrash";
 import { NO_REBUILD_CACHE, type FromWorker, type KernelResponseBody, type ToWorker } from "./protocol";
 import { printCheckTransfers, uniqueTransfers } from "./transfers";
 
@@ -134,6 +135,8 @@ ctx.onmessage = (event) => {
       ctx.postMessage({ kind: "response", id, ok: true, body }, uniqueTransfers(transfer));
     } catch (e) {
       ctx.postMessage({ kind: "response", id, ok: false, error: describeError(e, "Something went wrong in the geometry engine.") });
+      // OpenCascade itself crashed (its memory can't be trusted now): say so, so the app offers a restart.
+      if (isEngineCrash(e)) ctx.postMessage({ kind: "fatal", error: describeError(e, "The geometry engine crashed.") });
     }
   });
 };

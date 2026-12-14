@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { useDocument, useStore } from "../model/store";
-import { currentValues, defaultValues, designGroups, findDesign, type DesignGroup, findInsert, liveInserts, valueProblems } from "../library/insert";
+import { currentValues, defaultValues, designGroups, findDesign, type DesignGroup, findInsert, headingId, liveInserts, valueProblems, withToolHeadings } from "../library/insert";
 import { rememberedTab, rememberTab } from "../library/tabMemory";
 import { searchDesigns } from "../library/browse";
 import { searchTools, shownTools, toolsIn, type LibraryTool } from "../library/tools";
@@ -96,12 +96,27 @@ function ToolCard({ tool, onOpen }: { tool: LibraryTool; onOpen: (t: LibraryTool
  * under theirs (a tool's heading with no designs gets a place of its own at the top).
  */
 function GroupedCards({ groups, tools = [], onPick, onOpen }: { groups: DesignGroup[]; tools?: LibraryTool[]; onPick: (id: string) => void; onOpen?: (t: LibraryTool) => void }) {
-  const toolOnly = [...new Set(tools.map((t) => t.group))].filter((g) => !groups.some((d) => d.group === g)).map((g): DesignGroup => ({ group: g, designs: [] }));
+  const all = withToolHeadings(groups, tools.map((t) => t.group));
+  const headings = all.flatMap((g) => (g.group ? [g.group] : []));
   return (
     <>
-      {[...toolOnly, ...groups].map((g) => (
+      {headings.length >= 3 && (
+        // A row of the tab's headings: a click scrolls to that heading (the print tab has ~100 designs).
+        <nav className="library-jump" aria-label="Go to a heading">
+          {headings.map((h) => (
+            <button key={h} type="button" onClick={() => document.getElementById(headingId(h))?.scrollIntoView({ block: "start", behavior: "smooth" })}>
+              {h}
+            </button>
+          ))}
+        </nav>
+      )}
+      {all.map((g) => (
         <div key={g.group ?? ""}>
-          {g.group && <h4 className="library-group">{g.group}</h4>}
+          {g.group && (
+            <h4 className="library-group" id={headingId(g.group)}>
+              {g.group}
+            </h4>
+          )}
           <div className="library-grid">
             {onOpen &&
               tools

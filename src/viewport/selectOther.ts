@@ -111,6 +111,48 @@ export interface ChoiceNames {
   shape?: (kind: "face" | "edge", partId: string, index: number) => string | undefined;
   /** A mate connector's name, by its key. */
   connector?: (key: string) => string;
+  /** Which way a flat face points (its outward normal), if known: tells two "Flat face of Part 1" rows apart. */
+  facing?: (partId: string, index: number) => readonly [number, number, number] | undefined;
+}
+
+/** A flat face's side in words (Z up; the Front view looks along +Y), or "" when it doesn't face straight along an axis. */
+export function facingWord(n: readonly [number, number, number] | undefined): string {
+  if (!n) return "";
+  const l = Math.hypot(n[0], n[1], n[2]);
+  if (!(l > 0)) return "";
+  const [x, y, z] = [n[0] / l, n[1] / l, n[2] / l];
+  const square = 0.999;
+  if (z > square) return "top";
+  if (z < -square) return "bottom";
+  if (y < -square) return "front";
+  if (y > square) return "back";
+  if (x > square) return "right";
+  if (x < -square) return "left";
+  return "";
+}
+
+/**
+ * Every row's words, with rows that would read the same told apart: a flat face by the way it faces ("Flat face of
+ * Part 1 (top)"), else by its number ("… (face 6)", as the status line counts them).
+ */
+export function choiceLabels(choices: OtherChoice[], names: ChoiceNames): string[] {
+  const labels = choices.map((c) => choiceLabel(c, names));
+  const count = new Map<string, number>();
+  for (const l of labels) count.set(l, (count.get(l) ?? 0) + 1);
+  const told = labels.map((l, i) => {
+    const c = choices[i];
+    if ((count.get(l) ?? 0) < 2 || (c.kind !== "face" && c.kind !== "edge" && c.kind !== "vertex")) return l;
+    const side = c.kind === "face" ? facingWord(names.facing?.(c.partId, c.index)) : "";
+    return `${l} (${side || `${c.kind === "vertex" ? "corner" : c.kind} ${c.index + 1}`})`;
+  });
+  // Two faces facing the same way (a step's two tops) still read the same: number those.
+  const again = new Map<string, number>();
+  for (const l of told) again.set(l, (again.get(l) ?? 0) + 1);
+  return told.map((l, i) => {
+    const c = choices[i];
+    if ((again.get(l) ?? 0) < 2 || (c.kind !== "face" && c.kind !== "edge" && c.kind !== "vertex")) return l;
+    return `${l.replace(/\)$/, "")}, ${c.kind === "vertex" ? "corner" : c.kind} ${c.index + 1})`;
+  });
 }
 
 /** The row's words: "Flat face of Part 1", "Straight edge of Part 1", "Part 1 (whole part)", "Top plane", "Area of Sketch 2"… */
