@@ -30,6 +30,8 @@ import { holeTool, type ThreadedHoleCache } from "./hole";
 import { HOLE_LEAD_IN, SCREW_SIZES, straightStart, type HoleSize } from "../model/holes";
 import { copyNumber, isSkipped } from "../model/patterns";
 import { materialRuns, shapeDistance, upToFaceSolid, upToPartsSolid } from "./upTo";
+import { faceExtrudeDir } from "../model/faceExtrude";
+import { plainEngineMessage } from "./errorWords";
 import { faceProfile, loftSketches, pathWire, sketchProfile, sweepAlongSketch, sweepProfileAlongSpine, type SweepProfile } from "./sweep";
 import { sweepSettings } from "../model/sweepOptions";
 import { LOCK_FACES_PATH, sweepLockedToFaces } from "./sweepFaces";
@@ -234,8 +236,9 @@ function lineAxis(features: Feature[], ref: SketchLineRef): { dir: Vec3; through
 }
 
 export function describeError(e: unknown, fallback: string): string {
-  if (e instanceof Error && e.message) return e.message;
-  if (typeof e === "string" && e) return e;
+  // (OpenCascade's own names — "Standard_ConstructionError"… — are never shown: plain words instead, errorWords.ts.)
+  if (e instanceof Error && e.message) return plainEngineMessage(e.message, fallback);
+  if (typeof e === "string" && e) return plainEngineMessage(e, fallback);
   // OpenCascade C++ exceptions arrive as WebAssembly exceptions; ask the
   // engine for the original message where it can give one.
   try {
@@ -244,7 +247,11 @@ export function describeError(e: unknown, fallback: string): string {
     if (WasmException && e instanceof WasmException) {
       type WasmEx = Parameters<ReturnType<typeof getOC>["getExceptionMessage"]>[0];
       const [type, message] = getOC().getExceptionMessage(e as WasmEx);
-      if (message || type) return `${fallback} (${[type, message].filter(Boolean).join(": ")})`;
+      if (message || type) {
+        // Kept for whoever is looking into it (the browser's console), never shown.
+        console.warn(`Geometry engine: ${[type, message].filter(Boolean).join(": ")}`);
+        return plainEngineMessage(null, fallback, `${type ?? ""} ${message ?? ""}`);
+      }
     }
   } catch {
     // fall through to the generic message
@@ -1890,14 +1897,167 @@ function buildThin(feature: Feature, v: Record<string, number>, sketches: Sketch
   return shape!;
 }
 
+/**
+ * An Extrude of parts' flat faces (Onshape's: a boss or pocket with no sketch): each face's outline and holes made into a
+ * prism along the first face's outward normal — into the part for Remove/Intersect (`faceExtrudeDir`), `flip` the other way.
+ * The faces are found again on the parts as they are now, as other face picks are. Ends as a sketch's extrude has them.
+ */
+function faceExtrudeSolid(feature: Feature, v: Record<string, number>, parts: BuiltPart[], picks: TopoPick[]): Shape3D {
+  const opts = feature.extrude ?? { end: "blind" as const, flip: false };
+  if (feature.surface) throw new Error("A surface extrude needs a sketch's lines. Untick Surface, or draw the outline in a sketch.");
+  if (Math.abs(v.draft ?? 0) > 1e-9) throw new Error("A draft needs a sketch to extrude for now. Set the draft to 0, or draw the shape in a sketch on the face.");
+  const faces: Face[] = [];
+  const pieces: Shape3D[] = [];
+  try {
+    for (const pick of picks) {
+      const part = parts.find((p) => p.id === pick.partId);
+      if (!part) throw new Error("The part with a face to extrude no longer exists (or comes later in the list). Edit this extrude and click the face again.");
+      faces.push(findPickedFace(part.shape, pick));
+    }
+    for (const f of faces) if (f.geomType !== "PLANE") throw new Error("Only flat faces can be extruded, and one picked is curved. Pick flat faces, or draw the shape in a sketch.");
+    const origin = take(faces[0].center);
+    const n0 = take(faces[0].normalAt(origin));
+    const len0 = Math.hypot(...n0) || 1;
+    const n: Vec3 = [n0[0] / len0, n0[1] / len0, n0[2] / len0];
+    for (const f of faces.slice(1)) {
+      const fn = take(f.normalAt());
+      if (Math.abs(dot3(fn, n)) < 0.01) throw new Error("A face picked runs alongside the extrude's direction (square to the first face), so it would make nothing. Pick faces that face the same way.");
+    }
+    const dir = faceExtrudeDir(n, feature.operation, false);
+    const flipDir = (flip: boolean): Vec3 => (flip ? [-dir[0], -dir[1], -dir[2]] : dir);
+    /** Every face swept `d` along `along`, starting `start` along it (fused together). */
+    const prism = (along: Vec3, d: number, start = 0): Shape3D => {
+      let out: Shape3D | null = null;
+      for (const f of faces) {
+        const base = Math.abs(start) > 1e-12 ? (f.clone().translate([along[0] * start, along[1] * start, along[2] * start]) as Face) : f;
+        const piece = basicFaceExtrusion(base, new Vector([along[0] * d, along[1] * d, along[2] * d])) as Shape3D;
+        if (base !== f) base.delete();
+        if (!out) out = piece;
+        else {
+          const next: Shape3D = out.fuse(piece);
+          out.delete();
+          piece.delete();
+          out = next;
+        }
+      }
+      return out!;
+    };
+    let far = 1;
+    for (const p of parts) {
+      const [lo, hi] = boundsOf(p.shape);
+      for (const x of [lo[0], hi[0]]) for (const y of [lo[1], hi[1]]) for (const z of [lo[2], hi[2]]) far = Math.max(far, Math.hypot(x - origin[0], y - origin[1], z - origin[2]));
+    }
+    const offset = v.offset ?? 0;
+    const toDistance = (d: number, what: string) => {
+      const total = d + Math.sign(d) * offset;
+      if (Math.abs(d) < 1e-6) throw new Error(`That ${what} is level with the face, so there's nothing to extrude. Pick another.`);
+      if (Math.sign(total) !== Math.sign(d) || Math.abs(total) < 1e-6) throw new Error(`The offset takes the end back past the face. Make the offset smaller than ${fmt(Math.abs(d))} mm.`);
+      return total > 0 ? prism(dir, total) : prism(flipDir(true), -total);
+    };
+    if (opts.end === "symmetric") {
+      if (!(v.depth > 0)) throw new Error("Enter a depth to extrude by.");
+      return prism(dir, v.depth, -v.depth / 2);
+    }
+    if (opts.end === "throughAll") {
+      if (feature.operation !== "remove") throw new Error("Through all only works with Remove — it cuts right through the part.");
+      return prism(dir, 4 * far + 4, -(2 * far + 2));
+    }
+    if (opts.end === "upToFace") {
+      if (!opts.upTo || opts.upTo.ref.kind !== "face") throw new Error("Click the face to extrude up to.");
+      const part = parts.find((p) => p.id === opts.upTo!.partId);
+      if (!part) throw new Error("The part with the face to extrude up to has gone. Edit this extrude and pick another face.");
+      const face = findPickedFace(part.shape, opts.upTo);
+      try {
+        const centre = take(face.center);
+        if (face.geomType === "PLANE") {
+          const fn = take(face.normalAt(centre));
+          if (Math.abs(dot3(fn, n)) >= 0.999) return toDistance(dot3([centre[0] - origin[0], centre[1] - origin[1], centre[2] - origin[2]], dir), "face");
+          if (Math.abs(dot3(fn, n)) < 1e-3) throw new Error("That face runs alongside the extrude (parallel to its direction), so the extrude would never reach it. Pick a face across its path.");
+        }
+        const ahead = dot3([centre[0] - origin[0], centre[1] - origin[1], centre[2] - origin[2]], dir);
+        const way = flipDir(ahead < 0);
+        const length = 2 * far + 2;
+        const long = prism(way, length);
+        try {
+          return upToFaceSolid(long, origin, way, length, face, offset);
+        } finally {
+          long.delete();
+        }
+      } finally {
+        face.delete();
+      }
+    }
+    if (opts.end === "upToVertex") {
+      let corner: Vec3 | string | null = null;
+      if (opts.upToCorner) corner = findCorner(parts, opts.upToCorner);
+      else if (opts.upTo?.ref.kind === "edge") {
+        const part = parts.find((p) => p.id === opts.upTo!.partId);
+        if (part) {
+          const want = opts.upToEnd === "b" ? opts.upTo.ref.b : opts.upTo.ref.a;
+          const [edge] = findPickedEdges(part.shape, [opts.upTo]);
+          try {
+            corner = [take(edge.startPoint), take(edge.endPoint)].sort((p, q) => Math.hypot(...p.map((x, k) => x - want[k])) - Math.hypot(...q.map((x, k) => x - want[k])))[0];
+          } finally {
+            edge.delete();
+          }
+        }
+      }
+      if (typeof corner === "string") throw new Error(corner);
+      if (!corner) throw new Error("Click a corner: that is where the extrude stops.");
+      return toDistance(dot3([corner[0] - origin[0], corner[1] - origin[1], corner[2] - origin[2]], dir), "corner");
+    }
+    if (opts.end === "upToNext" || opts.end === "upToPart") {
+      let stops: BuiltPart[];
+      let what: string;
+      if (opts.end === "upToPart") {
+        const part = opts.upTo ? parts.find((p) => p.id === opts.upTo!.partId) : undefined;
+        if (!opts.upTo) throw new Error("Click the part to extrude up to.");
+        if (!part) throw new Error("The part to extrude up to has gone. Edit this extrude and click another part.");
+        stops = [part];
+        what = part.name;
+      } else {
+        // Not the part the faces are on: the extrude starts on it.
+        const own = new Set(picks.map((p) => p.partId));
+        stops = parts.filter((p) => !p.surface && !own.has(p.id));
+        what = "a part";
+      }
+      const keep = opts.end === "upToNext" && (feature.operation === "remove" || feature.operation === "intersect") ? "material" : "air";
+      const way = flipDir(opts.flip);
+      const length = 2 * far + 2;
+      const long = prism(way, length);
+      try {
+        return upToPartsSolid(long, origin, way, length, stops.map((p) => p.shape), keep, what);
+      } finally {
+        long.delete();
+      }
+    }
+    // Blind (one way, maybe the other way too).
+    if (!(v.depth > 0)) throw new Error("Enter a depth to extrude by.");
+    const main = prism(flipDir(opts.flip), v.depth);
+    pieces.push(main);
+    if (opts.second && v.depth2 > 0) {
+      const back = prism(flipDir(!opts.flip), v.depth2);
+      const both: Shape3D = main.fuse(back);
+      back.delete();
+      return both;
+    }
+    pieces.length = 0;
+    return main;
+  } finally {
+    pieces.forEach((p) => p.delete());
+    faces.forEach((f) => f.delete());
+  }
+}
+
 /** `notes`: problems that don't stop it being built (shown on the feature). */
 function buildSolid(feature: Feature, v: Record<string, number>, sketches: SketchMap, all: Feature[], parts: BuiltPart[], threaded?: ThreadedHoleCache, notes?: string[], paths?: PathLookup): Shape3D {
   // Thin (Onshape's): a wall along the sketch's curves — each run's outlines made into a sketch of their own and built as usual.
   if (feature.type === "sweep" && feature.thin && !feature.surface && feature.sweepControl?.face) throw new Error("A thin sweep needs a sketch as its profile (the wall follows the sketch's lines). Untick Thin, or choose a sketch.");
+  if (feature.type === "extrude" && feature.thin && !feature.surface && feature.extrude?.faces?.length) throw new Error("A thin extrude needs a sketch (the wall follows its lines). Untick Thin, or draw the shape in a sketch on the face.");
   if ((feature.type === "extrude" || feature.type === "revolve" || feature.type === "sweep") && feature.thin && !feature.surface) return buildThin(feature, v, sketches, all, parts, notes, paths);
   // An extrude, revolve or sweep using areas of other sketches too: each made from its own sketch with the same settings
   // (a revolve round the first sketch's axis, a sweep along the same path), then put together.
-  if ((feature.type === "extrude" || feature.type === "revolve" || feature.type === "sweep") && feature.moreAreas?.length && !feature.surface && !feature.sweepControl?.face) {
+  if ((feature.type === "extrude" || feature.type === "revolve" || feature.type === "sweep") && feature.moreAreas?.length && !feature.surface && !feature.sweepControl?.face && !feature.extrude?.faces?.length) {
     const verb = feature.type;
     let shape = buildSolid({ ...feature, moreAreas: undefined }, v, sketches, all, parts, threaded, undefined, paths);
     const main = all.find((f) => f.id === feature.sketchRef)?.name ?? "its sketch";
@@ -1933,6 +2093,8 @@ function buildSolid(feature: Feature, v: Record<string, number>, sketches: Sketc
     case "extrude":
     case "revolve": {
       const verb = feature.type === "extrude" ? "extrude" : "revolve";
+      // A part's flat faces instead of a sketch (Onshape's).
+      if (feature.type === "extrude" && feature.extrude?.faces?.length) return faceExtrudeSolid(feature, v, parts, feature.extrude.faces);
       if (!feature.sketchRef) throw new Error(`Choose a sketch to ${verb}.`);
       const sketch = sketches.get(feature.sketchRef);
       if (!sketch?.sketch?.plane) {

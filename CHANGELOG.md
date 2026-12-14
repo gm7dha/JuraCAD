@@ -8,6 +8,13 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.165 — Extrude a face, Ctrl+A, useful right-click menus
+- Extrude a part's flat face directly (click it, Shift+E): a boss, or with Remove a pocket — no sketch needed. It follows the face when the part changes.
+- Ctrl/⌘+A selects everything in a sketch, every part in a Part Studio, every copy in an assembly — never the page's text.
+- Right-click a face for New sketch on this face, Extrude, View normal to, Hide / Show only this part, Fit; right-click empty space for Fit, planes and views.
+- Draft started with a block's top face picked uses it as the neutral plane; engine errors are always in plain words now (no more "Standard_ConstructionError").
+- Shift+W opens Revolve.
+
 ## v0.164 — A calmer 3D view
 - The 3D view is now drawn only when something changes, instead of non-stop. With nothing happening it uses no drawing time at all — kinder to laptops' batteries and iPads, and big sketches feel smoother.
 - Everything still follows at once: turning, zooming, hovering, editing, sketching and previews.

@@ -2,16 +2,19 @@
  * Everyday Onshape helpers next to Fit in the toolbar and over the 3D view: the selection filter, named views,
  * Select other's list, and the question asked before pasting features that use missing variables.
  */
-import { useMemo, useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 
 import { stateNameProblem, type DisplayState } from "../model/displayStates";
 import { viewNameProblem, type NamedView } from "../model/namedViews";
-import { activeAssembly, activeDrawing, studioParts, useStore, viewOwner } from "../model/store";
+import { activeAssembly, activeDrawing, activeStudioId, studioParts, useStore, viewOwner } from "../model/store";
+import { firstStudioId } from "../model/studios";
+import { toggleAllPlanes } from "../model/visibility";
+import { faceMenuItems, spaceMenuItems, type ViewMenuId, type ViewMenuItem } from "../viewport/viewMenu";
 import { FILTER_OPTIONS, filtering, filterSummary, NO_FILTER, toggleFilter } from "../viewport/selectionFilter";
 import { setSelectOther, useSelectOther } from "../viewport/selectOtherState";
 import type { OtherChoice } from "../viewport/selectOther";
 import { featureForFace } from "../viewport/featureFaces";
-import { pickChoice, previewChoice, viewportApi } from "../viewport/Viewport";
+import { pickChoice, planeForFace, previewChoice, viewportApi } from "../viewport/Viewport";
 import { additive } from "../viewport/touchKeys";
 import { finishPaste } from "./featureClipboardApp";
 import { facesToColour, openFaceColour } from "./FaceColourMenu";
@@ -301,11 +304,13 @@ export function SelectOtherMenu() {
   // Onshape's right-click on a face: "Edit" the feature that made it.
   const face = open.choices.find((c): c is Extract<OtherChoice, { kind: "face" }> => c.kind === "face");
   const maker = face ? featureForFace(face.partId, face.index) : null;
+  // What to do with the face (or, on empty space, with the view): viewport/viewMenu.ts.
+  const actions = viewActions(face);
   return (
     <PlacedPopup
       className="context-menu select-other"
       role="menu"
-      label="Select other"
+      label={open.choices.length ? "Select other" : "View"}
       anchor={() => ({ left: open.at.x, right: open.at.x, top: open.at.y, bottom: open.at.y })}
       onClose={close}
       focusFirst
@@ -354,7 +359,24 @@ export function SelectOtherMenu() {
           <div className="menu-divider" role="separator" />
         </>
       )}
-      <div className="select-other-title">Select other</div>
+      {actions.map((a) => (
+        <Fragment key={a.id}>
+          {a.divider && <div className="menu-divider" role="separator" />}
+          <button
+            className="menu-item"
+            role="menuitem"
+            title={a.title}
+            onClick={() => {
+              close();
+              runViewAction(a.id, face);
+            }}
+          >
+            {a.label}
+          </button>
+        </Fragment>
+      ))}
+      {open.choices.length > 0 && actions.length > 0 && <div className="menu-divider" role="separator" />}
+      {open.choices.length > 0 && <div className="select-other-title">Select other</div>}
       {open.choices.map((c, i) => (
         <button
           key={i}
@@ -373,6 +395,67 @@ export function SelectOtherMenu() {
       ))}
     </PlacedPopup>
   );
+}
+
+type FaceChoice = Extract<OtherChoice, { kind: "face" }>;
+
+/** The rows of the menu's top part: for the face under the pointer, else for the view (empty space). */
+function viewActions(face: FaceChoice | undefined): ViewMenuItem[] {
+  const s = useStore.getState();
+  if (activeAssembly(s) || activeDrawing(s) || s.sketch) return [];
+  const someHidden = studioParts(s).some((p) => s.hiddenParts.includes(p.id));
+  if (face) {
+    const part = s.parts.find((p) => p.id === face.partId);
+    if (!part || !studioParts(s).some((p) => p.id === face.partId)) return [];
+    return faceMenuItems({ flat: part.faceRefs?.[face.index]?.surface === "PLANE", part: part.name, someHidden, busy: !!s.editing || !!s.versionView });
+  }
+  const studio = activeStudioId(s) ?? firstStudioId(s.history.present);
+  return spaceMenuItems({ someHidden, planesShown: !toggleAllPlanes(s.history.present, studio).visible });
+}
+
+/** Do what a row of the view menu says, with the app's own actions (as their keys and buttons do). */
+function runViewAction(id: ViewMenuId, face: FaceChoice | undefined) {
+  const s = useStore.getState();
+  const api = viewportApi.current;
+  const item = face ? { partId: face.partId, kind: "face" as const, index: face.index } : null;
+  const all = studioParts(s).map((p) => p.id);
+  switch (id) {
+    case "sketchOnFace": {
+      const plane = item && planeForFace(item);
+      if (plane) s.startSketch(plane);
+      return;
+    }
+    case "extrudeFace":
+      if (!item) return;
+      s.setSelection([item]);
+      s.startCreate("extrude");
+      return;
+    case "viewNormal":
+      if (!item) return;
+      s.setSelection([item]);
+      api?.viewNormalToSelection();
+      return;
+    case "hidePart":
+      if (face) s.setPartsHidden([face.partId], true);
+      return;
+    case "isolatePart":
+      if (!face) return;
+      s.setPartsHidden(all, false);
+      s.setPartsHidden(all.filter((x) => x !== face.partId), true);
+      return;
+    case "showAllParts":
+      s.setPartsHidden(all, false);
+      return;
+    case "fit":
+      api?.fit();
+      return;
+    case "showPlanes":
+    case "hidePlanes":
+      s.setAllPlanesVisible(id === "showPlanes");
+      return;
+    default:
+      api?.setView(id.slice(5) as "front" | "top" | "right" | "iso");
+  }
 }
 
 /** Faces can be coloured in a Part Studio (not in an assembly, a drawing, a sketch, an open feature or an old version). */

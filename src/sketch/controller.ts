@@ -18,6 +18,7 @@ import {
   addRectangle,
   circleThrough,
   curveById,
+  isPlaneCurve,
   dimensionFor,
   dimensionSpecAt,
   placedLabelOffset,
@@ -82,7 +83,7 @@ import type { Snap } from "./ops";
 import { splinePolyline } from "./spline";
 import { MOST_BEZIER_POINTS } from "./bezier";
 import { ellipseFrom, ellipsePolyline, minorPointFor } from "./ellipse";
-import { rectOf, sketchItemsInBox } from "../viewport/boxSelect";
+import { allSketchItems, rectOf, sketchItemsInBox } from "../viewport/boxSelect";
 import { clipAt, dragSelection, draggableCount, pasteSketchClip, selectionPoints, type SketchClip } from "./clipboard";
 import {
   gizmoPartAt,
@@ -845,6 +846,15 @@ export class SketchController {
 
   /** Construction geometry hidden with Shift+P (and its own points): never picked or snapped to. */
   private hidden: ReadonlySet<string> = new Set();
+
+  /** Ctrl/⌘ + A (Onshape's): pick every shape, text and lone point of the sketch (not hidden ones). How many. */
+  selectAll(): number {
+    const d = this.data;
+    if (!d) return 0;
+    const ids = allSketchItems(d, this.hidden, (id) => isPlaneCurve(curveById(d, id)));
+    this.state.setSketchSelection(ids);
+    return ids.length;
+  }
 
   setHidden(ids: ReadonlySet<string>): void {
     this.hidden = ids;

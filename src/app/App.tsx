@@ -1,4 +1,5 @@
 import { copySketchSelection, duplicateSketchSelection, pasteIntoSketch } from "./sketchClipboardApp";
+import { selectAllParts } from "../viewport/viewMenu";
 import { startLink } from "./juraLinkApp";
 import { startFeatureClipboard } from "./featureClipboardApp";
 import { PasteDialog, SelectOtherMenu } from "./ViewTools";
@@ -113,6 +114,8 @@ function sketchShortcut(e: KeyboardEvent): boolean {
     else if (key === "c" && !e.shiftKey && !e.altKey && !window.getSelection?.()?.toString()) return copySketchSelection();
     else if (key === "v" && !e.shiftKey && !e.altKey) pasteIntoSketch();
     else if (key === "d" && !e.shiftKey && !e.altKey) duplicateSketchSelection();
+    // Select all the sketch's shapes (Onshape's) — never the page's text.
+    else if (key === "a" && !e.shiftKey && !e.altKey) viewportApi.sketch?.selectAll();
     else return false;
     return true;
   }
@@ -230,6 +233,15 @@ function useShortcuts() {
           return;
         }
       }
+      // Ctrl/⌘ + A (Onshape's): every part on show in a Part Studio, every copy in an assembly — never the page's words.
+      if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "a" && !isTyping(e.target)) {
+        e.preventDefault();
+        if (s.dialog || s.editing || activeDrawing(s)) return;
+        const asm = activeAssembly(s);
+        if (asm) s.setAsmSelection(asm.instances.filter((i) => !s.hiddenInstances.includes(i.id)).map((i) => i.id));
+        else s.setSelectedParts(selectAllParts(studioParts(s), s.hiddenParts));
+        return;
+      }
       if (mod || e.altKey || isTyping(e.target) || (s.dialog && s.dialog !== "insert")) return;
 
       if (e.shiftKey && SHIFT_VIEWS[e.code]) {
@@ -264,9 +276,16 @@ function useShortcuts() {
           startSketchFromSelection();
           return;
         }
-        if (e.code === "KeyE" && activeFeatures(s).some((f) => f.type === "sketch")) {
+        // (Shift+E also extrudes a flat face selected in the 3D view.)
+        if (e.code === "KeyE" && (activeFeatures(s).some((f) => f.type === "sketch") || s.selection.some((x) => x.kind === "face"))) {
           e.preventDefault();
           s.startCreate("extrude");
+          return;
+        }
+        // Shift+W: Revolve (Onshape's).
+        if (e.code === "KeyW" && activeFeatures(s).some((f) => f.type === "sketch")) {
+          e.preventDefault();
+          s.startCreate("revolve");
           return;
         }
         if (e.code === "KeyF" && studioParts(s).length > 0) {

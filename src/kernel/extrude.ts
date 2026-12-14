@@ -268,9 +268,29 @@ export function draftFaces(shape: Shape3D, faces: Face[], neutral: PlaneFrame, f
   const pull: [number, number, number] = [neutral.n[0] * s, neutral.n[1] * s, neutral.n[2] * s];
   const dir = asDir(pull) as any;
   const plane = makePln(neutral.origin, pull) as any;
+  // A face lying flat to the neutral plane has nothing to tilt towards: said plainly (OpenCascade only throws).
+  for (const f of faces) {
+    if (f.geomType !== "PLANE") continue;
+    const nv = f.normalAt();
+    const flat = Math.abs(nv.x * neutral.n[0] + nv.y * neutral.n[1] + nv.z * neutral.n[2]) > 0.9999;
+    nv.delete();
+    if (flat) {
+      dir.delete();
+      plane.delete();
+      throw new Error(
+        `${faces.length > 1 ? "A face picked lies" : "The face picked lies"} flat to the neutral plane, so it can't be tapered. Pick the side faces to taper — the ones that run up from the neutral plane — or click this face as the neutral plane instead.`,
+      );
+    }
+  }
   const builder = new oc.BRepOffsetAPI_DraftAngle(shape.wrapped);
   try {
-    for (const f of faces) builder.Add(f.wrapped, dir, (angle * Math.PI) / 180, plane, true);
+    for (const f of faces) {
+      try {
+        builder.Add(f.wrapped, dir, (angle * Math.PI) / 180, plane, true);
+      } catch {
+        throw new Error("One of the faces can't be tapered from that neutral plane. Pick faces that run up from the neutral plane, or choose another neutral plane.");
+      }
+    }
     builder.Build();
     if (!builder.IsDone()) throw new Error("The draft couldn't be applied. Faces parallel to the neutral plane can't be drafted; try a smaller angle.");
     return cast(builder.Shape()) as Shape3D;

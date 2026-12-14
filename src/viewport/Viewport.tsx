@@ -1,4 +1,5 @@
 import { shownFaceColours } from "../model/faceColours";
+import { toggleExtrudeFace, withoutExtrudeFaces } from "../model/faceExtrude";
 import { toggleTarget, type MeasureTarget } from "../model/measuredVariable";
 import { partsAfterSketch } from "../model/finalPreview";
 import { edgesOfFace } from "../model/faceEdges";
@@ -349,7 +350,8 @@ function handlePick(target: PickTarget | null, additive: boolean) {
     }
     if (!d || areaClickMode(d) === "off") return;
     const { patch, message } = areaClickChange(d, sketch, data, target.index);
-    s.setDraftField(patch);
+    // (An Extrude of part faces: an area clicked goes back to extruding the sketch.)
+    s.setDraftField(d.type === "extrude" && d.extrude?.faces ? { ...patch, extrude: withoutExtrudeFaces(d) } : patch);
     if (message) s.showToast(message, "info");
     return;
   }
@@ -467,6 +469,20 @@ function handlePick(target: PickTarget | null, additive: boolean) {
       const { upToCorner: _c, ...rest } = ex;
       s.setDraftField({ extrude: { ...rest, upTo: target.point ? { ...pick, at: target.point } : pick } });
     }
+    return;
+  }
+  // Extrude: a flat face of a part clicked is extruded itself (Onshape's), or left out again.
+  if (ex && !s.editing!.draft.surface) {
+    if (target?.kind !== "part" || target.item.kind === "vertex") return;
+    const d = s.editing!.draft;
+    if (target.item.kind !== "face") return s.showToast("Click a flat face to extrude it (or an area of a sketch).", "info");
+    if (madeByDraft(target.item.partId, d.id) || s.parts.find((p) => p.id === target.item.partId)?.faceMakers?.[target.item.index] === d.id)
+      return s.showToast("That's part of what this extrude makes. Take a face out with the × in the dialog's list.", "info");
+    const pick = pickFor(s.parts, target.item);
+    if (!pick) return;
+    const next = toggleExtrudeFace(d, pick);
+    if (typeof next === "string") return s.showToast(next, "info");
+    s.setDraftField(next);
     return;
   }
   // Move / copy: the part to move, or where the triad, a direction, a line or a mate connector goes.
@@ -961,7 +977,8 @@ function openSelectOther(hits: OtherHit[], at: { x: number; y: number }) {
   const s = useStore.getState();
   if (activeAssembly(s) || s.sketch) return;
   const choices = orderChoices(hits, s.selectFilter, !s.editing);
-  if (!choices.length) return;
+  // (Nothing to choose from — a right-click on empty space: the menu still opens, with Fit, planes and views.)
+  if (!choices.length && hits.length) return;
   const parts = s.parts;
   const features = activeFeatures(s);
   const names = {

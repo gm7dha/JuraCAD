@@ -360,6 +360,23 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   no part (its points moved off it) gets `HOLE_MISSES` through the no-change watch (`watchesChange`; not a pattern's seed);
   `alongPathProblem` (sweep.ts) says `PROFILE_OFF_PATH` when the path's nearest end runs parallel to a profile it never
   reaches (not "lies along"); Claude's `namedPlane` refuses an offset naming a variable (frozen; use a Plane feature).
+  Face actions (audit 3; tests/faceActions pure, engineFaceExtrude, mcpFaceExtrude): Extrude of a part's flat faces (Onshape's) —
+  `extrude.faces` (TopoPicks; missing = the sketch, byte for byte; parsed in document.ts, a list in dependents.ts), pure
+  `src/model/faceExtrude.ts` (`faceExtrudeDir`: out along the first face's outward normal for New/Add, into the part for
+  Remove/Intersect, `flip` reverses; `toggleExtrudeFace` — faces OR a sketch, clicking one lets the other go; `faceExtrudeArrow`
+  for the manipulator). Engine `faceExtrudeSolid` (before buildSolid): faces found by `findPickedFace`, prisms by basicFaceExtrusion,
+  every end (blind + second, symmetric, through all, up to face/vertex/next/part); draft, thin, surface refused plainly. Starts
+  from flat faces selected (startCreate, operation Add, `apart`); Toolbar Extrude enabled by a flat face; Shift+E with a face;
+  Viewport: a face click while Extrude is open toggles it (its own result refused via faceMakers); dialog "Faces to extrude" list.
+  Claude: extrude `face` ({part, face} or a list). Draft: `draftStart` (one face flat to Top = the neutral plane, faces empty);
+  draftFaces refuses faces flat to the neutral plane in words. Engine errors: `src/kernel/errorWords.ts` (`plainEngineMessage`,
+  `isInternalText`) — describeError never shows OpenCascade names (logged to the console instead); surface.ts' `why` too.
+  Ctrl/⌘+A: sketch = controller `selectAll` (`allSketchItems`, boxSelect.ts; hidden construction and plane lines left out),
+  Part Studio = every part on show (`selectAllParts`), assembly = every copy; always preventDefault outside text boxes.
+  Right-click menus: pure `src/viewport/viewMenu.ts` (`faceMenuItems`: New sketch on this face, Extrude this face…, View normal
+  to, Hide/Show only this part, Show all, Fit; `spaceMenuItems`: Fit, Show all parts, Show/Hide planes, views) run by ViewTools'
+  `runViewAction`; SceneManager's right-click opens it over empty space too (`openSelectOther(…, empty)`; menu named "View").
+  Shift+W = Revolve (App.tsx, tooltips/▾ `shortcut`).
 - Visibility (the eye in the feature list): `src/model/visibility.ts`. Sketches and Plane features have `Feature.visible`
   (missing = automatic: planes shown; a sketch shown until an unsuppressed feature uses it, `usedSketches` — as Onshape
   hides consumed sketches). The Origin and Top/Front/Right hidden per Part Studio: `doc.hiddenDatums` (first studio) /

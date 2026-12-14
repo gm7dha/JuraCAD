@@ -495,6 +495,12 @@ export interface Feature {
     upToCorner?: VertexPick;
     /** One way (blind): also extrude the other way from the sketch, by the second depth (`depth2`). */
     second?: boolean;
+    /**
+     * Flat faces of parts extruded instead of a sketch's areas (Onshape's faces in Extrude's profile box): each face's
+     * outline and holes, along the first face's outward normal (into the part for Remove/Intersect; `flip` reverses).
+     * Missing = the sketch, as before. Found again each rebuild as other face picks are.
+     */
+    faces?: TopoPick[];
   };
   /** Revolve features: the line to spin around ("vertical"/"horizontal" sketch axes, or a sketch line id) and which way. */
   revolve?: {
