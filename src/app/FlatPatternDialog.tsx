@@ -2,6 +2,7 @@ import { useMemo } from "react";
 
 import { sheetDxf, sheetSvg } from "../drawing/export";
 import { flatPrims, flatSize } from "../sheetmetal/flatExport";
+import { bendCells, flatBendRows } from "../drawing/bendTable";
 import { activeFeatures, studioParts, useDocument, useLengthUnit, useStore } from "../model/store";
 import { lengthNumber } from "../model/units";
 import { downloadFile, safeFileName } from "./download";
@@ -26,7 +27,9 @@ export function FlatPatternDialog() {
   const drawn = useMemo(() => {
     if (!part?.flat) return null;
     const { prims, size } = flatPrims(part.flat);
-    return { prims, size, svg: sheetSvg(prims, size, `${part.name} flat pattern`) };
+    // (The picture shown labels the bends; the files saved don't, so laser software sees only lines.)
+    const shown = flatPrims(part.flat, { labels: true });
+    return { prims, size, svg: sheetSvg(prims, size, `${part.name} flat pattern`), preview: sheetSvg(shown.prims, shown.size, `${part.name} flat pattern`) };
   }, [part]);
 
   if (!part?.flat || !drawn) {
@@ -69,7 +72,7 @@ export function FlatPatternDialog() {
       }
     >
       <div className="flat-pattern-view">
-        <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawn.svg)}`} alt={`Flat pattern of ${part.name}`} />
+        <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawn.preview)}`} alt={`Flat pattern of ${part.name}`} />
       </div>
       <p className="small">
         <strong>
@@ -78,6 +81,39 @@ export function FlatPatternDialog() {
         flat, {mm(flat.thickness)} {unit} thick, {flat.bendLines.length} bend{flat.bendLines.length === 1 ? "" : "s"} (dashed: bend lines, inside radius {mm(flat.radius)} {unit},
         K-factor {flat.k}).
       </p>
+      {flat.bends.length > 0 && (
+        <table className="bend-table" aria-label="Bends">
+          <thead>
+            <tr>
+              <th>Bend</th>
+              <th>Direction</th>
+              <th>Angle</th>
+              <th>Inside radius</th>
+              <th>K-factor</th>
+              <th>Bend allowance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {flatBendRows(flat).map((r) => {
+              const [tag, way, angle, radius, k, allowance] = bendCells(r, unit);
+              return (
+                <tr key={tag}>
+                  <td>{tag}</td>
+                  <td>{way === "UP" ? "Up" : "Down"}</td>
+                  <td>{angle}</td>
+                  <td>
+                    {radius.slice(1)} {unit}
+                  </td>
+                  <td>{k}</td>
+                  <td>
+                    {allowance} {unit}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
       {skipped.length > 0 && (
         <p className="dialog-hint">
           Not shown: changes to the part that aren't cuts through its flat walls ({skipped.join(", ")}) — for example something added to it, or a cut only

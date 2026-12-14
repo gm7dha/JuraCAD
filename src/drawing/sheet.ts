@@ -14,6 +14,7 @@ import type { ViewProjection } from "../kernel/protocol";
 import type { Dimension, Drawing, SectionCut, SheetSize, ViewKind } from "../model/types";
 import { centreLines, centreMarks, hatchLines, placeBalloons } from "./annotations";
 import { holeRows, holeTableView, type HoleRow } from "./holeTable";
+import { BEND_HEADINGS, bendCells, bendRows, bendTableView, type BendRow } from "./bendTable";
 import { projectPoint } from "./cameras";
 import { fromRel, hostKindOf, sectionGeometry, sectionTitle, viewKey } from "./sections";
 import { keyGroup, splitKey } from "./viewParts";
@@ -122,6 +123,8 @@ export interface SheetLayout {
   notes: { id: string; box: [number, number, number, number] }[];
   /** The hole table's outline (sheet mm: x0, y0, x1, y1), for dragging; and true when it's taller than the room for it. */
   holeTable?: { box: [number, number, number, number]; tall: boolean };
+  /** The bend table's outline and whether it's too tall, as holeTable's. */
+  bendTable?: { box: [number, number, number, number]; tall: boolean };
   prims: Prim[];
 }
 
@@ -252,16 +255,19 @@ function notesOf(drawing: Drawing): string[] {
  * on a sheet of `size` a long one wraps into columns — see holeTableShape).
  */
 export function bottomReserve(
-  drawing: (Pick<Drawing, "title"> & Partial<Pick<Drawing, "revisions" | "holeTableAt" | "fields">>) | null,
+  drawing: (Pick<Drawing, "title"> & Partial<Pick<Drawing, "revisions" | "holeTableAt" | "bendTableAt" | "fields">>) | null,
   bom: BomLine[] | undefined,
   holes = 0,
   size?: [number, number],
+  bends = 0,
 ): number {
   const notes = drawing ? notesOf(drawing as Drawing).length : 0;
   const revs = drawing?.revisions?.length ?? 0;
   const table = holes && !drawing?.holeTableAt ? holeTableShape(holes, size).h + 3 : 0;
+  const bendRoom = bends && !drawing?.bendTableAt ? bendTableShape(bends, size).h + 3 : 0;
   return (
     titleH(drawing) +
+    bendRoom +
     (bom?.length ? (bom.length + 1) * BOM_ROW + 3 : 0) +
     table +
     (revs ? (revs + 1) * BOM_ROW + 3 : 0) +
@@ -280,15 +286,27 @@ export const HOLE_BLOCK_W = 70;
  * allowed to grow taller once the columns fill the sheet's width.
  */
 export function holeTableShape(n: number, size?: [number, number]): { columns: number; rows: number; w: number; h: number; tall: boolean } {
+  return tableShape(n, size, HOLE_BLOCK_W);
+}
+
+/** Width of each column of a bend table that's wrapped into columns (paper mm). */
+export const BEND_BLOCK_W = 110;
+
+/** How a bend table with `n` bends is laid out: as the hole table, with wider wrapped columns (it has six). */
+export function bendTableShape(n: number, size?: [number, number]): { columns: number; rows: number; w: number; h: number; tall: boolean } {
+  return tableShape(n, size, BEND_BLOCK_W);
+}
+
+function tableShape(n: number, size: [number, number] | undefined, blockW: number): { columns: number; rows: number; w: number; h: number; tall: boolean } {
   const single = { columns: 1, rows: n, w: TITLE_W, h: (n + 1) * BOM_ROW, tall: false };
   if (!size || n <= 0) return single;
   const room = (size[1] - 2 * MARGIN - TITLE_H) / 2;
   if (single.h + 3 <= room) return single;
   const most = Math.max(1, Math.floor((room - 3) / BOM_ROW) - 1);
-  const maxColumns = Math.max(1, Math.floor((size[0] - 2 * MARGIN) / HOLE_BLOCK_W));
+  const maxColumns = Math.max(1, Math.floor((size[0] - 2 * MARGIN) / blockW));
   const columns = Math.min(maxColumns, Math.ceil(n / most));
   const rows = Math.ceil(n / columns);
-  return { columns, rows, w: columns * HOLE_BLOCK_W, h: (rows + 1) * BOM_ROW, tall: rows > most };
+  return { columns, rows, w: columns * blockW, h: (rows + 1) * BOM_ROW, tall: rows > most };
 }
 
 function viewArea(size: [number, number], reserve = TITLE_H): { x0: number; y0: number; x1: number; y1: number } {
@@ -416,7 +434,7 @@ const GRID = {
 /** Room under a section view for its name (mm). */
 const LABEL_ROOM = 8;
 /** Room under a labelled view: its name, and for a flat pattern a line per bend. */
-const labelRoom = (key: string, p: ViewProjection | undefined) => LABEL_ROOM + (kindOfKey(key) === "flat" ? BEND_LINE_H * (p?.bends?.length ?? 0) : 0);
+const labelRoom = (key: string, p: ViewProjection | undefined) => LABEL_ROOM + (kindOfKey(key) === "flat" && p?.bendList !== false ? BEND_LINE_H * (p?.bends?.length ?? 0) : 0);
 const BEND_LINE_H = 4;
 
 /** The biggest standard scale at which all the views fit on the sheet. */
@@ -625,7 +643,11 @@ function layoutAt(drawing: Drawing, projections: Projections, info: SheetInfo, s
   // Hole table: the holes on one view, tagged, with a table above the title block.
   const holeKey = drawing.holeTable ? holeTableView(drawing, projections) : null;
   const holes = holeKey ? holeRows(projections[holeKey]!) : [];
-  const reserve = bottomReserve(drawing, info.bom, holes.length, size);
+  // Bend table: the bends of one flat pattern view (which then has no list of them under its name).
+  const bendKey = drawing.bendTable ? bendTableView(drawing, projections) : null;
+  const bends = bendKey && keys.includes(bendKey) ? bendRows(projections[bendKey]!.bends) : [];
+  if (bendKey && bends.length) projections = { ...projections, [bendKey]: { ...projections[bendKey]!, bendList: false } };
+  const reserve = bottomReserve(drawing, info.bom, holes.length, size, bends.length);
   const third = drawing.projection === "third";
   // Views drawn at their own scale.
   const own: Record<string, number> = {};
@@ -774,7 +796,7 @@ function layoutAt(drawing: Drawing, projections: Projections, info: SheetInfo, s
           const L = Math.hypot(x1 - x0, y1 - y0) || 1;
           prims.push({ kind: "text", x: x1 + ((x1 - x0) / L) * 2, y: y1 + ((y1 - y0) / L) * 2 - 1, text: `B${i + 1}`, size: 2.5, anchor: "start" });
         }
-        prims.push(
+        if (p.bendList !== false) prims.push(
           ...comma([
             {
               kind: "text",
@@ -942,7 +964,7 @@ function layoutAt(drawing: Drawing, projections: Projections, info: SheetInfo, s
     notes.push({ id: note.id, box: [x, y - h, x + w, y] });
   }
 
-  const frame = frameAndTitle(size, drawing, scale, info, holeHost ? holes : []);
+  const frame = frameAndTitle(size, drawing, scale, info, holeHost ? holes : [], bends);
   prims.push(...frame.prims);
   const tooBig = !drawing.scale && !auto.fits;
   // (Would they fit if every view were at the sheet's scale? Then it's a view's own scale that's too big.)
@@ -950,7 +972,7 @@ function layoutAt(drawing: Drawing, projections: Projections, info: SheetInfo, s
   // (At a chosen scale nothing is shrunk to fit: say which views don't.)
   const offSheet = drawing.scale !== undefined ? views.filter((v) => !viewOnPaper({ size, views, prims }, v.key, reserve)).map((v) => v.key) : [];
   return {
-    layout: { size, scale, tooBig, ...(ownTooBig ? { ownTooBig } : {}), ...(offSheet.length ? { offSheet } : {}), views, dims, notes, ...(frame.holeTable ? { holeTable: frame.holeTable } : {}), prims },
+    layout: { size, scale, tooBig, ...(ownTooBig ? { ownTooBig } : {}), ...(offSheet.length ? { offSheet } : {}), views, dims, notes, ...(frame.holeTable ? { holeTable: frame.holeTable } : {}), ...(frame.bendTable ? { bendTable: frame.bendTable } : {}), prims },
     reserve,
   };
 }
@@ -1156,7 +1178,14 @@ export function projectionSymbol(x: number, y: number, third: boolean): Prim[] {
 }
 
 /** The border, the title block and the projection symbol. */
-function frameAndTitle(size: [number, number], drawing: Drawing, scale: number, info: SheetInfo, holes: HoleRow[] = []): { prims: Prim[]; holeTable?: SheetLayout["holeTable"] } {
+function frameAndTitle(
+  size: [number, number],
+  drawing: Drawing,
+  scale: number,
+  info: SheetInfo,
+  holes: HoleRow[] = [],
+  bends: BendRow[] = [],
+): { prims: Prim[]; holeTable?: SheetLayout["holeTable"]; bendTable?: SheetLayout["bendTable"] } {
   const [W, H] = size;
   const out: Prim[] = [rect(MARGIN, MARGIN, W - MARGIN, H - MARGIN, "border")];
   const x0 = W - MARGIN - TITLE_W;
@@ -1272,6 +1301,18 @@ function frameAndTitle(size: [number, number], drawing: Drawing, scale: number, 
     if (!at) top += shape.h;
   }
 
+  // Bend table, above that (unless it's been dragged elsewhere): bend, direction, angle, radius, K-factor, allowance.
+  let bendTable: SheetLayout["bendTable"];
+  if (bends.length) {
+    const shape = bendTableShape(bends.length, size);
+    const at = drawing.bendTableAt;
+    const left = at ? at[0] : x1 - shape.w;
+    const bottom = at ? at[1] - shape.h : top;
+    out.push(...bendTablePrims(bends, shape, left, bottom).map(nc));
+    bendTable = { box: [left, bottom, left + shape.w, bottom + shape.h], tall: shape.tall };
+    if (!at) top += shape.h;
+  }
+
   // Revisions, above that: letter, what changed, date (newest at the top).
   const revs = drawing.revisions ?? [];
   // (With who made and approved them when any revision says: columns of their own, so older tables are unchanged.)
@@ -1318,7 +1359,43 @@ function frameAndTitle(size: [number, number], drawing: Drawing, scale: number, 
   const notes = notesOf(drawing);
   notes.forEach((t, i) => out.push({ kind: "text", x: x0, y: top + 4 + (notes.length - 1 - i) * NOTE_LINE, text: t, size: 3, anchor: "start" }));
   if (notes.length) out.push({ kind: "text", x: x0, y: top + 4 + notes.length * NOTE_LINE, text: "NOTES", size: 3, anchor: "start", bold: true });
-  return { prims: out, ...(holeTable ? { holeTable } : {}) };
+  return { prims: out, ...(holeTable ? { holeTable } : {}), ...(bendTable ? { bendTable } : {}) };
+}
+
+/** The bend table's lines and text, from its bottom-left corner (wrapped into columns as the hole table). */
+function bendTablePrims(bends: BendRow[], shape: ReturnType<typeof bendTableShape>, left: number, bottom: number): Prim[] {
+  const out: Prim[] = [];
+  const blockW = shape.columns === 1 ? shape.w : BEND_BLOCK_W;
+  // Column edges in a block (six columns).
+  const edges = shape.columns === 1 ? [18, 50, 78, 108, 142] : [13, 33, 51, 71, 90];
+  const h = (shape.rows + 1) * BOM_ROW;
+  const top = bottom + h;
+  for (let c = 0; c < shape.columns; c++) {
+    const rows = bends.slice(c * shape.rows, (c + 1) * shape.rows);
+    if (!rows.length) break;
+    const x0 = left + c * blockW;
+    const x1 = x0 + blockW;
+    const walls = [x0, ...edges.map((e) => x0 + e), x1];
+    out.push(rect(x0, bottom, x1, top, "border"));
+    for (let i = 1; i <= shape.rows; i++) out.push(line(x0, bottom + i * BOM_ROW, x1, bottom + i * BOM_ROW));
+    for (const cx of walls.slice(1, -1)) out.push(line(cx, bottom, cx, top));
+    const cell = (i: number, y: number, text: string, bold = false): Prim => ({
+      kind: "text",
+      x: (walls[i] + walls[i + 1]) / 2,
+      y,
+      text,
+      size: fitSize(text, walls[i + 1] - walls[i] - 1.5, bold ? 2.5 : 3, bold),
+      anchor: "middle",
+      ...(bold ? { bold } : {}),
+    });
+    [...rows].reverse().forEach((r, j) => {
+      const y = bottom + (shape.rows - rows.length + j) * BOM_ROW + 1.8;
+      bendCells(r).forEach((t, i) => out.push(cell(i, y, t)));
+    });
+    const hy = top - BOM_ROW + 1.8;
+    BEND_HEADINGS.forEach((t, i) => out.push(cell(i, hy, t, true)));
+  }
+  return out;
 }
 
 /**

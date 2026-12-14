@@ -1084,6 +1084,8 @@ export interface FlatBend {
   angle: number;
   radius: number;
   up: boolean;
+  /** The strip's width in the flat: angle × (radius + K-factor × thickness). */
+  allowance?: number;
 }
 
 export function flatPattern(folded: FoldedSheet): { outline: P2[]; holes: P2[][]; bendLines: [P2, P2][]; bends: FlatBend[] } {
@@ -1163,7 +1165,7 @@ export function flatPattern(folded: FoldedSheet): { outline: P2[]; holes: P2[][]
     outline: dedupe(out),
     holes,
     bendLines: folded.bends.map((b) => b.flatLine),
-    bends: folded.bends.map((b) => ({ line: b.flatLine, angle: b.angle, radius: b.radius, up: !b.down })),
+    bends: folded.bends.map((b) => ({ line: b.flatLine, angle: b.angle, radius: b.radius, up: !b.down, allowance: b.allowance })),
   };
 }
 

@@ -935,6 +935,10 @@ export interface Drawing {
   tangentEdges?: boolean;
   /** Where the hole table's top-left corner was dragged to (sheet mm); missing = above the title block. */
   holeTableAt?: [number, number];
+  /** Bend table (Onshape's): the flat pattern view's bends listed in a table (direction, angle, radius, K-factor, allowance); missing = none. */
+  bendTable?: true;
+  /** Where the bend table's top-left corner was dragged to (sheet mm); missing = above the title block. */
+  bendTableAt?: [number, number];
   /**
    * Sheets 2, 3… of the drawing (sheet 1 is the drawing's own views,
    * dimensions and so on, so older files open unchanged). Each has its own
@@ -954,7 +958,7 @@ export interface Drawing {
 }
 
 /** The parts of a drawing that belong to one sheet (see Drawing.pages and PAGE_FIELDS in drawing/pages.ts). */
-export type PageField = "sheet" | "scale" | "fit" | "views" | "dimensions" | "notes" | "sections" | "details" | "breakouts" | "shortened" | "holeTable" | "holeTableAt";
+export type PageField = "sheet" | "scale" | "fit" | "views" | "dimensions" | "notes" | "sections" | "details" | "breakouts" | "shortened" | "holeTable" | "holeTableAt" | "bendTable" | "bendTableAt";
 /** Sheet 2, 3… of a drawing. */
 export type DrawingPage = { id: string } & Pick<Drawing, "sheet" | "views"> &
   Partial<Pick<Drawing, Exclude<PageField, "sheet" | "views">>> & {

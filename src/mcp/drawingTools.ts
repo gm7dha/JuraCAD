@@ -6,6 +6,7 @@
  * drawing code as the app's drawing tab (src/drawing), so the drawing opens
  * there exactly as Claude made it.
  */
+import { bendTableLines } from "../drawing/bendTable";
 import { DETAIL_HOSTS, addDetail } from "../drawing/details";
 import { addDrawing, renameDrawing, SHEET_SIZES, toggleView, updateDrawing, VIEW_KINDS, VIEW_LABELS, withoutFit, withProjection, numberInspections } from "../drawing/drawing";
 import { autoDimensionSheet, rowOffset, rowSide, type Side } from "../drawing/autoDimension";
@@ -310,6 +311,7 @@ export function sheetLines(s: Session, d: Drawing, sh: Sheet): string[] {
     views.length ? `Views (points in each view's own mm):\n${views.join("\n")}` : "No views yet: add some with edit_drawing \"views\".",
     dims.length ? `Dimensions (delete_drawing_item takes these numbers):\n${dims.join("\n")}` : "No dimensions yet (auto_dimension adds the usual ones; add_dimension adds one).",
     notes.length ? `Notes and symbols (sheet mm from the bottom-left corner):\n${notes.join("\n")}` : null,
+    page.bendTable ? `Bend table on the sheet:\n${bendTableLines(page, sh.projections, s.doc.units === "in" ? "in" : "mm").map((l) => `- ${l}`).join("\n") || "- (no bends)"}` : null,
     styleLine(d, page),
     sh.info.bom?.length ? `Parts list on the sheet: ${sh.info.bom.map((b) => `${b.item}. ${b.name} × ${b.quantity}`).join("; ")}.` : null,
     `Title block: ${title.length ? title.join(", ") : "nothing filled in yet"} (date ${sh.info.date}).`,
