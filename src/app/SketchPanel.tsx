@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { useLengthUnit, useStore } from "../model/store";
+import { laserDefaultsFor, laserSketchStatus } from "../library/insert";
 import { showLength, storeLength } from "../model/units";
 import { planeLabel } from "../sketch/planes";
 import { findRegions } from "../sketch/regions";
@@ -84,6 +85,8 @@ export function SketchPanel() {
   const plane = draft?.sketch?.plane ?? null;
   const status = useMemo(() => (data ? sketchStatus(data) : null), [data]);
   const regions = useMemo(() => (data ? findRegions(data) : null), [data]);
+  // A library sketch made for Export for laser (a jigsaw's cuts, a ruler's marks) says so instead of "under-defined".
+  const forLaser = useStore((s) => (draft ? laserDefaultsFor(s.history.present, draft.id) !== null : false));
   const offsetNotes = useMemo(() => (data ? offsetNotesOf(data) : []), [data]);
   useEffect(() => setConfirmCancel(false), [data]);
 
@@ -91,6 +94,7 @@ export function SketchPanel() {
   const freedom = status?.analysis.freedom ?? 0;
   const conflicts = status?.failing.size ?? 0;
   const empty = data.curves.length === 0 && data.points.length === 0;
+  const laserNote = forLaser ? laserSketchStatus(freedom, regions?.regions.length ?? 0) : null;
   const changed = useStore.getState().sketch?.past.length ?? 0;
 
   return (
@@ -363,6 +367,8 @@ export function SketchPanel() {
               <li className="error">
                 <Icons.Warning size={15} /> {conflicts} constraint{conflicts > 1 ? "s" : ""} can't all be met — undo, or select the red ones and delete
               </li>
+            ) : laserNote?.definition ? (
+              <li className="muted">{laserNote.definition}</li>
             ) : freedom === 0 ? (
               <li className="ok">
                 <Icons.Tick size={15} /> Fully defined
@@ -372,7 +378,9 @@ export function SketchPanel() {
                 Under-defined: {freedom} way{freedom > 1 ? "s" : ""} it can still move or resize. Blue = free, {theme === "dark" ? "white" : "black"} = fixed.
               </li>
             )}
-            {regions && !empty && (
+            {laserNote?.shapes ? (
+              <li className="muted">{laserNote.shapes}</li>
+            ) : laserNote?.shapes === "" ? null : regions && !empty && (
               <li className={regions.regions.length ? "muted" : "warn"}>
                 {regions.regions.length
                   ? `${regions.regions.length} closed shape${regions.regions.length > 1 ? "s" : ""} ready to extrude`

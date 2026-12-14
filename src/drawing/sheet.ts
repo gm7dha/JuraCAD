@@ -854,7 +854,17 @@ function layoutAt(drawing: Drawing, projections: Projections, info: SheetInfo, s
     // (On a cropped view, only the parts whose balloon point is inside the crop.)
     const crop = host ? crops[host.key] : undefined;
     const shownBalloons = host && crop ? info.balloons.filter((b) => cropKeeps([projectPoint(host.kind, b.at)], crop)) : info.balloons;
-    if (host && shownBalloons.length) prims.push(...balloonPrims(host, projections[host.key]!, host.scale, shownBalloons));
+    // Each balloon wholly inside the border, off the title block (and the tables above it) and the other views.
+    const [W, H] = size;
+    const r = BALLOON_RADIUS + 0.5;
+    const fits = ([x, y]: [number, number]) =>
+      x - r >= MARGIN &&
+      x + r <= W - MARGIN &&
+      y - r >= MARGIN &&
+      y + r <= H - MARGIN &&
+      !(x + r > W - MARGIN - TITLE_W && y - r < MARGIN + reserve) &&
+      views.every((v) => v === host || x + r <= v.box[0] || x - r >= v.box[2] || y + r <= v.box[1] || y - r >= v.box[3]);
+    if (host && shownBalloons.length) prims.push(...balloonPrims(host, projections[host.key]!, host.scale, shownBalloons, fits));
   }
 
   // Hole tags next to each hole on the hole table's view.
@@ -1002,12 +1012,12 @@ export function viewArrow(mid: [number, number], look: [number, number], letter:
 }
 
 /** Numbered balloons around a view, with leader lines to the parts. */
-function balloonPrims(host: PlacedView, p: ViewProjection, scale: number, balloons: NonNullable<SheetInfo["balloons"]>): Prim[] {
+function balloonPrims(host: PlacedView, p: ViewProjection, scale: number, balloons: NonNullable<SheetInfo["balloons"]>, fits?: (at: [number, number]) => boolean): Prim[] {
   const targets = balloons.map((b) => {
     const [x, y] = projectPoint(host.kind, b.at);
     return toSheet(host, p, scale, x, y);
   });
-  const spots = placeBalloons(host.box, targets, BALLOON_RADIUS);
+  const spots = placeBalloons(host.box, targets, BALLOON_RADIUS, 6, fits);
   const out: Prim[] = [];
   balloons.forEach((b, i) => {
     const [bx, by] = spots[i];

@@ -8,6 +8,22 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.167 — Rebuild status, quieter measuring, shortcut sheet
+- A rebuild that takes a while shows a small "Rebuilding…" spinner over the view; when nothing needed rebuilding the corner says "Up to date".
+- Assemblies: picking a copy shows a one-line Measure chip instead of a big box (click it for the rest).
+- Library sketches made for the laser say "This sketch is for Export for laser" instead of "Under-defined" / "No closed shapes yet".
+- The first part in an empty Part Studio is zoomed to fit when you accept it.
+- Plane names are faint while sketching, so they don't clash with the sketch's badges.
+- Hole dialog: diameter and depth come before the other options.
+- The Design library remembers your last search for the session.
+- Press ? for a sheet of every keyboard shortcut.
+
+## v0.166 — Assemblies and drawings tidied
+- An assembly copy can now change every copy of its part at once ("Change every copy"), as Onshape's Replace all instances — handy after re-making a part.
+- Auto dimension on an assembly drawing adds just the overall sizes instead of every edge of every part.
+- Auto dimension no longer prints chained sizes on top of each other on small parts (it uses tidy ordinate numbers there), and a centred hole's size points away from the other dimensions.
+- Balloons on assembly drawings stay inside the border, off the title block, parts list and other views.
+
 ## v0.165 — Extrude a face, Ctrl+A, useful right-click menus
 - Extrude a part's flat face directly (click it, Shift+E): a boss, or with Remove a pocket — no sketch needed. It follows the face when the part changes.
 - Ctrl/⌘+A selects everything in a sketch, every part in a Part Studio, every copy in an assembly — never the page's text.

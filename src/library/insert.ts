@@ -286,6 +286,21 @@ export function laserDefaultsFor(doc: JuraCADDocument, sketchId: string): NonNul
   return (role && design.laser[role]) || null;
 }
 
+/** The words a library sketch made for Export for laser shows in the sketch panel. */
+export const LASER_SKETCH_NOTE = "This sketch is for Export for laser";
+
+/**
+ * What a library sketch meant for the laser (a `LibraryDesign.laser` role) says in place of the sketch panel's usual
+ * lines: its lines are left free on purpose and it may have no closed shapes, which isn't a problem there. `definition`
+ * stands in for "Under-defined: …" (null = the usual "Fully defined"); `shapes` for the closed-shapes line (null = the
+ * usual "N closed shapes ready to extrude", "" = say nothing more).
+ */
+export function laserSketchStatus(freedom: number, closedShapes: number): { definition: string | null; shapes: string | null } {
+  const definition = freedom > 0 ? `${LASER_SKETCH_NOTE} — its lines are left free on purpose, so nothing is wrong.` : null;
+  const shapes = closedShapes > 0 ? null : definition ? "" : `${LASER_SKETCH_NOTE}.`;
+  return { definition, shapes };
+}
+
 /** Parts library designs make that aren't cut as shown (see `LibraryDesign.notCut`): left out of "every part" for laser. */
 export function notCutParts(doc: JuraCADDocument): string[] {
   return (doc.libraryInserts ?? []).flatMap((x) => findDesign(x.design)?.notCut?.map((role) => `${x.id}_${role}`) ?? []);

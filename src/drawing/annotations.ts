@@ -152,10 +152,12 @@ export function hatchLines(triangles: number[], spacing: number, angle = 45): nu
 /**
  * Where to put numbered balloons (sheet mm) around a view, each pointing at
  * its spot on the view: pushed straight out from the view's middle to just
- * outside its outline, then turned a little until it doesn't touch another.
+ * outside its outline, then turned a little until it doesn't touch another —
+ * and, given `fits` (inside the border, off the title block and other views),
+ * until it's somewhere it fits; where nowhere does, just clear of the others.
  * Leaders that would cross are untangled by swapping their balloons' spots.
  */
-export function placeBalloons(box: [number, number, number, number], targets: P2[], radius = 4, gap = 6): P2[] {
+export function placeBalloons(box: [number, number, number, number], targets: P2[], radius = 4, gap = 6, fits?: (at: P2) => boolean): P2[] {
   const cx = (box[0] + box[2]) / 2;
   const cy = (box[1] + box[3]) / 2;
   const hw = (box[2] - box[0]) / 2 + gap + radius;
@@ -174,16 +176,20 @@ export function placeBalloons(box: [number, number, number, number], targets: P2
     // Pointing straight at the middle: spread them round instead.
     const base = Math.hypot(dx, dy) > 1e-6 ? Math.atan2(dy, dx) : Math.PI / 4 + (i * Math.PI) / 3;
     let best = onOutline(base);
+    let clear: P2 | null = null;
     for (let step = 0; step < 48; step++) {
       // Try 0, +7.5°, −7.5°, +15°…
       const turn = (Math.ceil(step / 2) * (step % 2 ? 1 : -1) * Math.PI) / 24;
       const at = onOutline(base + turn);
-      if (placed.every((q) => Math.hypot(q[0] - at[0], q[1] - at[1]) >= 2 * radius + 1)) {
+      if (!placed.every((q) => Math.hypot(q[0] - at[0], q[1] - at[1]) >= 2 * radius + 1)) continue;
+      clear ??= at;
+      if (!fits || fits(at)) {
         best = at;
+        clear = null;
         break;
       }
     }
-    placed.push(best);
+    placed.push(clear ?? best);
   });
   return untangleLeaders(placed, targets);
 }

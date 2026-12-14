@@ -123,6 +123,19 @@ describe("balloons", () => {
     }
   });
 
+  it("stay where they fit (inside the border), turning round the view when the usual spot doesn't", () => {
+    // A view near the sheet's right-hand border (x ≤ 40): a part at its right edge would put its balloon past it.
+    const box: [number, number, number, number] = [0, 0, 30, 20];
+    const fits = ([x]: [number, number]) => x + 4 <= 40;
+    const [free] = placeBalloons(box, [[29, 10]]);
+    expect(free[0] + 4).toBeGreaterThan(40);
+    const spots = placeBalloons(box, [[29, 10], [28, 12]], 4, 6, fits);
+    for (const s of spots) expect(fits(s)).toBe(true);
+    expect(Math.hypot(spots[0][0] - spots[1][0], spots[0][1] - spots[1][1])).toBeGreaterThanOrEqual(9 - 1e-9);
+    // Nowhere fits: still placed, apart from each other, as before.
+    expect(placeBalloons(box, [[29, 10]], 4, 6, () => false)).toEqual([free]);
+  });
+
   it("point at a spot on the part's surface", () => {
     // Corners of a 10 mm cube, plus one point on its top face.
     const v = [0, 0, 0, 10, 0, 0, 10, 10, 0, 0, 10, 0, 0, 0, 10, 10, 0, 10, 10, 10, 10, 0, 10, 10, 5, 5, 10];

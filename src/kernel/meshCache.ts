@@ -45,6 +45,19 @@ export const MOST_FLOATS = 32_000_000;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+/**
+ * A deep copy of a face or edge description (plain objects, arrays, numbers and strings): the same as structuredClone
+ * gives for them, several times quicker (it was a few % of a rebuild's meshing).
+ */
+export function copyRef<T>(v: T): T {
+  if (v === null || typeof v !== "object") return v;
+  if (Array.isArray(v)) return v.map(copyRef) as unknown as T;
+  if (Object.getPrototypeOf(v) !== Object.prototype) return structuredClone(v);
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(v as object)) out[k] = copyRef((v as Record<string, unknown>)[k]);
+  return out as T;
+}
+
 /** Each face's (or edge's) id, in OpenCascade's own order (an explorer walk; the same for identical shapes). */
 function idsInOrder(shape: Shape3D, kind: "face" | "edge"): number[] {
   const oc = getOC() as any;
@@ -189,8 +202,8 @@ export class MeshCache {
       lines: e.lines.slice(),
       faceGroups: e.faces.map((f) => ({ start: f.start, count: f.count, faceId: faceIds[f.at] })),
       edgeGroups: e.edges.map((g) => ({ start: g.start, count: g.count, edgeId: edgeIds[g.at] })),
-      faceRefs: e.faceRefs.map((r) => structuredClone(r)),
-      edgeRefs: e.edgeRefs.map((r) => structuredClone(r)),
+      faceRefs: e.faceRefs.map((r) => copyRef(r)),
+      edgeRefs: e.edgeRefs.map((r) => copyRef(r)),
       ...(e.volume !== undefined ? { volume: e.volume } : {}),
     };
   }
@@ -214,8 +227,8 @@ export class MeshCache {
       lines: m.lines.slice(),
       faces: m.faceGroups.map((g, i) => ({ start: g.start, count: g.count, at: faceAt[i] })),
       edges: m.edgeGroups.map((g, i) => ({ start: g.start, count: g.count, at: edgeAt[i] })),
-      faceRefs: m.faceRefs.map((r) => structuredClone(r)),
-      edgeRefs: m.edgeRefs.map((r) => structuredClone(r)),
+      faceRefs: m.faceRefs.map((r) => copyRef(r)),
+      edgeRefs: m.edgeRefs.map((r) => copyRef(r)),
       ...(volume !== undefined ? { volume } : {}),
       floats,
     });

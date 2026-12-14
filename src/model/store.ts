@@ -61,7 +61,7 @@ import { nextPatternName, removePattern, syncPattern } from "../assembly/pattern
 import { nextReplicateName, removeReplicate, replicateSource, syncReplicate } from "../assembly/replicate";
 import { replicateHoles } from "../assembly/replicateHoles";
 import { makeGroup, removeGroup, renameGroup } from "../assembly/groups";
-import { duplicateInstances, placedBox, replaceInstancePart, type Box3 } from "../assembly/assembly";
+import { duplicateInstances, placedBox, replaceEveryCopy, replaceInstancePart, type Box3 } from "../assembly/assembly";
 import { putExplodeStep, removeExplodeStep } from "../assembly/explode";
 import { putFit, removeFit } from "../assembly/fits";
 import { findMesh, meshIdOf } from "../assembly/configured";
@@ -301,7 +301,7 @@ export type MateDraft = Omit<Mate, "a" | "b"> & { a?: MateConnector; b?: MateCon
 /** The Design library window: the list of designs (optionally one already picked), or an inserted design's sizes. */
 export type LibraryView = { mode: "browse"; design?: string } | { mode: "edit"; insertId: string };
 
-export type DialogName = "check" | "export" | "picture" | "help" | "whatsNew" | "flatPattern" | "variables" | "configurations" | "insert" | "versions" | "cutList" | null;
+export type DialogName = "check" | "export" | "picture" | "help" | "shortcuts" | "whatsNew" | "flatPattern" | "variables" | "configurations" | "insert" | "versions" | "cutList" | null;
 
 /**
  * Looking at an old version (read-only): the version's design is in `history`
@@ -412,6 +412,8 @@ export interface AppState {
   sketchCandidates: { id: string; studioId: string; version: number; list: RefEdge[] } | null;
   setSketchCandidates: (c: { id: string; studioId: string; version: number; list: RefEdge[] } | null) => void;
   lastRebuildMs: number | null;
+  /** How many Part Studios the last rebuild built (0 = nothing changed: "Up to date"); null before one, or unknown. */
+  lastRebuildCount: number | null;
 
   dialog: DialogName;
   toast: Toast | null;
@@ -684,8 +686,8 @@ export interface AppState {
   deleteReplicate: (id: string) => void;
   /** Copy the selected instances (and the mates between them), placed beside everything. */
   duplicateInstances: () => void;
-  /** Show another part in an instance (and its pattern and Replicate copies), keeping its mates. */
-  replaceInstancePart: (instanceId: string, partId: string) => void;
+  /** Show another part in an instance (and its pattern and Replicate copies), keeping its mates; `every`: in every copy of its part. */
+  replaceInstancePart: (instanceId: string, partId: string, every?: boolean) => void;
   /** Exploded view steps: move the selected parts (add), change or remove a step. */
   addExplodeStep: () => void;
   updateExplodeStep: (id: string, patch: Partial<Omit<ExplodeStep, "id">>) => void;
@@ -1079,6 +1081,7 @@ export const useStore = create<AppState>((set, get) => {
     sketchCandidates: null,
     setSketchCandidates: (sketchCandidates) => set({ sketchCandidates }),
     lastRebuildMs: null,
+    lastRebuildCount: null,
 
     dialog: null,
     library: null,
@@ -2349,7 +2352,7 @@ export const useStore = create<AppState>((set, get) => {
       change((doc) => updateAssembly(doc, asm.id, () => made.assembly));
       set({ asmSelection: made.ids });
     },
-    replaceInstancePart: (instanceId, partId) => {
+    replaceInstancePart: (instanceId, partId, every) => {
       const s = get();
       const asm = activeAssembly(s);
       const part = s.parts.find((p) => p.id === partId);
@@ -2357,7 +2360,7 @@ export const useStore = create<AppState>((set, get) => {
       if (!asm || !part || !old) return;
       const oldName = s.parts.find((p) => p.id === old.partId)?.name;
       change((doc) => {
-        const next = updateAssembly(doc, asm.id, (a) => replaceInstancePart(a, instanceId, { id: part.id, name: part.name }, oldName));
+        const next = updateAssembly(doc, asm.id, (a) => (every ? replaceEveryCopy(a, old.partId, { id: part.id, name: part.name }, oldName) : replaceInstancePart(a, instanceId, { id: part.id, name: part.name }, oldName)));
         const solved = next.assemblies?.find((a) => a.id === asm.id);
         return solved ? settlePlacements(next, asm.id, solveWithParts(solved, s.parts, { assemblies: s.history.present.assemblies }).placements) : next;
       });
@@ -2610,6 +2613,7 @@ export const useStore = create<AppState>((set, get) => {
           builtCurves: !curves || !Object.keys(curves).length ? NO_CURVES : JSON.stringify(curves) === JSON.stringify(s.builtCurves) ? s.builtCurves : curves,
           ...(editing !== s.editing ? { editing } : {}),
           lastRebuildMs: ms,
+          lastRebuildCount: rebuilt ? rebuilt.length : null,
           rebuildBusy: false,
           // Drop picks and hidden flags for parts that no longer exist.
           selection: s.selection.filter((x) => ids.has(x.partId)),

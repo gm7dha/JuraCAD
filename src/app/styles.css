@@ -1027,6 +1027,33 @@ button:disabled {
   padding: 1px 7px;
 }
 
+/* A rebuild running over ~300 ms: a quiet chip at the top of the view (see Overlays.tsx SelectionInfo). */
+.rebuild-chip {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 7px;
+  border-radius: 12px;
+  background: var(--glass);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.rebuild-spinner {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--accent-soft);
+  border-top-color: var(--accent);
+  animation: spin 0.9s linear infinite;
+}
+
 .bottom-tabs {
   display: flex;
   align-items: stretch;
@@ -5349,4 +5376,19 @@ kbd {
 }
 .library-group {
   scroll-margin-top: 8px;
+}
+
+/* The keyboard shortcut sheet (ShortcutsDialog.tsx): sections in two columns where there's room. */
+.shortcut-sheet {
+  columns: 2 320px;
+  column-gap: 24px;
+}
+
+.shortcut-section {
+  break-inside: avoid;
+  margin-bottom: 8px;
+}
+
+.shortcut-sheet .shortcut-table td:first-child {
+  width: 36%;
 }

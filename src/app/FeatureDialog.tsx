@@ -1703,7 +1703,10 @@ function SimplifyPartOptions() {
   );
 }
 
-/** Hole settings: which sketch marks the holes, what kind, and standard sizes. */
+/**
+ * Hole settings: which sketch marks the holes, what kind, and standard sizes. The size boxes come next, then
+ * HoleExtras (as in Onshape, so Depth is in sight without scrolling).
+ */
 function HoleOptions() {
   const draft = useStore((s) => s.editing?.draft);
   const mode = useStore((s) => s.editing?.mode);
@@ -1788,6 +1791,20 @@ function HoleOptions() {
         <input type="checkbox" checked={h.flip} onChange={(e) => update({ flip: e.target.checked })} />
         Flip direction
       </label>
+    </fieldset>
+  );
+}
+
+/** The Hole dialog's options below its size boxes (see HoleOptions). */
+function HoleExtras() {
+  const draft = useStore((s) => s.editing?.draft);
+  const setDraftField = useStore((s) => s.setDraftField);
+  if (!draft || draft.type !== "hole" || !draft.hole) return null;
+  const h = draft.hole;
+  const update = (patch: Partial<HoleSettings>) => setDraftField({ hole: { ...h, ...patch } });
+  return (
+    <fieldset className="param-group">
+      <legend>Options</legend>
       {h.end === "throughAll" && (
         <label className="check-row" title="For a sketch on a plane inside the part: drill out both sides of it">
           <input type="checkbox" checked={!!h.bothWays} onChange={(e) => update({ bothWays: e.target.checked || undefined })} />
@@ -2785,6 +2802,29 @@ export function FeatureDialog() {
     { title: draft.type === "plane" ? "Placement" : draft.type === "extrude" ? "Depth" : draft.type === "revolve" ? "How far round" : draft.type === "shell" ? "Walls" : isPatternFeature(draft.type) ? "Copies" : draft.type === "transform" ? "Turn" : "Size", params: def.params.filter((p) => p.group === "size") },
     { title: draft.type === "transform" ? "Move" : draft.type === "circularPattern" ? "Axis goes through" : "Position", params: def.params.filter((p) => p.group === "position") },
   ];
+  // The size boxes (after the Hole's choices of kind and size, before its other options).
+  const paramGroups = groups
+          .map((g) => ({ ...g, params: g.params.filter((p) => visibleParamKeys(draft).has(p.key)) }))
+          .filter((g) => g.params.length > 0)
+          .map((g, gi) => (
+          <fieldset key={g.title} className="param-group">
+            <legend>{g.title}</legend>
+            {g.params.map((p, pi) => (
+              <ParamField
+                key={p.key}
+                def={
+                  draft.type === "chamfer" && draft.chamferType && p.key === "distance"
+                    ? { ...p, label: "First distance" }
+                    : draft.type === "cornerBreak" && p.key === "size"
+                      ? { ...p, label: draft.breakStyle === "chamfer" ? "Distance back along each edge" : "Radius" }
+                      : p
+                }
+                value={(draft.type === "transform" ? live?.[p.key] : undefined) ?? draft.params[p.key] ?? p.defaultValue}
+                autoFocus={mode === "create" && gi === 0 && pi === 0 && draft.type !== "transform"}
+              />
+            ))}
+          </fieldset>
+        ));
 
   return (
     <form
@@ -2883,6 +2923,8 @@ export function FeatureDialog() {
         <SweepLoftOptions />
         <TextFeatureOptions />
         <HoleOptions />
+        {draft.type === "hole" && paramGroups}
+        <HoleExtras />
         <PartEffect />
         <TransformOptions />
         <ImportOptions />
@@ -2892,28 +2934,7 @@ export function FeatureDialog() {
         <ThreadOptions />
         <PatternOptions />
 
-        {groups
-          .map((g) => ({ ...g, params: g.params.filter((p) => visibleParamKeys(draft).has(p.key)) }))
-          .filter((g) => g.params.length > 0)
-          .map((g, gi) => (
-          <fieldset key={g.title} className="param-group">
-            <legend>{g.title}</legend>
-            {g.params.map((p, pi) => (
-              <ParamField
-                key={p.key}
-                def={
-                  draft.type === "chamfer" && draft.chamferType && p.key === "distance"
-                    ? { ...p, label: "First distance" }
-                    : draft.type === "cornerBreak" && p.key === "size"
-                      ? { ...p, label: draft.breakStyle === "chamfer" ? "Distance back along each edge" : "Radius" }
-                      : p
-                }
-                value={(draft.type === "transform" ? live?.[p.key] : undefined) ?? draft.params[p.key] ?? p.defaultValue}
-                autoFocus={mode === "create" && gi === 0 && pi === 0 && draft.type !== "transform"}
-              />
-            ))}
-          </fieldset>
-        ))}
+        {draft.type !== "hole" && paramGroups}
 
         {/* Nothing picked yet: what to click, said plainly rather than as a failure. */}
         {buildError && !hasErrors && !needsRef && missing && <p className="dialog-hint pick-hint">{missing}</p>}

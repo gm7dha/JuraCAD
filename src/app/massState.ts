@@ -12,9 +12,11 @@ export interface MassState {
   /** Mass properties / Measure shrunk to a small chip (session only; the chip's click opens it again). */
   massSmall: boolean;
   measureSmall: boolean;
+  /** In an assembly, Measure for whole copies picked opened from its chip (else it stays one line; see measureAsChip). */
+  copyMeasureOpen: boolean;
 }
 
-let current: MassState = { open: false, choice: "own", density: 1, massSmall: false, measureSmall: false };
+let current: MassState = { open: false, choice: "own", density: 1, massSmall: false, measureSmall: false, copyMeasureOpen: false };
 const listeners = new Set<() => void>();
 
 export function setMassState(change: Partial<MassState>): void {
