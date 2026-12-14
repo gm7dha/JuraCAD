@@ -251,6 +251,8 @@ const MANIP_COLOURS = { arrow: "#1f7ae0", locked: "#8a9099" };
 /** Plane labels' colour for the theme on show (set by the Viewport, see setPlaneLabelTheme). */
 let darkPlaneLabels = false;
 const livePlaneLabels = new Set<{ recolourPlaneLabels(): void }>();
+/** How strongly plane names are drawn while a sketch is open (see fadePlaneLabels). */
+const FADED_LABEL = 0.3;
 const planeLabelColour = () => (darkPlaneLabels ? COLOURS.planeLabelDark : COLOURS.planeLabel);
 
 /** The light or dark theme: plane labels are drawn in a colour that reads on its background. */
@@ -408,6 +410,18 @@ export class SceneManager {
   private triadDrag: { pointerId: number; handle: ViewHandle } | null = null;
   /** Parts shown moved before they're rebuilt (a triad drag): id → 4×4 matrix, applied on top of any placement. */
   private previewMoves: Record<string, number[]> = {};
+
+  /** While a sketch is open the plane names (Top, Front…) are drawn faint, so they don't fight its relation badges. */
+  private labelsFaded = false;
+  private fadePlaneLabels(on: boolean): void {
+    if (on === this.labelsFaded) return;
+    this.labelsFaded = on;
+    for (const label of this.planeLabels) (label.material as THREE.SpriteMaterial).opacity = on ? FADED_LABEL : 1;
+    for (const g of this.customPlanesGroup.children) {
+      for (const c of g.children) if (c instanceof THREE.Sprite) (c.material as THREE.SpriteMaterial).opacity = on ? FADED_LABEL : 1;
+    }
+    this.dirty = true;
+  }
 
   /** Plane labels (default planes' and Plane features') drawn again in the theme's colour. */
   recolourPlaneLabels(): void {
@@ -1716,6 +1730,7 @@ export class SceneManager {
 
   setSketchController(controller: SketchController | null): void {
     this.sketchControllerRaw = controller;
+    this.fadePlaneLabels(controller !== null);
     if (controller && this.hover) {
       this.hover = null;
       this.applyHighlights();
@@ -1936,6 +1951,7 @@ export class SceneManager {
       square.userData.customPlane = p.id;
       const outline = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(corners), border);
       const label = labelSprite(p.label, planeLabelColour());
+      if (this.labelsFaded) (label.material as THREE.SpriteMaterial).opacity = FADED_LABEL;
       label.position.copy(corners[3]);
       const group = new THREE.Group();
       group.add(square, outline, label);

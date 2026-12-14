@@ -1539,7 +1539,8 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   `src/viewport/featureFaces.ts`: hovered row (`setHoveredFeature`) → Viewport `setListHover` (its faces, else its parts; a
   hidden sketch shown — only that id is a dep of the sketch scene; cleared when the list unmounts); double-click a face (`SceneCallbacks.onDoubleClick` → `editFeatureAt`) or Select other's "Edit <feature>…"
   opens it. Parts list "Show only this part"/"Show all parts" were already there. Tests: tests/massProps (pure), engineMassProps.
-  In assemblies (Onshape's): the readout stack (Measure, Mass) shows there too (App.tsx, outside the studio-only block). Engine
+  In assemblies (Onshape's): the readout stack (Measure, Mass) shows there too (App.tsx, outside the studio-only block); whole copies
+  picked show Measure as its one-line chip until it's opened (`measureAsChip` in massProps.ts, massState `copyMeasureOpen`). Engine
   `massProperties(ids, instances)` / `measureParts(ids, instances)` / `measure(picks, instances, copies)` (optional protocol
   `instances`/`copies`): copies placed by `placeInstances` (cut, mirrored, solved — never exploded); a pick is found on its copy's
   part as cut (`measuredPick`, in part coordinates) then moved (`placedCopy`; centre/point/ref via pure `src/assembly/asmMeasure.ts`
@@ -1968,7 +1969,7 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   groups — that section's `GROUP_ORDER` first (print: Puzzles, Fixings, Hinges, Storage, Gridfinity, Household, Moulds and casting, Desk, Garden, Workshop, Electronics, Test prints; laser: none), the rest in order of first use;
   laser: Boxes and stands, Signs and stamps, Home, Workshop, Toys and gifts, Garden, Desk). The window also has a search box (`browse.ts` `searchDesigns`: every
   typed word must start a word of the name/group/section/description or a choice's label — "M8" finds the bolt set — name matches first; results across both tabs, under
-  section headings; cleared on close). A tab with ≥ 3 headings shows a row of heading chips (`.library-jump`; pure
+  section headings; kept for the session when the window is just closed (module `lastSearch`), cleared after inserting a design or opening a tool). A tab with ≥ 3 headings shows a row of heading chips (`.library-jump`; pure
   `withToolHeadings`, `headingId` in insert.ts) that scroll to them.
   Text inputs: `InputKind` "text" (`maxLength` default 60, `multiline` = lines split by "\n", ≤ `MAX_TEXT_LINES` 6, `optional`;
   CRLF → LF in `completeValues`; parse.ts keeps strings ≤ 1000) — saved in the insert's `values`, changed by Edit design sizes,
@@ -3049,6 +3050,19 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   showSaveFilePicker with `suggestedName`/`startIn` = the last file saved or opened (`currentHandle`), so saving over it is
   one click; other browsers `askFileName` → `src/app/SaveNameDialog.tsx` (own window, `withExtension` in download.ts),
   then a download. Save as is the same thing. JuraCUT got the same change (its v0.66).
+- Little things (speed-polish-2): the status strip says "Up to date" when a rebuild rebuilt no Part Studio
+  (`store.lastRebuildCount`, pure `src/app/rebuildStatus.ts`), and only after `SLOW_TO_SHOW` 300 ms "Rebuilding…" plus a
+  `.rebuild-chip` spinner at the top of the view (Overlays.tsx `useSlowRebuild`). Profiled (finger box, width changed in
+  Node with real OCCT): ~210 ms a rebuild, ~30 ms the features and ~180 ms meshing the 4–5 parts that changed or moved
+  (face descriptions' GProp centres ~45%, triangulation ~25%, edge descriptions ~15%, volume ~8%, the cache's own key ~6%) —
+  all needed for identical results (meshCache's faceRef copies are `copyRef`, not structuredClone). Library sketches with a
+  `LibraryDesign.laser` role say "This sketch is for Export for laser" instead of under-defined / no closed shapes
+  (`laserSketchStatus` in library/insert.ts). The first part made in an empty Part Studio through a dialog is fitted once
+  accepted (Viewport `fitWhenMade`). Plane labels are drawn faint while a sketch is open (SceneManager `fadePlaneLabels`,
+  `FADED_LABEL`). The Hole dialog shows its size boxes between its kind/size/depth choices and `HoleExtras` (both ways, thread,
+  printed fit). `?` opens the keyboard shortcut sheet (dialog "shortcuts", `ShortcutsDialog.tsx` over pure
+  `src/app/shortcutTables.ts` `shortcutSections` — built from platform.ts' helpRows, `SKETCH_LETTER_TOOLS` (App.tsx's sketch
+  letters read it) and SKETCH_KEYS); Help links to it.
 - Light/dark: `src/app/theme.ts` sets `data-theme` on <html> (plane labels in the 3D view: SceneManager's `setPlaneLabelTheme`, a lighter orange on dark) (CSS variables in styles.css; use variables, not
   fixed colours, for anything outside the drawing paper) and `store.theme` (the viewport recolours sketches).
 - Render on demand (the 3D view): `SceneManager`'s rAF loop runs every frame but only draws (plus the per-frame work: label/triad

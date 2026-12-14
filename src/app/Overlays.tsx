@@ -8,6 +8,22 @@ import { PlacedPopup } from "./PlacedPopup";
 import { DRAG_START, dropIndex } from "./tabDrag";
 import { restartKernel } from "../kernel/connect";
 import { seemsStuck, SLOW_REBUILD_MS, STOPPED_MESSAGE } from "../kernel/engineCrash";
+import { rebuildStatusText, SLOW_TO_SHOW } from "./rebuildStatus";
+
+/** True once the engine has been rebuilding for SLOW_TO_SHOW ms (quick rebuilds never show "Rebuilding…"). */
+function useSlowRebuild(): boolean {
+  const busy = useStore((s) => s.rebuildBusy);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!busy) {
+      setSlow(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlow(true), SLOW_TO_SHOW);
+    return () => clearTimeout(timer);
+  }, [busy]);
+  return busy && slow;
+}
 
 /** Shown over the viewport while the geometry engine loads, or if it fails. */
 export function EngineStatus() {
@@ -117,6 +133,8 @@ export function SelectionInfo() {
   const parts = useStore((s) => s.parts);
   const busy = useStore((s) => s.rebuildBusy);
   const ms = useStore((s) => s.lastRebuildMs);
+  const rebuiltCount = useStore((s) => s.lastRebuildCount);
+  const slow = useSlowRebuild();
   const plane = useStore((s) => s.selectedPlane);
   const asm = useStore(activeAssembly);
   const asmSelection = useStore((s) => s.asmSelection);
@@ -141,10 +159,19 @@ export function SelectionInfo() {
   }
 
   return (
-    <div className="status-strip" aria-live="polite">
-      {text && <span>{text}</span>}
-      <span className="muted">{busy ? "Rebuilding…" : ms !== null ? `Rebuilt in ${ms} ms` : ""}</span>
-    </div>
+    <>
+      <div className="status-strip" aria-live="polite">
+        {text && <span>{text}</span>}
+        <span className="muted">{rebuildStatusText(busy, slow, ms, rebuiltCount)}</span>
+      </div>
+      {/* A rebuild taking a while: a small spinner over the view, so a slow change doesn't look frozen. */}
+      {slow && (
+        <div className="rebuild-chip" role="status" aria-label="Rebuilding">
+          <span className="rebuild-spinner" aria-hidden="true" />
+          Rebuilding…
+        </div>
+      )}
+    </>
   );
 }
 

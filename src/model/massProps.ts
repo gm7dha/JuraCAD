@@ -158,6 +158,15 @@ export function readoutChip(name: string, rows: [string, string][]): string {
   return first ? `${name} · ${first[1]}` : name;
 }
 
+/**
+ * Whether Measure shows as its one-line chip: when made small, and — in an assembly — whenever whole copies are picked
+ * (picking a copy is mostly to move or mate it, so its size stays a quiet line, as in Onshape) until the chip is opened.
+ */
+export function measureAsChip(o: { small: boolean; assembly: boolean; wholeCopies: boolean; copiesOpen: boolean }): boolean {
+  if (o.small) return true;
+  return o.assembly && o.wholeCopies && !o.copiesOpen;
+}
+
 /** Rows as plain text, one "Label: value" per line, for the clipboard. */
 export function rowsText(title: string, rows: [string, string][]): string {
   return [title, ...rows.map(([k, v]) => `${k.trim()}: ${v}`)].join("\n");

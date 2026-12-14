@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { densityFor, massIn, massRows, massSummary, materialKeyFor, printable, printedGrams, readoutChip, rowsText, type PartMassProps } from "../src/model/massProps";
+import { densityFor, massIn, massRows, massSummary, materialKeyFor, printable, printedGrams, measureAsChip, readoutChip, rowsText, type PartMassProps } from "../src/model/massProps";
 import { facesMadeBy, featureMatches, featureOfFace, matchingFeatures, rollbackBarAfter } from "../src/model/featureSearch";
 import type { Feature } from "../src/model/types";
 
@@ -110,5 +110,17 @@ describe("minimised readouts", () => {
     expect(readoutChip("Mass", [["  printed (about)", "3 g"], ["Mass", "12.3 g"], ["Volume", "5 mm³"]])).toBe("Mass · 12.3 g");
     expect(readoutChip("Measure", [["Face — area", "1200 mm²"]])).toBe("Measure · 1200 mm²");
     expect(readoutChip("Mass", [])).toBe("Mass");
+  });
+});
+
+describe("Measure as a one-line chip", () => {
+  it("in an assembly, whole copies picked show the chip until it's opened", () => {
+    expect(measureAsChip({ small: false, assembly: true, wholeCopies: true, copiesOpen: false })).toBe(true);
+    expect(measureAsChip({ small: false, assembly: true, wholeCopies: true, copiesOpen: true })).toBe(false);
+  });
+  it("faces picked, or a Part Studio, show the whole panel unless made small", () => {
+    expect(measureAsChip({ small: false, assembly: true, wholeCopies: false, copiesOpen: false })).toBe(false);
+    expect(measureAsChip({ small: false, assembly: false, wholeCopies: true, copiesOpen: false })).toBe(false);
+    expect(measureAsChip({ small: true, assembly: false, wholeCopies: false, copiesOpen: true })).toBe(true);
   });
 });

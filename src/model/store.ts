@@ -301,7 +301,7 @@ export type MateDraft = Omit<Mate, "a" | "b"> & { a?: MateConnector; b?: MateCon
 /** The Design library window: the list of designs (optionally one already picked), or an inserted design's sizes. */
 export type LibraryView = { mode: "browse"; design?: string } | { mode: "edit"; insertId: string };
 
-export type DialogName = "check" | "export" | "picture" | "help" | "whatsNew" | "flatPattern" | "variables" | "configurations" | "insert" | "versions" | "cutList" | null;
+export type DialogName = "check" | "export" | "picture" | "help" | "shortcuts" | "whatsNew" | "flatPattern" | "variables" | "configurations" | "insert" | "versions" | "cutList" | null;
 
 /**
  * Looking at an old version (read-only): the version's design is in `history`
@@ -412,6 +412,8 @@ export interface AppState {
   sketchCandidates: { id: string; studioId: string; version: number; list: RefEdge[] } | null;
   setSketchCandidates: (c: { id: string; studioId: string; version: number; list: RefEdge[] } | null) => void;
   lastRebuildMs: number | null;
+  /** How many Part Studios the last rebuild built (0 = nothing changed: "Up to date"); null before one, or unknown. */
+  lastRebuildCount: number | null;
 
   dialog: DialogName;
   toast: Toast | null;
@@ -1079,6 +1081,7 @@ export const useStore = create<AppState>((set, get) => {
     sketchCandidates: null,
     setSketchCandidates: (sketchCandidates) => set({ sketchCandidates }),
     lastRebuildMs: null,
+    lastRebuildCount: null,
 
     dialog: null,
     library: null,
@@ -2610,6 +2613,7 @@ export const useStore = create<AppState>((set, get) => {
           builtCurves: !curves || !Object.keys(curves).length ? NO_CURVES : JSON.stringify(curves) === JSON.stringify(s.builtCurves) ? s.builtCurves : curves,
           ...(editing !== s.editing ? { editing } : {}),
           lastRebuildMs: ms,
+          lastRebuildCount: rebuilt ? rebuilt.length : null,
           rebuildBusy: false,
           // Drop picks and hidden flags for parts that no longer exist.
           selection: s.selection.filter((x) => ids.has(x.partId)),
