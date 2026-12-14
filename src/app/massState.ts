@@ -9,9 +9,12 @@ export interface MassState {
   /** "own" = each part's own material; a material key = that for every part; "custom" = `density`. */
   choice: string;
   density: number;
+  /** Mass properties / Measure shrunk to a small chip (session only; the chip's click opens it again). */
+  massSmall: boolean;
+  measureSmall: boolean;
 }
 
-let current: MassState = { open: false, choice: "own", density: 1 };
+let current: MassState = { open: false, choice: "own", density: 1, massSmall: false, measureSmall: false };
 const listeners = new Set<() => void>();
 
 export function setMassState(change: Partial<MassState>): void {

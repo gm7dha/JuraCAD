@@ -385,6 +385,7 @@ export function asmCutPick(target: PickTarget | null): boolean {
 /** An instance row's right-click menu. */
 export function InstanceMenu({ at, partKey, onClose }: { at: { x: number; y: number }; partKey: string; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
+  const seeThrough = useStore((s) => s.transparentInstances.includes(partKey));
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
@@ -412,6 +413,17 @@ export function InstanceMenu({ at, partKey, onClose }: { at: { x: number; y: num
         }}
       >
         Edit in context
+      </button>
+      <button
+        role="menuitem"
+        className="menu-item"
+        title={seeThrough ? "Draw this part solid again" : "Draw this part see-through, to look at what's behind or inside it"}
+        onClick={() => {
+          onClose();
+          useStore.getState().toggleInstanceSeeThrough(partKey);
+        }}
+      >
+        {seeThrough ? "Make solid" : "Make see-through"}
       </button>
     </div>
   );

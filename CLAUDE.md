@@ -306,7 +306,7 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   controller) → `onSketchMenu(at, p, tol)` → `src/app/sketchMenuActions.ts` `openSketchMenu` (the nearest thing under the pointer
   joins the selection) → pure `src/sketch/sketchMenu.ts` `sketchMenuItems` (Finish while `controller.busy()`, the relations
   `relationsFor` (ops.ts: `relationConstraints` gives constraints, Pierce = a point + a linked curve) says fit, Construction,
-  diameter ↔ radius / centreline, Copy/Paste/Delete, Show/Hide all constraints/dimensions — always, empty space too; hidden ones still apply, a message says how to get them back —, Select other via `sketchHitsAt`; a right-click / long press on a badge or dimension label picks it and opens the menu, `openSketchMenuOn` — not when the right button moved from its press there (`menuOn`, `MENU_SLOP`), and the label's lift then doesn't toggle it; hiding lets picked ones of that kind go, `dropPicked`) →
+  Edit value… (one dimension that sets its size: the double-click's box), diameter ↔ radius / centreline, Copy/Paste/Delete, Show/Hide all constraints/dimensions — always, empty space too; hidden ones still apply, a message says how to get them back —, Select other via `sketchHitsAt`; a right-click / long press on a badge or dimension label picks it and opens the menu, `openSketchMenuOn` — not when the right button moved from its press there (`menuOn`, `MENU_SLOP`), and the label's lift then doesn't toggle it; hiding lets picked ones of that kind go, `dropPicked`) →
   `SketchContextMenu.tsx` (PlacedPopup). View settings: pure `src/sketch/sketchView.ts` (`readSketchView`/`writeSketchView`,
   localStorage `juracad.sketchView`: constraints, dimensions, expressions — `expressionText`), app store `sketchViewState.ts`
   (+ `hideConstruction`, Shift+P, session only; `lit` = `tiedIds` of the badge/dimension under the pointer; the toggles are the sketch toolbar's "sketch-show" group — not the panel, whose height the smoke test's clicks need) → SketchOverlay (hidden
@@ -1477,7 +1477,16 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   Studio or assembly id, dir/target/zoom/up; saved by fileFormat, parsed by parseDocument, missing = none; a same name replaces;
   views of a deleted studio/assembly are dropped), store `saveNamedView`/`renameNamedView`/`deleteNamedView` (undoable),
   `viewOwner`; `SceneManager.cameraState`/`goToCamera`; toolbar "Views" (studios and assemblies) and the Picture window's View
-  choice. Not in drawings or the Claude extension. Copy/paste features `src/model/featureClipboard.ts` (pure): `copyFeatures` (picked
+  choice. Not in drawings or the Claude extension. Display states (Onshape's) `src/model/displayStates.ts` (pure):
+  `doc.displayStates` (`DisplayState`: owner, `hidden`/`seeThrough` keys — Part Studio part ids or assembly copy keys —, `colours`
+  part id → colour ("" = usual), `explode` (assemblies; null = together); parseDisplayStates, missing = none), save (same name
+  replaces)/update/rename/remove, `removeDisplayStatesOf` with the views when a studio/assembly goes, `assemblyKeys`,
+  `applyDisplayState` (keys not there now ignored, other tabs' entries kept; colours via setColourIn + spool dropped, explode).
+  Store `saveDisplayState`/`updateDisplayState`/`applyDisplayState` (hidden/see-through set like the eye — session only; colours
+  and explode one undo step when they change)/`renameDisplayState`/`deleteDisplayState`, `shownNow`; assemblies got
+  `transparentInstances` + `toggleInstanceSeeThrough` (InstanceMenu "Make see-through", Viewport setTransparent via hiddenMeshes).
+  UI: the Views popup's second section (`DisplayStatesList` in ViewTools.tsx). Tests: displayStates (pure), displayStatesStore.
+  Copy/paste features `src/model/featureClipboard.ts` (pure): `copyFeatures` (picked
   + the sketches/curves they use + variables used, `outside` = other features referred to), JSON text `juracad-features` v1 read back
   through document.ts's `parseFeatures`; `pasteFeatures` — new ids, every id remapped as a whole word in the JSON (`remapIds`: also
   "<id>~2", "<id>@…"; never inside a longer id — "lib_x" ≠ "lib_x_plate", "<id>-2", "<id>.3", "<id>_p3" — except
@@ -1494,7 +1503,7 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   `PRINT_INFILL` 15% of the rest — only when every solid is `printable` (≤ 2 g/cm³, not a metal/wood key); `massRows`/`rowsText` (copy); `massIn` lb/oz for inch designs) → `src/app/MassPanel.tsx`
   (`MassButton` "Mass" + panel in `.readout-stack` bottom right with Measure; open/density in `massState.ts`, session only; parts =
   picked parts, else the parts of picked faces/edges, else all shown; "Weigh as" each part's material / one material / a density;
-  `SceneManager.setCentreMark` draws the centre). Measure: `Measurement.closest` (BRepExtrema points, `closestPoints`) → closest
+  `SceneManager.setCentreMark` draws the centre; its and Measure's "–" shrink each to a `.readout-chip` saying `readoutChip` — `massSmall`/`measureSmall` in massState, session only). Measure: `Measurement.closest` (BRepExtrema points, `closestPoints`) → closest
   X/Y/Z; round edges' length; Copy. Which feature made each face: `src/kernel/faceMakers.ts` `FaceMakers.after` at every step
   of `featureSteps` (OpenCascade's explorer, each Current() freed — no replicad Face per face; parts over `MOST_FACES` 3000 — a mesh import — skipped; only parts whose shape object changed; after a Move / copy without a copy (`moved`) a part with as many faces keeps its makers in explorer order, `order`; a kept face hash keeps its maker, a new face on a plane/cylinder the
   part had keeps that surface's maker, else the feature) → `PartMesh.faceMakers` (by faceGroups, missing = none). Pure

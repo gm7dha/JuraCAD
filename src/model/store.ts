@@ -9,6 +9,7 @@ import { followLinks, pruneReferences, type RefEdge, type SketchLinkInfo } from 
 import { isExtraId, keepSketchExtras, withoutEmptyExtras } from "../sketch/sketchText";
 import { create } from "zustand";
 import { NO_FILTER, type SelectFilter } from "../viewport/selectionFilter";
+import { applyDisplayState as applyDisplayStateIn, assemblyKeys, coloursNow, removeDisplayState, removeDisplayStatesOf, renameDisplayState as renameDisplayStateIn, saveDisplayState as saveDisplayStateIn, updateDisplayState as updateDisplayStateIn, type ShownNow } from "./displayStates";
 import { removeNamedView, removeViewsOf, renameNamedView as renameNamedViewIn, saveNamedView as saveNamedViewIn, type CameraState } from "./namedViews";
 import { pasteFeatures as pasteClip, type FeatureClip, type PasteResult } from "./featureClipboard";
 
@@ -418,6 +419,8 @@ export interface AppState {
   asmSelection: string[];
   /** Instances hidden in the 3D view. */
   hiddenInstances: string[];
+  /** Instances drawn see-through in the 3D view (display only, not saved; keys as hiddenInstances). */
+  transparentInstances: string[];
   /** The mate dialog, while open. */
   mateDraft: { mode: "create" | "edit"; mate: MateDraft } | null;
   /** Drawing tab: what clicks on the sheet do, and the selected dimension. */
@@ -510,6 +513,14 @@ export interface AppState {
   saveNamedView: (camera: CameraState, name?: string) => void;
   renameNamedView: (id: string, name: string) => void;
   deleteNamedView: (id: string) => void;
+  /** Save what's on show (hidden, see-through, colours, explode) as a display state of the tab on show (a name already there is replaced). One undo step. */
+  saveDisplayState: (name?: string) => void;
+  /** Save what's on show now into a display state that's already there. */
+  updateDisplayState: (id: string) => void;
+  /** Show a display state: hidden and see-through as saved (like the eye, not an undo step); colours and explode as saved (one undo step, if they change). */
+  applyDisplayState: (id: string) => void;
+  renameDisplayState: (id: string, name: string) => void;
+  deleteDisplayState: (id: string) => void;
   /** Copied features waiting to be pasted while the user says whether to add the variables they use. Null = none. */
   pasteAsk: { clip: FeatureClip; missing: string[] } | null;
   askPaste: (ask: { clip: FeatureClip; missing: string[] } | null) => void;
@@ -609,6 +620,8 @@ export interface AppState {
   removeInstances: (ids: string[]) => void;
   setAsmSelection: (ids: string[]) => void;
   toggleInstanceHidden: (id: string) => void;
+  /** Draw a copy in the assembly see-through, or solid again (display only, not saved). */
+  toggleInstanceSeeThrough: (id: string) => void;
   /** Switch instances off (Onshape's Suppress) or back on; the others stay where they are. */
   setInstancesSuppressed: (ids: string[], suppressed: boolean) => void;
   /** Make a sub-assembly copy flexible (its parts can move here, Onshape's "Make flexible") or rigid again. */
@@ -1071,6 +1084,7 @@ export const useStore = create<AppState>((set, get) => {
     activeTab: null,
     asmSelection: [],
     hiddenInstances: [],
+    transparentInstances: [],
     mateDraft: null,
     dragPreview: null,
     animatingMate: null,
@@ -1661,6 +1675,29 @@ export const useStore = create<AppState>((set, get) => {
     },
     renameNamedView: (id, name) => change((doc) => renameNamedViewIn(doc, id, name)),
     deleteNamedView: (id) => change((doc) => removeNamedView(doc, id)),
+    saveDisplayState: (name) => {
+      const s = get();
+      change((doc) => saveDisplayStateIn(doc, viewOwner(s), name ?? "", shownNow(s).shown, newId("ds")));
+    },
+    updateDisplayState: (id) => {
+      const s = get();
+      const state = s.history.present.displayStates?.find((v) => v.id === id);
+      if (!state || state.owner !== viewOwner(s)) return;
+      change((doc) => updateDisplayStateIn(doc, id, shownNow(s).shown));
+    },
+    applyDisplayState: (id) => {
+      const s = get();
+      const state = s.history.present.displayStates?.find((v) => v.id === id);
+      if (!state || state.owner !== viewOwner(s)) return;
+      const asm = activeAssembly(s);
+      const { keys } = shownNow(s);
+      const now = asm ? { keys, hidden: s.hiddenInstances, seeThrough: s.transparentInstances } : { keys, hidden: s.hiddenParts, seeThrough: s.transparentParts };
+      const r = applyDisplayStateIn(s.history.present, state, now, asm?.id);
+      if (r.doc !== s.history.present && !s.versionView) change(() => r.doc);
+      set(asm ? { hiddenInstances: r.hidden, transparentInstances: r.seeThrough } : { hiddenParts: r.hidden, transparentParts: r.seeThrough });
+    },
+    renameDisplayState: (id, name) => change((doc) => renameDisplayStateIn(doc, id, name)),
+    deleteDisplayState: (id) => change((doc) => removeDisplayState(doc, id)),
     pasteAsk: null,
     askPaste: (pasteAsk) => set({ pasteAsk }),
     pasteFeatures: (clip, addVariables) => {
@@ -1912,7 +1949,7 @@ export const useStore = create<AppState>((set, get) => {
       const all = s.history.present.assemblies ?? [];
       const name = all.find((a) => a.id === id)?.name ?? "The assembly";
       const users = whereUsed(all, id).filter((a) => a.id !== id);
-      change((doc) => removeViewsOf(removeAssembly(doc, id), id));
+      change((doc) => removeDisplayStatesOf(removeViewsOf(removeAssembly(doc, id), id), id));
       if (users.length) s.showToast(`${name} was also taken out of ${users.map((a) => a.name).join(", ")}. Undo brings it all back.`, "info");
       if (get().activeTab === id) set({ activeTab: null, asmSelection: [] });
     },
@@ -1967,7 +2004,7 @@ export const useStore = create<AppState>((set, get) => {
       const used = studioInUse(studioUsers(before, id));
       change((doc) => {
         const next = deleteStudio(doc, id);
-        return next === doc ? doc : removeViewsOf(next, id);
+        return next === doc ? doc : removeDisplayStatesOf(removeViewsOf(next, id), id);
       });
       if (get().history.present === before) return;
       // The studio on show stays on show (by its id: the first tab may now be another studio).
@@ -2409,6 +2446,8 @@ export const useStore = create<AppState>((set, get) => {
     },
     toggleInstanceHidden: (id) =>
       set((s) => ({ hiddenInstances: s.hiddenInstances.includes(id) ? s.hiddenInstances.filter((x) => x !== id) : [...s.hiddenInstances, id] })),
+    toggleInstanceSeeThrough: (id) =>
+      set((s) => ({ transparentInstances: s.transparentInstances.includes(id) ? s.transparentInstances.filter((x) => x !== id) : [...s.transparentInstances, id] })),
 
     // Undo/redo only when no feature dialog is open (see App shortcuts).
     // Versions aren't undone: they stay as they are (see `step`).
@@ -2586,6 +2625,23 @@ export function activeStudioId(s: Pick<AppState, "activeTab" | "history">): stri
 }
 
 /** Whose named views are shown: the assembly on show, else the Part Studio on show. */
+/** What's on show in the tab on show (for display states), and the parts or copies there are there. */
+export function shownNow(s: Pick<AppState, "activeTab" | "history" | "parts" | "hiddenParts" | "transparentParts" | "hiddenInstances" | "transparentInstances">): { shown: ShownNow; keys: string[] } {
+  const doc = s.history.present;
+  const asm = activeAssembly(s);
+  if (asm) {
+    const { keys, partIds } = assemblyKeys(asm, doc.assemblies ?? []);
+    const here = new Set(keys);
+    return {
+      keys,
+      shown: { hidden: s.hiddenInstances.filter((k) => here.has(k)), seeThrough: s.transparentInstances.filter((k) => here.has(k)), colours: coloursNow(doc, partIds), explode: asm.explode ?? null },
+    };
+  }
+  const keys = studioParts(s).map((p) => p.id);
+  const here = new Set(keys);
+  return { keys, shown: { hidden: s.hiddenParts.filter((k) => here.has(k)), seeThrough: s.transparentParts.filter((k) => here.has(k)), colours: coloursNow(doc, keys) } };
+}
+
 export function viewOwner(s: Pick<AppState, "activeTab" | "history">): string {
   return activeAssembly(s)?.id ?? activeStudioId(s) ?? firstStudioId(s.history.present);
 }
