@@ -4,9 +4,9 @@
  * the exploded view's places, and each part placed for the geometry engine.
  * Pure (no store), so the Claude extension uses exactly what the app does.
  */
-import { solvedInside, solveWithParts, type CutMeshes, type SolveResult } from "./mates";
+import { connectorFrameFor, solvedInside, solveWithParts, type CutMeshes, type SolveResult } from "./mates";
 import { boundsOfVertices, type Box3 } from "./assembly";
-import { addOffsets, explodedPlacements, explodeOffsets, stepOffsets } from "./explode";
+import { addOffsets, explodedPlacements, explodeLinks, explodeOffsets, stepOffsets } from "./explode";
 import { compose, IDENTITY, type Placement, type Vec3 } from "./math";
 import { findMesh, meshIdOf } from "./configured";
 import { kernelInstances, leavesOf, leavesOfTop, PATH_SEP, topBox, type Leaf } from "./subassembly";
@@ -37,7 +37,11 @@ export function explodeAssembly(assembly: Assembly, parts: PartMesh[], placement
     const box = i.subAssembly ? topBox(leavesOfTop(leaves, i.id), parts, partBox) : part ? partBox(part) : null;
     return { id: i.id, placement: placements[i.id] ?? i.placement, box, fixed: i.fixed };
   });
-  const spread = amount > 0 ? explodeOffsets(items, amount) : {};
+  // Parts slide apart along their mates (a nut off its bolt); pattern copies move as their originals.
+  const shown = Object.fromEntries(items.map((i) => [i.id, i.placement]));
+  const links = amount > 0 ? explodeLinks(assembly, shown, (c) => connectorFrameFor(assembly, parts, c, assemblies)) : [];
+  const copyOf = Object.fromEntries(assembly.instances.filter((i) => i.copyOf).map((i) => [i.id, i.copyOf!.seed]));
+  const spread = amount > 0 ? explodeOffsets(items, amount, links, copyOf) : {};
   return explodedPlacements(placements, addOffsets(spread, stepOffsets(assembly.explodeSteps ?? [])));
 }
 

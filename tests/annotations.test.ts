@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { centreLines, centreMarks, hatchLines, mergeSegments, placeBalloons, surfacePointNearCentre } from "../src/drawing/annotations";
+import { centreLines, centreMarks, hatchLines, mergeSegments, placeBalloons, surfacePointNearCentre, untangleLeaders } from "../src/drawing/annotations";
 import { addDrawing, parseDrawings } from "../src/drawing/drawing";
 import { addSection, nextSectionLetter, removeSection, sectionGeometry, sectionRequests } from "../src/drawing/sections";
 import { addDetail, withDetails } from "../src/drawing/details";
@@ -95,6 +95,32 @@ describe("balloons", () => {
     // Up and to the right for the first; down and to the left for the last.
     expect(spots[0][0]).toBeGreaterThan(20);
     expect(spots[2][0]).toBeLessThan(20);
+  });
+
+  it("never have leaders crossing each other", () => {
+    type P = [number, number];
+    const crosses = (a: P, b: P, c: P, d: P) => {
+      const side = (p: P, q: P, r: P) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+      return side(c, d, a) * side(c, d, b) < -1e-9 && side(a, b, c) * side(a, b, d) < -1e-9;
+    };
+    // Two leaders that cross: their balloons swap places.
+    const targets: P[] = [[0, 0], [10, 0]];
+    const swapped = untangleLeaders([[10, 10], [0, 10]], targets);
+    expect(swapped).toEqual([[0, 10], [10, 10]]);
+    expect(untangleLeaders([[0, 10], [10, 10]], targets)).toEqual([[0, 10], [10, 10]]);
+    // Parts crowded together in a view (an assembly's nuts and bolts): untangled every time, still apart.
+    let seed = 7;
+    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let trial = 0; trial < 200; trial++) {
+      const box: [number, number, number, number] = [0, 0, 60, 40];
+      const ts: P[] = Array.from({ length: 3 + Math.floor(rand() * 8) }, () => [10 + rand() * 40, 5 + rand() * 30] as P);
+      const spots = placeBalloons(box, ts) as P[];
+      for (let i = 0; i < spots.length; i++)
+        for (let j = i + 1; j < spots.length; j++) {
+          expect(crosses(spots[i], ts[i], spots[j], ts[j])).toBe(false);
+          expect(Math.hypot(spots[i][0] - spots[j][0], spots[i][1] - spots[j][1])).toBeGreaterThanOrEqual(9 - 1e-9);
+        }
+    }
   });
 
   it("stay where they fit (inside the border), turning round the view when the usual spot doesn't", () => {
