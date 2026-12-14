@@ -2530,6 +2530,11 @@ kbd {
   color: var(--ink-2);
 }
 
+/* Messages saying something went wrong, wherever they are (a failed download, a size that won't do). */
+.error-text {
+  color: var(--error);
+}
+
 .variable-result .error-text {
   color: var(--error);
   font-size: 12px;
@@ -2818,6 +2823,14 @@ kbd {
   color: var(--ink-2);
   font-size: 12px;
   cursor: pointer;
+}
+
+.readout-chip {
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .readout-button:hover,
@@ -4995,10 +5008,10 @@ kbd {
   width: 14px;
   height: 14px;
 }
+/* Names wrap onto a second line rather than being cut ("Pumpkin Orange", "Lowland Avocado Green"). */
 .spool-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
 }
 .spool-custom {
   display: flex;

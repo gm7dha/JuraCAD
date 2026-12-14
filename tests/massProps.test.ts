@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { densityFor, massIn, massRows, massSummary, materialKeyFor, printable, printedGrams, rowsText, type PartMassProps } from "../src/model/massProps";
+import { densityFor, massIn, massRows, massSummary, materialKeyFor, printable, printedGrams, readoutChip, rowsText, type PartMassProps } from "../src/model/massProps";
 import { facesMadeBy, featureMatches, featureOfFace, matchingFeatures, rollbackBarAfter } from "../src/model/featureSearch";
 import type { Feature } from "../src/model/types";
 
@@ -102,5 +102,13 @@ describe("feature search", () => {
     expect(rollbackBarAfter(list, "h1", new Set(["h1"]))).toBe("h1");
     expect(rollbackBarAfter(list, "h1", new Set(["e1", "fl"]))).toBe("e1");
     expect(rollbackBarAfter(list, "e1", new Set(["fl"]))).toBe("");
+  });
+});
+
+describe("minimised readouts", () => {
+  it("say their name and first number", () => {
+    expect(readoutChip("Mass", [["  printed (about)", "3 g"], ["Mass", "12.3 g"], ["Volume", "5 mm³"]])).toBe("Mass · 12.3 g");
+    expect(readoutChip("Measure", [["Face — area", "1200 mm²"]])).toBe("Measure · 1200 mm²");
+    expect(readoutChip("Mass", [])).toBe("Mass");
   });
 });

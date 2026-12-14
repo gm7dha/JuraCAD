@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { getKernel } from "../kernel/connect";
-import { densityFor, massIn, materialKeyFor, massRows, massSummary, rowsText, type DensityChoice, type PartMassProps } from "../model/massProps";
+import { densityFor, massIn, materialKeyFor, massRows, massSummary, readoutChip, rowsText, type DensityChoice, type PartMassProps } from "../model/massProps";
 import { formatMass, MATERIALS } from "../model/materials";
 import { activeAssembly, studioParts, useLengthUnit, useStore } from "../model/store";
 import { copiesToWeigh, materialPartOf } from "../assembly/asmMeasure";
@@ -136,6 +136,14 @@ export function MassPanel() {
       ? names[0] ?? `1 ${what}`
       : `${chosen.ids.length} ${what}`;
 
+  // Made small: a chip saying the weight, clicked to open it again (session only), so it leaves the view free.
+  if (state.massSmall) {
+    return (
+      <button type="button" className="readout-button readout-chip" onClick={() => setMassState({ massSmall: false })} title={`Mass properties — ${title}. Click to show them all.`}>
+        {readoutChip("Mass", rows)}
+      </button>
+    );
+  }
   return (
     <div className="measure-panel mass-panel" aria-label="Mass properties" role="status">
       <div className="measure-title readout-head">
@@ -146,6 +154,9 @@ export function MassPanel() {
               Copy
             </button>
           )}
+          <button type="button" className="icon-button small" onClick={() => setMassState({ massSmall: true })} aria-label="Make mass properties small" title="Make it small (click the chip to show it again)">
+            –
+          </button>
           <button type="button" className="icon-button small" onClick={() => setMassState({ open: false })} aria-label="Close mass properties" title="Close">
             ×
           </button>
