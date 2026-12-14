@@ -333,6 +333,22 @@ export function replaceInstancePart(a: Assembly, instanceId: string, part: { id:
   return { ...a, instances, ...(a.mates ? { mates: a.mates.map((m) => ({ ...m, a: repick(m.a), b: repick(m.b) })) } : {}) };
 }
 
+/**
+ * Replace every copy of a part in an assembly (Onshape's Replace with "all instances"): each top-level copy showing
+ * `oldPartId` — with its pattern and Replicate copies, which follow it — shows `part` instead, mates kept as
+ * replaceInstancePart keeps them. Copies inside sub-assemblies are the sub-assembly's own (open it to replace them).
+ */
+export function replaceEveryCopy(a: Assembly, oldPartId: string, part: { id: string; name: string }, oldPartName?: string): Assembly {
+  if (oldPartId === part.id) return a;
+  const seeds = a.instances.filter((i) => i.partId === oldPartId && !i.subAssembly && !i.copyOf && !i.replicaOf).map((i) => i.id);
+  return seeds.reduce((next, id) => replaceInstancePart(next, id, part, oldPartName), a);
+}
+
+/** How many copies "Replace every copy" would change (top-level copies of the part, pattern copies not counted). */
+export function copiesOfPart(a: Assembly, partId: string): number {
+  return a.instances.filter((i) => i.partId === partId && !i.subAssembly && !i.copyOf && !i.replicaOf).length;
+}
+
 /** Add or replace a relation. */
 export function putRelation(doc: JuraCADDocument, assemblyId: string, relation: MateRelation): JuraCADDocument {
   return updateAssembly(doc, assemblyId, (a) => {
