@@ -4881,6 +4881,14 @@ kbd {
   color: var(--subtle);
 }
 
+.view-tools-heading {
+  margin: 8px 0 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .view-tools-check {
   display: flex;
   gap: 8px;

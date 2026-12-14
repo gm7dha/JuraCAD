@@ -8,6 +8,11 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.160 — Display states
+- Views menu: save what's hidden, see-through and coloured (and whether an assembly is exploded) under a name, and flip back to it with one click — e.g. "Lid off", "Inside view", "Everything".
+- Update, rename or delete a saved display state; they're kept in the file.
+- Assemblies: right-click a part → Make see-through.
+
 ## v0.159 — Your own words on a puzzle base
 - The Island puzzle window has **Name on the base** and **Details line** boxes by "Make a base in JuraCUT", filled in for you and free to change.
 - For a grid reference or a map file, JuraCAD suggests the words: a loch the area is about (with its depth if the map has it, else its area), the highest named summit, the nearest place, or the grid reference. "Other suggestions…" lists the rest.
