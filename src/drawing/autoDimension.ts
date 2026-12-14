@@ -9,6 +9,8 @@
  *  - fillets (rounded corners): one radius for each size.
  * Points are the views' own corner and centre points, so the dimensions
  * follow the part when it changes. What's already dimensioned isn't repeated.
+ * An assembly's views (`overall`) get only the overall sizes, one per direction:
+ * every part's steps and holes from one corner are a jungle on an assembly drawing.
  */
 import type { ViewHole, ViewProjection } from "../kernel/protocol";
 import { holeAt, holeOfCircle, matchingHoles } from "./holeCallouts";
@@ -189,7 +191,7 @@ interface Row {
  * The dimensions to add to a drawing. `views` are the drawing's view keys,
  * `scale` the sheet scale (paper mm per model mm) — or each view's, for views drawn at their own — `newId` makes ids.
  */
-export function autoDimensions(projections: Projections, views: string[], existing: Dimension[], scale: number | ((view: string) => number), newId: () => string, third = false): Dimension[] {
+export function autoDimensions(projections: Projections, views: string[], existing: Dimension[], scale: number | ((view: string) => number), newId: () => string, third = false, overall = false): Dimension[] {
   const out: Dimension[] = [];
   const standard = ORDER.filter((k) => views.includes(k) && projections[k]?.bounds);
   if (!standard.length) return out;
@@ -227,13 +229,15 @@ export function autoDimensions(projections: Projections, views: string[], existi
     const p = projections[view]!;
     const i = dir === "h" ? 0 : 1;
     const pts = extentPoints(p, i);
-    const centres = p.circles.filter((c) => c.full && !c.hidden).map((c): P2 => [c.cx, c.cy]);
-    const values = [...new Set([...pts, ...centres].map((q) => key(q[i])))].sort((a, b) => a - b);
+    const centres = overall ? [] : p.circles.filter((c) => c.full && !c.hidden).map((c): P2 => [c.cx, c.cy]);
+    const all = [...new Set([...pts, ...centres].map((q) => key(q[i])))].sort((a, b) => a - b);
+    // An assembly: only the overall size (its two ends).
+    const values = overall && all.length > 2 ? [all[0], all[all.length - 1]] : all;
     rows.push({ view, dir, values });
     for (const v of values) covered.get(axis)!.add(world(view, dir, v));
   }
   // Circle centres in other views, along directions dimensioned elsewhere but not at this position.
-  for (const k of standard) {
+  for (const k of overall ? [] : standard) {
     const p = projections[k]!;
     const centres = p.circles.filter((c) => c.full && !c.hidden);
     if (!centres.length) continue;
@@ -249,7 +253,7 @@ export function autoDimensions(projections: Projections, views: string[], existi
   }
 
   for (const row of rows) out.push(...baseline(projections[row.view]!, row, existing, typeof scale === "function" ? scale(row.view) : scale, newId, third, views));
-  out.push(...circleSizes(projections, standard, existing, newId));
+  if (!overall) out.push(...circleSizes(projections, standard, existing, newId));
   return out;
 }
 
@@ -258,14 +262,14 @@ export function autoDimensions(projections: Projections, views: string[], existi
  * autoDimensions does, then each view of another part with the views projected
  * from it, each dimensioned on its own (see viewParts.ts).
  */
-export function autoDimensionSheet(projections: Projections, d: Pick<Drawing, "views">, existing: Dimension[], scale: number | ((view: string) => number), newId: () => string, third = false): Dimension[] {
+export function autoDimensionSheet(projections: Projections, d: Pick<Drawing, "views" | "source">, existing: Dimension[], scale: number | ((view: string) => number), newId: () => string, third = false): Dimension[] {
   const keys = d.views.map(viewKey);
-  const out = autoDimensions(projections, keys, existing, scale, newId, third);
-  for (const { id: group } of viewParts(d)) {
+  const out = autoDimensions(projections, keys, existing, scale, newId, third, d.source?.kind === "assembly");
+  for (const { id: group, source } of viewParts(d)) {
     const mine = keys.filter((k) => splitKey(k).group === group).map((k) => splitKey(k).kind);
     const before = existing.filter((x) => splitKey(x.view).group === group).map((x) => ({ ...x, view: splitKey(x.view).kind }));
     const at = typeof scale === "function" ? (v: string) => scale(keyIn(v, group)) : scale;
-    out.push(...onSheet(autoDimensions(partProjections(projections, group), mine, before, at, newId, third), group));
+    out.push(...onSheet(autoDimensions(partProjections(projections, group), mine, before, at, newId, third, source.kind === "assembly"), group));
   }
   return out;
 }

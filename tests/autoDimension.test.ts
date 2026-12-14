@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { autoDimensions, clearAngle, LEADER_APART, ORDINATE_PITCH, outlinePoints, spreadLabels } from "../src/drawing/autoDimension";
+import { autoDimensions, autoDimensionSheet, clearAngle, LEADER_APART, ORDINATE_PITCH, outlinePoints, spreadLabels } from "../src/drawing/autoDimension";
 import { measureDim, resolveDim } from "../src/drawing/dimensions";
 import type { ViewProjection } from "../src/kernel/protocol";
 
@@ -317,5 +317,13 @@ describe("auto dimension", () => {
     expect(clearAngle(45, [])).toBe(45);
     expect(clearAngle(180, [180])).toBe(-145);
     expect(clearAngle(0, [0, 35])).toBe(-35);
+  });
+  it("gives an assembly drawing only its overall sizes, one per direction", () => {
+    const views = ["front", "top", "right", "iso"].map((kind) => ({ id: `v-${kind}`, kind: kind as "front" }));
+    const asm = autoDimensionSheet(projections, { views, source: { kind: "assembly", id: "a1" } }, [], 1, id);
+    expect(sizes(asm, projections)).toEqual(["front horizontal 40", "front vertical 20", "top vertical 30"]);
+    // The same views of a part keep every step and hole.
+    const part = autoDimensionSheet(projections, { views, source: { kind: "part", id: "p1" } }, [], 1, id);
+    expect(part.length).toBe(8);
   });
 });
