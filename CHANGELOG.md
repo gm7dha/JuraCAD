@@ -8,6 +8,34 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.163 — Engine restart and polish
+- If the geometry engine stops part-way (for example out of memory), JuraCAD says your design is safe and offers "Restart the geometry engine", which rebuilds everything. A rebuild running for minutes offers the same.
+- iPad: the touch bar is one slim row instead of two rows over the model.
+- Fillet shows just Radius (Variable does different radii); older fillets with a far-end radius keep their box.
+- Select other tells look-alike rows apart ("Flat face of Part 1 (top)"); its heading is readable.
+- The top bar says "Not saved" in full at 1280 px; the feature search box is indented.
+- Auto dimension: no stray dimensions where rounded edges start, and two radii at one centre no longer print on top of each other.
+- Design library: a row of heading chips jumps to Puzzles, Fixings, Storage…
+- Dark mode: plane labels are easier to read.
+
+## v0.162 — Bézier curves in sketches
+- New sketch tool: **Bézier curve** (in the Spline list). Click control points; the curve starts at the first and ends at the last, pulled towards the ones between. Click the last point again, or press Enter or Esc, to finish.
+- Its control points are joined by construction lines you can drag, dimension and constrain — the curve follows.
+- Extrude, Trim, Split, Extend, Offset and Export for laser all work with it.
+- Enter now also finishes a spline you're clicking.
+
+## v0.161 — Small conveniences
+- Right-click a sketch dimension: "Edit value…" (the same as double-clicking it).
+- Mass properties and Measure can be made small — a chip with the first number; click it to open them again.
+- Filament colour names show in full in the colour menus.
+- Error messages are red everywhere; a failed island height download shows in the big panel with Try again.
+- Clearer wording in the puzzle windows.
+
+## v0.160 — Display states
+- Views menu: save what's hidden, see-through and coloured (and whether an assembly is exploded) under a name, and flip back to it with one click — e.g. "Lid off", "Inside view", "Everything".
+- Update, rename or delete a saved display state; they're kept in the file.
+- Assemblies: right-click a part → Make see-through.
+
 ## v0.159 — Your own words on a puzzle base
 - The Island puzzle window has **Name on the base** and **Details line** boxes by "Make a base in JuraCUT", filled in for you and free to change.
 - For a grid reference or a map file, JuraCAD suggests the words: a loch the area is about (with its depth if the map has it, else its area), the highest named summit, the nearest place, or the grid reference. "Other suggestions…" lists the rest.

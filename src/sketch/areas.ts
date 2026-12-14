@@ -229,7 +229,7 @@ function primitives(sketch: SketchData): { prims: Prim[]; ids: string[] } {
         const ps = c.points.map((id) => pts.get(id));
         if (ps.some((p) => !p)) break;
         const hs = splineHandles(c);
-        for (const p of splineBeziers(ps as Pt[], c.closed, c.closed ? undefined : c.conic, hs, splineHandlesIn(c))) out.push({ kind: "bez", p });
+        for (const p of splineBeziers(ps as Pt[], c.closed, c.closed ? undefined : c.conic, hs, splineHandlesIn(c), c.bezier)) out.push({ kind: "bez", p });
         break;
       }
     }

@@ -5,6 +5,7 @@
  * own angle. Used to find exactly where curves cross, to cut splines and
  * ellipses into pieces that keep their shape, and to offset them.
  */
+import { bezierControlsBetween, bezierEval } from "./bezier";
 import { ellipseAt, ellipseFrom, type EllipseGeom } from "./ellipse";
 import { bezierAt, bezierBetween, bezierD1, bezierD2, conicAt, conicBetween, splineBeziers, splineTangents } from "./spline";
 import { ORIGIN_ID, type SketchCurve, type SketchData, type SketchEllipse, type SketchPoint, type SketchSpline } from "./types";
@@ -60,7 +61,7 @@ export function splineHandleLists(c: SketchSpline): { out: (P2 | undefined)[]; i
 export function splinePieces(s: SketchData, c: SketchSpline): Bez[] {
   const P = posOf(s);
   const h = splineHandleLists(c);
-  return splineBeziers(c.points.map(P), c.closed, c.conic, h.out, h.in);
+  return splineBeziers(c.points.map(P), c.closed, c.conic, h.out, h.in, c.bezier);
 }
 
 /** Where along an ellipse a point is (its own angle t, so the point is centre + rx·cos t, ry·sin t on its turned axes). */
@@ -151,6 +152,24 @@ export function curveParam(s: SketchData, c: SketchCurve): CurveParam {
       d2: (u) => ev(u).d2,
       get samples() {
         return lazySamples(this, () => range(0, 1, 64));
+      },
+    };
+  }
+  if (c.bezier) {
+    // Walked by its own parameter (0…1), exactly — whatever its degree.
+    const ctrl = c.points.map(P);
+    let lastU = NaN;
+    let last = bezierEval(ctrl, 0);
+    const ev = (u: number) => (u === lastU ? last : ((lastU = u), (last = bezierEval(ctrl, u))));
+    return {
+      lo: 0,
+      hi: 1,
+      closed: false,
+      at: (u) => ev(u).p,
+      d1: (u) => ev(u).d1,
+      d2: (u) => ev(u).d2,
+      get samples() {
+        return lazySamples(this, () => range(0, 1, Math.max(24, 16 * ctrl.length)));
       },
     };
   }
@@ -364,6 +383,21 @@ export function pieceOf(s: SketchData, c: SketchSpline | SketchEllipse, u0: numb
     const apexId = Math.abs(u0) < 1e-12 && Math.abs(u1 - 1) < 1e-12 ? c.points[1] : newPointId();
     const points: SketchPoint[] = apexId === c.points[1] ? [] : [{ id: apexId, x: part.apex[0], y: part.apex[1] }];
     return { curve: { id, type: "spline", points: [startId, apexId, endId], closed: false, construction: c.construction, conic: part.rho }, points };
+  }
+  if (c.bezier) {
+    // A Bézier's part is a Bézier of the same degree: new control points between its ends (exact, de Casteljau).
+    const ctrl = bezierControlsBetween(c.points.map(posOf(s)), u0, u1);
+    const whole = Math.abs(u0) < 1e-12 && Math.abs(u1 - 1) < 1e-12;
+    const points: SketchPoint[] = [];
+    const ids = ctrl.map((q, k) => {
+      if (k === 0) return startId;
+      if (k === ctrl.length - 1) return endId;
+      if (whole) return c.points[k];
+      const pid = newPointId();
+      points.push({ id: pid, x: q[0], y: q[1] });
+      return pid;
+    });
+    return { curve: { id, type: "spline", points: ids, closed: false, construction: c.construction, bezier: true }, points };
   }
   const all = splinePieces(s, c);
   const n = c.points.length;

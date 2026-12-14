@@ -30,6 +30,7 @@ const TOOLS: { tool: SketchTool; label: string; short?: string; key: string; ico
   { tool: "centreArc", short: "Centre", label: "Centre arc", key: "", icon: <Icons.CentreArc />, hint: "Click the centre, then where the arc starts, then where it ends" },
   { tool: "tangentArc", short: "Tangent", label: "Tangent arc", key: "", icon: <Icons.TangentArc />, hint: "Click the end of a line or arc, then where the arc should finish — it carries on smoothly" },
   { tool: "spline", label: "Spline", key: "", icon: <Icons.Spline />, hint: "Click points for a smooth curve to pass through. Click the first point again to close it, or Esc to finish. Afterwards, select it and drag the green handles at its points to reshape it" },
+  { tool: "bezier", label: "Bézier curve", short: "Bézier", key: "", icon: <Icons.Bezier />, hint: "Click control points: the curve starts at the first, ends at the last and is pulled towards those between. Click the last point again (or press Enter or Esc) to finish. The control points can be dragged, dimensioned and constrained" },
   { tool: "conic", label: "Conic", key: "", icon: <Icons.Conic />, hint: "Click both ends, then the corner the curve bends towards. Set how full it is (0.5 = a parabola) in the sketch panel" },
   { tool: "ellipse", label: "Ellipse", key: "", icon: <Icons.Ellipse />, hint: "Click the centre, then the end of its length, then how wide it is" },
   { tool: "slot", label: "Slot", key: "S", icon: <Icons.Slot />, hint: "Click both end centres, then move out to set the width" },

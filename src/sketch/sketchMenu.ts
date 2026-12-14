@@ -16,6 +16,7 @@ export type SketchMenuAction =
   | { kind: "copy" }
   | { kind: "paste" }
   | { kind: "delete" }
+  | { kind: "editValue"; dimension: string }
   | { kind: "roundSwitch" }
   | { kind: "centreline"; on: boolean }
   | { kind: "showConstraints" }
@@ -60,6 +61,8 @@ export function sketchMenuItems(s: SketchData, selection: string[], ctx: SketchM
   const dims = selection.map((id) => s.constraints.find((c) => c.id === id)).filter((c) => !!c && isDimension(c));
   if (dims.length === 1 && selection.length === 1) {
     const d = dims[0]!;
+    // The double-click's box, as in Onshape (a driven one only shows the size: nothing to type).
+    if (!d.driven) own.push({ label: "Edit value…", action: { kind: "editValue", dimension: d.id } });
     if (canSwitchRound(s, d)) own.push({ label: d.type === "diameter" ? "Show as a radius" : "Show as a diameter", action: { kind: "roundSwitch" } });
     if (canBeCentreline(s, d)) own.push({ label: d.doubled ? "Measure to the centreline" : "Measure as a diameter (across the centreline)", action: { kind: "centreline", on: !d.doubled } });
   }
@@ -110,7 +113,7 @@ export function sketchItemLabel(s: SketchData, id: string): string {
   if (s.points.some((p) => p.id === id)) return "Point";
   const c = s.curves.find((k) => k.id === id);
   if (!c) return "Item";
-  const name = c.type === "spline" ? (c.conic !== undefined ? "Conic" : "Spline") : c.type === "ellipse" ? (c.start ? "Part of an ellipse" : "Ellipse") : c.type[0].toUpperCase() + c.type.slice(1);
+  const name = c.type === "spline" ? (c.conic !== undefined ? "Conic" : c.bezier ? "Bézier curve" : "Spline") : c.type === "ellipse" ? (c.start ? "Part of an ellipse" : "Ellipse") : c.type[0].toUpperCase() + c.type.slice(1);
   return c.construction ? `Construction ${name.toLowerCase()}` : name;
 }
 

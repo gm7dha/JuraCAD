@@ -6,12 +6,14 @@ import { studioIndex, studiosOf } from "../model/studios";
 import { deleteStudioQuestion } from "../model/studioUse";
 import { PlacedPopup } from "./PlacedPopup";
 import { DRAG_START, dropIndex } from "./tabDrag";
+import { restartKernel } from "../kernel/connect";
+import { seemsStuck, SLOW_REBUILD_MS, STOPPED_MESSAGE } from "../kernel/engineCrash";
 
 /** Shown over the viewport while the geometry engine loads, or if it fails. */
 export function EngineStatus() {
   const status = useStore((s) => s.kernelStatus);
   const error = useStore((s) => s.kernelError);
-  if (status === "ready") return null;
+  if (status === "ready") return <EngineSlow />;
   return (
     <div className="engine-status" role="status">
       {status === "loading" ? (
@@ -20,6 +22,17 @@ export function EngineStatus() {
           <div>
             <strong>Loading the geometry engine…</strong>
             <p className="muted small">The first visit downloads the engine (several MB). It's quicker after that.</p>
+          </div>
+        </>
+      ) : status === "stopped" ? (
+        <>
+          <Icons.Warning size={22} />
+          <div>
+            <strong>{STOPPED_MESSAGE}</strong>
+            <p className="muted small">Start it again and everything is rebuilt from your design.</p>
+            <button type="button" className="primary-button engine-restart" onClick={() => restartKernel()}>
+              Restart the geometry engine
+            </button>
           </div>
         </>
       ) : (
@@ -31,6 +44,43 @@ export function EngineStatus() {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * A rebuild that has run for minutes may be stuck (the engine can't answer while it works): offer a restart, never
+ * do it unasked — a big design can simply take long.
+ */
+function EngineSlow() {
+  const busy = useStore((s) => s.rebuildBusy);
+  const [since, setSince] = useState<number | null>(null);
+  const [now, setNow] = useState(0);
+  const [hidden, setHidden] = useState<number | null>(null);
+  useEffect(() => {
+    if (!busy) {
+      setSince(null);
+      return;
+    }
+    const start = Date.now();
+    setSince(start);
+    setNow(start);
+    const timer = setInterval(() => setNow(Date.now()), 5000);
+    return () => clearInterval(timer);
+  }, [busy]);
+  if (!seemsStuck(since, now) || hidden === since) return null;
+  return (
+    <div className="engine-slow" role="status">
+      <span>
+        The rebuild has been running for over {Math.round(SLOW_REBUILD_MS / 60000)} minutes. If it seems stuck, you can restart the
+        geometry engine — your design is safe.
+      </span>
+      <button type="button" className="primary-button" onClick={() => restartKernel()}>
+        Restart the geometry engine
+      </button>
+      <button type="button" onClick={() => setHidden(since)}>
+        Keep waiting
+      </button>
     </div>
   );
 }

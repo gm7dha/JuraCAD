@@ -24,6 +24,8 @@ const HIDDEN_AT_FIRST: Partial<Record<FeatureType, string[]>> = {
   frame: ["width", "height", "wall"],
   gusset: ["chamfer"],
   plane: ["angle"],
+  // The far end's radius only on older fillets that have one set (Variable does different radii now).
+  fillet: ["endRadius"],
 };
 
 describe("which size boxes a dialog shows", () => {

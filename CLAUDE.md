@@ -16,6 +16,12 @@
   lives, so keep very heavy tests in a file of their own (like `engineStl.test.ts`, ~3 GB) and put no wall-clock limits
   tighter than "generous" in tests: CI machines are often busy. CI's reporter (`tests/support/ciReporter.ts`) turns every
   failure, including a crashed test process, into an annotation and adds a time/memory notice per file.
+  Engine stopping part-way (pure `src/kernel/engineCrash.ts`): after `ready`, a worker error event or a `fatal` message (the
+  worker posts one when a request threw `isEngineCrash` — a WebAssembly trap, out of memory) makes `KernelClient.stop`: waiting
+  calls fail, later ones fail at once (`STOPPED_CALL`), `onStopped` once → kernelStatus "stopped" → EngineStatus says
+  `STOPPED_MESSAGE` with "Restart the geometry engine" (`restartKernel` in connect.ts: a fresh KernelClient, rebuilt from the
+  store). A rebuild busy for `SLOW_REBUILD_MS` (2 min) offers the same restart in a small banner (`EngineSlow`), never unasked.
+  Tests: tests/engineStopped (a fake Worker); the smoke test throws inside the real worker and restarts it.
 - Sketches: data and pure edits in `src/sketch/` (own constraint solver in `solver.ts`, closed-shape finding in
   `regions.ts`; the areas curves divide the plane into, where they cross, in `areas.ts` — a feature's `areas` are picks
   [x, y, size, ...signature] — a point inside each clicked area, its mm², and the solid curve ids (+/− side) round its outline —
@@ -105,6 +111,17 @@
   mirrored, `midpoint` relation on the first point, kept `standalone`), in the toolbar's "line" family. Tests: tests/sketchFeelStore.
   Tangent lines (`src/sketch/tangents.ts`): the line tool offers lines touching two circles/arcs (outer + crossing) or
   from a point to one (`tangentLineAt`), made by `addTangentLine` (ends `pointOnCircle`, plus `tangent` to each).
+  Bézier curve (Onshape's; tool "bezier" in the spline family, no key): a spline with `bezier: true` whose `points` are the
+  control points (degree = points − 1, 3…`MOST_BEZIER_POINTS` 16, never closed, no handles; missing = an ordinary spline, old files
+  unchanged), like a conic's corner. Pure `src/sketch/bezier.ts`: `bezierCubics` (≤ cubic: ONE exact piece, a quadratic raised;
+  higher: `piecesFor` Hermite pieces within `BEZIER_TOLERANCE` 2e-7 mm) is what `splineBeziers(…, bezier)` gives every consumer
+  (regions, areas, solver, laser, engine, projected/Use); `curveParam` walks it exactly on 0…1 (`bezierEval`), `pieceOf` cuts it
+  into Béziers of the same degree (`bezierControlsBetween`, blossoming — new inner control points), Extend carries the same
+  polynomial on (no straight piece). `addBezier` adds its control polygon as construction lines (ordinary lines: drag, dimension,
+  constrain the points); `controlPolygonOf` finds them, Trim/Split replace them per piece (`polygonsAfterCut`, in
+  replaceWithPieces) and a Bézier isn't cut by its own polygon (`cutsOn`). Controller: clicks add points, the last clicked again /
+  Enter (`finishCurve`, App's sketchShortcut — also finishes a spline) / Esc finish (≥ 3). Tests: sketchBezier (pure),
+  sketchBezierStore, engineBezier (exact volumes). Not done: Claude's add_sketch shapes, deleting a control point leaves a gap in the polygon.
   Circular sketch patterns round a point add `patternCopy` constraints (+ `equal` with extra [1] for
   sizes); copies nothing else holds are left out of the solve and placed afterwards (`splitDerived` in solver.ts).
   Linear patterns add `patternMove` (copy = original moved a set distance along a line, or at an angle; placed afterwards too).
@@ -295,7 +312,7 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   controller) → `onSketchMenu(at, p, tol)` → `src/app/sketchMenuActions.ts` `openSketchMenu` (the nearest thing under the pointer
   joins the selection) → pure `src/sketch/sketchMenu.ts` `sketchMenuItems` (Finish while `controller.busy()`, the relations
   `relationsFor` (ops.ts: `relationConstraints` gives constraints, Pierce = a point + a linked curve) says fit, Construction,
-  diameter ↔ radius / centreline, Copy/Paste/Delete, Show/Hide all constraints/dimensions — always, empty space too; hidden ones still apply, a message says how to get them back —, Select other via `sketchHitsAt`; a right-click / long press on a badge or dimension label picks it and opens the menu, `openSketchMenuOn` — not when the right button moved from its press there (`menuOn`, `MENU_SLOP`), and the label's lift then doesn't toggle it; hiding lets picked ones of that kind go, `dropPicked`) →
+  Edit value… (one dimension that sets its size: the double-click's box), diameter ↔ radius / centreline, Copy/Paste/Delete, Show/Hide all constraints/dimensions — always, empty space too; hidden ones still apply, a message says how to get them back —, Select other via `sketchHitsAt`; a right-click / long press on a badge or dimension label picks it and opens the menu, `openSketchMenuOn` — not when the right button moved from its press there (`menuOn`, `MENU_SLOP`), and the label's lift then doesn't toggle it; hiding lets picked ones of that kind go, `dropPicked`) →
   `SketchContextMenu.tsx` (PlacedPopup). View settings: pure `src/sketch/sketchView.ts` (`readSketchView`/`writeSketchView`,
   localStorage `juracad.sketchView`: constraints, dimensions, expressions — `expressionText`), app store `sketchViewState.ts`
   (+ `hideConstruction`, Shift+P, session only; `lit` = `tiedIds` of the badge/dimension under the pointer; the toggles are the sketch toolbar's "sketch-show" group — not the panel, whose height the smoke test's clicks need) → SketchOverlay (hidden
@@ -325,7 +342,10 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   engine projectView always runs its own HLR with EncodeRegularity, Rg1Line = tangent, RgN (seams) left out as before),
   and auto dimension's `outlinePoints`/`extentPoints` skip them (`sharpLines`) and ends where one edge only carries
   straight on into another (`runsOn`: a rounded corner seen edge-on meeting the flat side) — so a 60 mm plate with R4
-  corners gets 60, not 4/56/60. `missingPick(f, features?)`: a Rib needs a sketch with solid lines; Move / copy needs a
+  corners gets 60, not 4/56/60. `runsOn` also takes a curve (chords) arriving within 12° (`SMOOTH`) of
+  straight on, and one edge drawn twice as one way (a top edge rounded R1 seen end-on: no "1"/"39"/"19" from the round's
+  ends); `extentPoints` always adds the ends of straight edges along the view's edges (short extension lines). Sizes at one
+  centre (a hole and the round on its rim: R5, R6) get leaders `LEADER_APART` 35° apart (`clearAngle`). `missingPick(f, features?)`: a Rib needs a sketch with solid lines; Move / copy needs a
   part and a move (`stillMove`: transformMotion still, scale 1; a copy or mate connector features count as ready).
   Bug hunt 3 (sketching; tests/sketchBugHunt3): curve-only tools (Trim, Extend, Split, Offset, Mirror, Slot along) pick with
   the controller's `curveAt` (hitTest `points: false`), so a click by a line's end finds the line; `intersections` (tools.ts)
@@ -1462,11 +1482,21 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   closes it and orbits) → `otherHitsAt` (every face/edge/area/curve/plane on the ray, plus mate connectors and sketch lines a tool
   wants) → pure `src/viewport/selectOther.ts` `orderChoices` (front to back, edges before their face, once each, filter,
   whole parts last, ≤ `MOST_CHOICES`) + `choiceLabel` → `selectOtherState.ts` → `SelectOtherMenu` (hover = `previewPick`, click =
-  `pickChoice` → handlePick as a click). Named views `src/model/namedViews.ts` (pure): `doc.namedViews` (`NamedView`: owner = Part
+  `pickChoice` → handlePick as a click). Rows that would read the same are told apart (`choiceLabels`: a flat face by
+  where it faces — `facingWord`, "(top)"… from `ChoiceNames.facing` —, else "(face 6)"). Named views `src/model/namedViews.ts` (pure): `doc.namedViews` (`NamedView`: owner = Part
   Studio or assembly id, dir/target/zoom/up; saved by fileFormat, parsed by parseDocument, missing = none; a same name replaces;
   views of a deleted studio/assembly are dropped), store `saveNamedView`/`renameNamedView`/`deleteNamedView` (undoable),
   `viewOwner`; `SceneManager.cameraState`/`goToCamera`; toolbar "Views" (studios and assemblies) and the Picture window's View
-  choice. Not in drawings or the Claude extension. Copy/paste features `src/model/featureClipboard.ts` (pure): `copyFeatures` (picked
+  choice. Not in drawings or the Claude extension. Display states (Onshape's) `src/model/displayStates.ts` (pure):
+  `doc.displayStates` (`DisplayState`: owner, `hidden`/`seeThrough` keys — Part Studio part ids or assembly copy keys —, `colours`
+  part id → colour ("" = usual), `explode` (assemblies; null = together); parseDisplayStates, missing = none), save (same name
+  replaces)/update/rename/remove, `removeDisplayStatesOf` with the views when a studio/assembly goes, `assemblyKeys`,
+  `applyDisplayState` (keys not there now ignored, other tabs' entries kept; colours via setColourIn + spool dropped, explode).
+  Store `saveDisplayState`/`updateDisplayState`/`applyDisplayState` (hidden/see-through set like the eye — session only; colours
+  and explode one undo step when they change)/`renameDisplayState`/`deleteDisplayState`, `shownNow`; assemblies got
+  `transparentInstances` + `toggleInstanceSeeThrough` (InstanceMenu "Make see-through", Viewport setTransparent via hiddenMeshes).
+  UI: the Views popup's second section (`DisplayStatesList` in ViewTools.tsx). Tests: displayStates (pure), displayStatesStore.
+  Copy/paste features `src/model/featureClipboard.ts` (pure): `copyFeatures` (picked
   + the sketches/curves they use + variables used, `outside` = other features referred to), JSON text `juracad-features` v1 read back
   through document.ts's `parseFeatures`; `pasteFeatures` — new ids, every id remapped as a whole word in the JSON (`remapIds`: also
   "<id>~2", "<id>@…"; never inside a longer id — "lib_x" ≠ "lib_x_plate", "<id>-2", "<id>.3", "<id>_p3" — except
@@ -1483,7 +1513,7 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   `PRINT_INFILL` 15% of the rest — only when every solid is `printable` (≤ 2 g/cm³, not a metal/wood key); `massRows`/`rowsText` (copy); `massIn` lb/oz for inch designs) → `src/app/MassPanel.tsx`
   (`MassButton` "Mass" + panel in `.readout-stack` bottom right with Measure; open/density in `massState.ts`, session only; parts =
   picked parts, else the parts of picked faces/edges, else all shown; "Weigh as" each part's material / one material / a density;
-  `SceneManager.setCentreMark` draws the centre). Measure: `Measurement.closest` (BRepExtrema points, `closestPoints`) → closest
+  `SceneManager.setCentreMark` draws the centre; its and Measure's "–" shrink each to a `.readout-chip` saying `readoutChip` — `massSmall`/`measureSmall` in massState, session only). Measure: `Measurement.closest` (BRepExtrema points, `closestPoints`) → closest
   X/Y/Z; round edges' length; Copy. Which feature made each face: `src/kernel/faceMakers.ts` `FaceMakers.after` at every step
   of `featureSteps` (OpenCascade's explorer, each Current() freed — no replicad Face per face; parts over `MOST_FACES` 3000 — a mesh import — skipped; only parts whose shape object changed; after a Move / copy without a copy (`moved`) a part with as many faces keeps its makers in explorer order, `order`; a kept face hash keeps its maker, a new face on a plane/cylinder the
   part had keeps that surface's maker, else the feature) → `PartMesh.faceMakers` (by faceGroups, missing = none). Pure
@@ -1878,7 +1908,8 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   `e.shiftKey` alone. The touch bar (`src/app/TouchBar.tsx`, only on `(pointer: coarse)` or after a finger touched the page) has those
   toggles plus Clear/Back (Esc), Delete, Planes (P), Look at (N), Fit — the plain keys are sent as real keydown events (`pressKey`,
   sent from the focused element unless that's the bar itself — so while a text box has the focus the shortcuts leave it alone), so each button does exactly what its key does; both held
-  keys are let go when the tab changes. `src/app/touchCompat.ts`: on ordinary controls (not the canvas, the sheet, text
+  keys are let go when the tab changes. The bar is one row (`width: max-content`, no wrap; scrolls sideways if the view is
+  narrower still) — at left 50% a shrink-to-fit box only had half the view and wrapped into two rows over the model. `src/app/touchCompat.ts`: on ordinary controls (not the canvas, the sheet, text
   boxes or `[data-own-touch]`) a long press sends `contextmenu` (and drops the made-up mouse events/click of that finger only: for
   `LIFT_MS` after it lifts, only events from touch — `sourceCapabilities.firesTouchEvents`, else near the lift point — and never
   after a mouse/pen pointerdown, so a touchscreen laptop's or an iPad's trackpad clicks always get through; tests/touchCompat.test.ts) and a
@@ -1920,7 +1951,8 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   groups — that section's `GROUP_ORDER` first (print: Puzzles, Fixings, Hinges, Storage, Gridfinity, Household, Moulds and casting, Desk, Garden, Workshop, Electronics, Test prints; laser: none), the rest in order of first use;
   laser: Boxes and stands, Signs and stamps, Home, Workshop, Toys and gifts, Garden, Desk). The window also has a search box (`browse.ts` `searchDesigns`: every
   typed word must start a word of the name/group/section/description or a choice's label — "M8" finds the bolt set — name matches first; results across both tabs, under
-  section headings; cleared on close).
+  section headings; cleared on close). A tab with ≥ 3 headings shows a row of heading chips (`.library-jump`; pure
+  `withToolHeadings`, `headingId` in insert.ts) that scroll to them.
   Text inputs: `InputKind` "text" (`maxLength` default 60, `multiline` = lines split by "\n", ≤ `MAX_TEXT_LINES` 6, `optional`;
   CRLF → LF in `completeValues`; parse.ts keeps strings ≤ 1000) — saved in the insert's `values`, changed by Edit design sizes,
   never variables; the font is a plain "choice" (`textKit.fontInput`). `textKit.ts`: words go in as ordinary sketch Text (one
@@ -3000,7 +3032,7 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   showSaveFilePicker with `suggestedName`/`startIn` = the last file saved or opened (`currentHandle`), so saving over it is
   one click; other browsers `askFileName` → `src/app/SaveNameDialog.tsx` (own window, `withExtension` in download.ts),
   then a download. Save as is the same thing. JuraCUT got the same change (its v0.66).
-- Light/dark: `src/app/theme.ts` sets `data-theme` on <html> (CSS variables in styles.css; use variables, not
+- Light/dark: `src/app/theme.ts` sets `data-theme` on <html> (plane labels in the 3D view: SceneManager's `setPlaneLabelTheme`, a lighter orange on dark) (CSS variables in styles.css; use variables, not
   fixed colours, for anything outside the drawing paper) and `store.theme` (the viewport recolours sketches).
 - Render on demand (the 3D view): `SceneManager`'s rAF loop runs every frame but only draws (plus the per-frame work: label/triad
   sizes, `placeManipLabel`, `controller.zoomed`, frame listeners such as SketchOverlay's label placement) when `dirty`. Marked

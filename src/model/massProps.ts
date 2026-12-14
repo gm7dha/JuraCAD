@@ -149,6 +149,15 @@ export function massRows(s: MassSummary, f: MassFormat): [string, string][] {
   return rows;
 }
 
+/**
+ * What a minimised readout's chip says: its name and the first number in it ("Mass · 12.3 g", "Measure · 40 mm"),
+ * or just the name while there's nothing to show.
+ */
+export function readoutChip(name: string, rows: [string, string][]): string {
+  const first = rows.find(([k]) => !k.startsWith(" "));
+  return first ? `${name} · ${first[1]}` : name;
+}
+
 /** Rows as plain text, one "Label: value" per line, for the clipboard. */
 export function rowsText(title: string, rows: [string, string][]): string {
   return [title, ...rows.map(([k, v]) => `${k.trim()}: ${v}`)].join("\n");

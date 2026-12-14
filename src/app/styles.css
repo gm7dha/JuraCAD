@@ -2530,6 +2530,11 @@ kbd {
   color: var(--ink-2);
 }
 
+/* Messages saying something went wrong, wherever they are (a failed download, a size that won't do). */
+.error-text {
+  color: var(--error);
+}
+
 .variable-result .error-text {
   color: var(--error);
   font-size: 12px;
@@ -2657,9 +2662,10 @@ kbd {
   min-width: 70px;
 }
 .topbar > .save-state {
-  /* Gives way much more slowly than the name, so "Not saved to a file" stays readable while the name box has room. */
+  /* Gives way much more slowly than the name, so "Not saved" stays readable while the name box has room — and
+     never below "● Not saved" itself (only a long "Saved · file name" ends in "…"). */
   flex: 0 0.002 auto;
-  min-width: 0;
+  min-width: 6.6em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2820,6 +2826,14 @@ kbd {
   cursor: pointer;
 }
 
+.readout-chip {
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .readout-button:hover,
 .readout-button.active {
   color: var(--ink);
@@ -2849,7 +2863,7 @@ kbd {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 0 0 6px;
+  margin: 0 12px 6px;
 }
 
 .feature-search input {
@@ -4113,11 +4127,16 @@ kbd {
   transform: translateX(-50%);
   z-index: 20;
   display: flex;
-  flex-wrap: wrap;
+  /* One slim row: as wide as its buttons (a plain shrink-to-fit box at left 50% only had half the view and wrapped
+     into two rows over the model); if the view is narrower still it scrolls sideways rather than wrapping. */
+  flex-wrap: nowrap;
+  width: max-content;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
   max-width: calc(100% - 24px);
-  padding: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 4px;
   background: var(--glass);
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -4128,9 +4147,11 @@ kbd {
 }
 
 .touch-key {
+  flex: none;
+  white-space: nowrap;
   min-width: 44px;
   min-height: 44px;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: 9px;
   background: var(--panel);
@@ -4868,6 +4889,14 @@ kbd {
   color: var(--subtle);
 }
 
+.view-tools-heading {
+  margin: 8px 0 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .view-tools-check {
   display: flex;
   gap: 8px;
@@ -4919,7 +4948,7 @@ kbd {
   padding: 4px 10px 6px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--subtle);
+  color: var(--ink-3);
 }
 
 /* Bambu Lab filament colours for the puzzles (SpoolPick.tsx). */
@@ -4987,10 +5016,10 @@ kbd {
   width: 14px;
   height: 14px;
 }
+/* Names wrap onto a second line rather than being cut ("Pumpkin Orange", "Lowland Avocado Green"). */
 .spool-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
 }
 .spool-custom {
   display: flex;
@@ -5274,4 +5303,50 @@ kbd {
 .save-name-row input {
   flex: 1;
   min-width: 0;
+}
+
+/* The geometry engine stopped part-way: its Restart button. */
+.engine-status .engine-restart {
+  margin-top: 10px;
+}
+
+.engine-slow {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  max-width: min(640px, calc(100% - 24px));
+  padding: 10px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  z-index: 20;
+}
+
+/* Library: a row of the tab's headings to jump to. */
+.library-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 8px 0 4px;
+}
+.library-jump button {
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.library-jump button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.library-group {
+  scroll-margin-top: 8px;
 }

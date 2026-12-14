@@ -6,8 +6,9 @@ import { activeAssembly, cornerPickFor, pickFor, useLengthUnit, useStore } from 
 import { livePicks, useAsmPicks } from "./asmMeasureState";
 import { asmPickFor, useAssemblyInputs } from "./asmReadouts";
 import { formatArea, formatLength, formatVolume } from "../model/units";
-import { rowsText } from "../model/massProps";
+import { readoutChip, rowsText } from "../model/massProps";
 import { copyText } from "./MassPanel";
+import { setMassState, useMassState } from "./massState";
 
 const mm = (v: number) => formatLength(v);
 const mm2 = (v: number) => formatArea(v);
@@ -33,6 +34,7 @@ export function MeasurePanel() {
   const inputs = useAssemblyInputs(!!asm && (selection.length > 0 || wholeParts));
   const exploded = asm?.explode !== undefined;
   useLengthUnit(); // shown in the design's units
+  const { measureSmall } = useMassState();
   const [result, setResult] = useState<Measurement | null>(null);
 
   useEffect(() => {
@@ -102,6 +104,14 @@ export function MeasurePanel() {
   if (result.overlap) rows.push(["Overlap", formatVolume(result.overlap)]);
   if (result.angle !== undefined) rows.push(["Angle", `${Math.round(result.angle * 100) / 100}°`]);
 
+  // Made small: a chip with the first number, clicked to open it again (session only).
+  if (measureSmall) {
+    return (
+      <button type="button" className="readout-button readout-chip" onClick={() => setMassState({ measureSmall: false })} title="Measurements — click to show them all">
+        {readoutChip("Measure", rows)}
+      </button>
+    );
+  }
   return (
     <div className="measure-panel" aria-label="Measurements" role="status">
       <div className="measure-title readout-head">
@@ -109,6 +119,9 @@ export function MeasurePanel() {
         <span className="readout-actions">
           <button type="button" className="icon-button small" onClick={() => copyText(rowsText("Measure", rows), "Measurements")} title="Copy these numbers">
             Copy
+          </button>
+          <button type="button" className="icon-button small" onClick={() => setMassState({ measureSmall: true })} aria-label="Make measurements small" title="Make it small (click the chip to show it again)">
+            –
           </button>
         </span>
       </div>

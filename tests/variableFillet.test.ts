@@ -113,7 +113,12 @@ describe("variable fillet (pure)", () => {
     const doc = { ...emptyDocument(), variables: [{ id: "v1", name: "big", value: "3" }], features: [f] };
     const next = applyVariables(doc, [{ id: "v1", name: "huge", value: "3" }]);
     expect(next.features[0].variableFillet!.points[0].radius).toBe("huge + 1");
-    expect(visibleParamKeys(filletOf([e1])).has("endRadius")).toBe(true);
+    // The plain fillet hides it too unless an older fillet already has one set.
+    expect(visibleParamKeys(filletOf([e1])).has("endRadius")).toBe(false);
+    const older = filletOf([e1]);
+    expect(visibleParamKeys({ ...older, params: { ...older.params, endRadius: "3" } }).has("endRadius")).toBe(true);
+    expect(visibleParamKeys({ ...older, params: { ...older.params, endRadius: "0 mm" } }).has("endRadius")).toBe(false);
+    expect(visibleParamKeys({ ...older, params: { ...older.params, endRadius: "r2" } }).has("endRadius")).toBe(true);
     expect(visibleParamKeys(f).has("endRadius")).toBe(false);
   });
 

@@ -47,7 +47,7 @@ import { analyzeSketch, solveSketch, type SketchAnalysis } from "../sketch/solve
 import type { SketchData } from "../sketch/types";
 import { setSketchTheme } from "./SketchLayer";
 import { draftEffect, partsOfFeature } from "../model/partLinks";
-import { SceneManager, type ConnectorMark, type PickAreas, type PickAreaSet, type PickTarget, type ScreenRay } from "./SceneManager";
+import { SceneManager, setPlaneLabelTheme, type ConnectorMark, type PickAreas, type PickAreaSet, type PickTarget, type ScreenRay } from "./SceneManager";
 import { geomPick, studioConnectorMarks } from "./geomPick";
 import { connectorWanted, cornerWanted } from "../model/geomClicks";
 import { isMorePlaneMode } from "../sketch/planeTypes";
@@ -62,7 +62,7 @@ import { toggleWrapFace } from "../model/wrap";
 import { linePlane, pickableSketchLines, referenceShape, setMirrorReference, setPatternDirection, sketchLine3D, type DirectionChoice, type PickableLine } from "../model/patternRefs";
 import { guardViewportZoom } from "./zoomGuard";
 import { NO_FILTER } from "./selectionFilter";
-import { choiceLabel, orderChoices, type OtherChoice, type OtherHit } from "./selectOther";
+import { choiceLabels, orderChoices, type OtherChoice, type OtherHit } from "./selectOther";
 import { setSelectOther } from "./selectOtherState";
 import { editFeatureAt, useHoveredFeature } from "./featureFaces";
 import { facesMadeBy } from "../model/featureSearch";
@@ -973,8 +973,9 @@ function openSelectOther(hits: OtherHit[], at: { x: number; y: number }) {
       const ref = kind === "face" ? p?.faceRefs?.[index] : p?.edgeRefs?.[index];
       return ref ? (ref.kind === "face" ? ref.surface : ref.curve) : undefined;
     },
+    facing: (partId: string, index: number) => parts.find((x) => x.id === partId)?.faceRefs?.[index]?.normal,
   };
-  setSelectOther({ at, choices, labels: choices.map((c) => choiceLabel(c, names)) });
+  setSelectOther({ at, choices, labels: choiceLabels(choices, names) });
 }
 
 /** Light up (or stop lighting up) what a Select other row would pick. */
@@ -1235,12 +1236,13 @@ export function Viewport() {
   const ghosts = useMemo(() => (assembly ? [] : ghostParts(parts, compare, ghostStudio)), [parts, compare, ghostStudio, assembly]);
   useEffect(() => viewportApi.current?.setGhosts(ghosts), [ghosts]);
   const transparentParts = useStore((s) => s.transparentParts);
+  const transparentInstances = useStore((s) => s.transparentInstances);
   useEffect(
     () =>
       viewportApi.current?.setTransparent(
-        assembly ? NO_IDS : contextShown.length || afterSketch ? [...transparentParts, ...contextShown.map((p) => p.id), ...(afterSketch?.seeThrough ?? [])] : transparentParts,
+        assembly ? (transparentInstances.length ? hiddenMeshes(transparentInstances, leaves) : NO_IDS) : contextShown.length || afterSketch ? [...transparentParts, ...contextShown.map((p) => p.id), ...(afterSketch?.seeThrough ?? [])] : transparentParts,
       ),
-    [transparentParts, assembly, contextShown, afterSketch],
+    [transparentParts, assembly, contextShown, afterSketch, transparentInstances, leaves],
   );
   // Plane features (and the one being made), drawn as squares you can click to sketch on.
   const planeDraft = useStore((s) => (s.editing?.draft.type === "plane" ? s.editing.draft : null));
@@ -1472,7 +1474,10 @@ export function Viewport() {
     if (!moveDraft) viewportApi.current?.clearPreviewMoves();
   }, [moveDraft]);
   const theme = useStore((s) => s.theme);
-  useEffect(() => setSketchTheme(theme === "dark"), [theme]);
+  useEffect(() => {
+    setSketchTheme(theme === "dark");
+    setPlaneLabelTheme(theme === "dark");
+  }, [theme]);
   // A mirror or pattern open: its sketch lines can be clicked, and the plane or axis it uses is drawn.
   const refDraft = useStore((s) => {
     const d = s.editing?.draft;
