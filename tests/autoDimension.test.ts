@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { autoDimensions, clearAngle, LEADER_APART, ORDINATE_PITCH, outlinePoints, spreadLabels } from "../src/drawing/autoDimension";
+import { autoDimensions, autoDimensionSheet, centredLeader, chainFits, rowSide, clearAngle, LEADER_APART, ORDINATE_PITCH, outlinePoints, spreadLabels } from "../src/drawing/autoDimension";
 import { measureDim, resolveDim } from "../src/drawing/dimensions";
 import type { ViewProjection } from "../src/kernel/protocol";
 
@@ -137,6 +137,36 @@ describe("auto dimension", () => {
     const lineY = (d: (typeof dims)[number]) => Math.min(d.a.at[1], d.b!.at[1]) + d.offset;
     expect(new Set(chain.map(lineY)).size).toBe(1);
     expect(lineY(overall)).toBeLessThan(lineY(chain[0]));
+  });
+
+  it("uses ordinates instead of a chain whose numbers wouldn't fit in their links (a nut's corners on a small sheet)", () => {
+    const strip = view(
+      "top",
+      [
+        [0, 0],
+        [50, 0],
+        [50, 10],
+        [0, 10],
+      ],
+      [10, 20, 30, 40].map((cx) => ({ cx, cy: 5, r: 2, hidden: false, full: true })),
+    );
+    // At 1:2.5 the 10 mm links are 4 mm on paper: "10" (≈ 6 mm with room) doesn't fit.
+    const dims = autoDimensions({ top: strip }, ["top"], [], 0.4, id).filter((d) => d.type !== "diameter" && (d.axis ?? "h") === "h" && d.type !== "vertical");
+    expect(dims.every((d) => d.type === "ordinate")).toBe(true);
+    expect(dims.length).toBe(6);
+    expect(chainFits([10, 20, 30, 50], 1)).toBe(true);
+    expect(chainFits([10, 20, 30, 50], 0.4)).toBe(false);
+  });
+
+  it("leans a centred hole's callout away from the rows of sizes (up and left on a first-angle top view)", () => {
+    const shown = ["front", "top", "right", "iso"];
+    expect(rowSide("top", "v", false, shown)).toBe("right");
+    expect(rowSide("top", "h", false, shown)).toBe("below");
+    expect(centredLeader("top", false, shown)).toBe(135);
+    // A washer seen from the top: its hole's size points up-left, clear of the sizes to the right and below.
+    const washer = view("top", [[-8, -8], [8, -8], [8, 8], [-8, 8]], [{ cx: 0, cy: 0, r: 4, hidden: false, full: true }]);
+    const size = autoDimensions({ top: washer }, ["top"], [], 1, id).find((d) => d.type === "diameter")!;
+    expect(size.angle).toBe(centredLeader("top", false, ["top"]));
   });
 
   it("uses ordinate dimensions when there are many uneven positions", () => {
@@ -317,5 +347,13 @@ describe("auto dimension", () => {
     expect(clearAngle(45, [])).toBe(45);
     expect(clearAngle(180, [180])).toBe(-145);
     expect(clearAngle(0, [0, 35])).toBe(-35);
+  });
+  it("gives an assembly drawing only its overall sizes, one per direction", () => {
+    const views = ["front", "top", "right", "iso"].map((kind) => ({ id: `v-${kind}`, kind: kind as "front" }));
+    const asm = autoDimensionSheet(projections, { views, source: { kind: "assembly", id: "a1" } }, [], 1, id);
+    expect(sizes(asm, projections)).toEqual(["front horizontal 40", "front vertical 20", "top vertical 30"]);
+    // The same views of a part keep every step and hole.
+    const part = autoDimensionSheet(projections, { views, source: { kind: "part", id: "p1" } }, [], 1, id);
+    expect(part.length).toBe(8);
   });
 });

@@ -9,6 +9,8 @@
  *  - fillets (rounded corners): one radius for each size.
  * Points are the views' own corner and centre points, so the dimensions
  * follow the part when it changes. What's already dimensioned isn't repeated.
+ * An assembly's views (`overall`) get only the overall sizes, one per direction:
+ * every part's steps and holes from one corner are a jungle on an assembly drawing.
  */
 import type { ViewHole, ViewProjection } from "../kernel/protocol";
 import { holeAt, holeOfCircle, matchingHoles } from "./holeCallouts";
@@ -189,7 +191,7 @@ interface Row {
  * The dimensions to add to a drawing. `views` are the drawing's view keys,
  * `scale` the sheet scale (paper mm per model mm) — or each view's, for views drawn at their own — `newId` makes ids.
  */
-export function autoDimensions(projections: Projections, views: string[], existing: Dimension[], scale: number | ((view: string) => number), newId: () => string, third = false): Dimension[] {
+export function autoDimensions(projections: Projections, views: string[], existing: Dimension[], scale: number | ((view: string) => number), newId: () => string, third = false, overall = false): Dimension[] {
   const out: Dimension[] = [];
   const standard = ORDER.filter((k) => views.includes(k) && projections[k]?.bounds);
   if (!standard.length) return out;
@@ -227,13 +229,15 @@ export function autoDimensions(projections: Projections, views: string[], existi
     const p = projections[view]!;
     const i = dir === "h" ? 0 : 1;
     const pts = extentPoints(p, i);
-    const centres = p.circles.filter((c) => c.full && !c.hidden).map((c): P2 => [c.cx, c.cy]);
-    const values = [...new Set([...pts, ...centres].map((q) => key(q[i])))].sort((a, b) => a - b);
+    const centres = overall ? [] : p.circles.filter((c) => c.full && !c.hidden).map((c): P2 => [c.cx, c.cy]);
+    const all = [...new Set([...pts, ...centres].map((q) => key(q[i])))].sort((a, b) => a - b);
+    // An assembly: only the overall size (its two ends).
+    const values = overall && all.length > 2 ? [all[0], all[all.length - 1]] : all;
     rows.push({ view, dir, values });
     for (const v of values) covered.get(axis)!.add(world(view, dir, v));
   }
   // Circle centres in other views, along directions dimensioned elsewhere but not at this position.
-  for (const k of standard) {
+  for (const k of overall ? [] : standard) {
     const p = projections[k]!;
     const centres = p.circles.filter((c) => c.full && !c.hidden);
     if (!centres.length) continue;
@@ -249,7 +253,7 @@ export function autoDimensions(projections: Projections, views: string[], existi
   }
 
   for (const row of rows) out.push(...baseline(projections[row.view]!, row, existing, typeof scale === "function" ? scale(row.view) : scale, newId, third, views));
-  out.push(...circleSizes(projections, standard, existing, newId));
+  if (!overall) out.push(...circleSizes(projections, standard, existing, newId, third, views));
   return out;
 }
 
@@ -258,14 +262,14 @@ export function autoDimensions(projections: Projections, views: string[], existi
  * autoDimensions does, then each view of another part with the views projected
  * from it, each dimensioned on its own (see viewParts.ts).
  */
-export function autoDimensionSheet(projections: Projections, d: Pick<Drawing, "views">, existing: Dimension[], scale: number | ((view: string) => number), newId: () => string, third = false): Dimension[] {
+export function autoDimensionSheet(projections: Projections, d: Pick<Drawing, "views" | "source">, existing: Dimension[], scale: number | ((view: string) => number), newId: () => string, third = false): Dimension[] {
   const keys = d.views.map(viewKey);
-  const out = autoDimensions(projections, keys, existing, scale, newId, third);
-  for (const { id: group } of viewParts(d)) {
+  const out = autoDimensions(projections, keys, existing, scale, newId, third, d.source?.kind === "assembly");
+  for (const { id: group, source } of viewParts(d)) {
     const mine = keys.filter((k) => splitKey(k).group === group).map((k) => splitKey(k).kind);
     const before = existing.filter((x) => splitKey(x.view).group === group).map((x) => ({ ...x, view: splitKey(x.view).kind }));
     const at = typeof scale === "function" ? (v: string) => scale(keyIn(v, group)) : scale;
-    out.push(...onSheet(autoDimensions(partProjections(projections, group), mine, before, at, newId, third), group));
+    out.push(...onSheet(autoDimensions(partProjections(projections, group), mine, before, at, newId, third, source.kind === "assembly"), group));
   }
   return out;
 }
@@ -331,6 +335,16 @@ export function rowStyle(distances: number[]): "baseline" | "chain" | "ordinate"
   return distances.length >= 5 ? "ordinate" : "baseline";
 }
 
+/**
+ * Do a chain's numbers fit in their links on paper? Each link (its gap × the scale) must be wider than its number
+ * (about 0.55 × the text height a character, as dimensions.ts guesses before measuring) with a little room either side.
+ */
+export function chainFits(distances: number[], scale: number): boolean {
+  const gap = distances.length > 1 ? distances[1] - distances[0] : distances[0] ?? 0;
+  const label = String(Math.round(gap * 100) / 100).length * 0.55 * 3.5 + 2;
+  return gap * scale >= label;
+}
+
 /** One direction's dimensions on a view, measured from its corner, in the style that reads best. */
 function baseline(p: ViewProjection, row: Row, existing: Dimension[], scale: number, newId: () => string, third: boolean, shown: string[]): Dimension[] {
   const i = row.dir === "h" ? 0 : 1;
@@ -358,7 +372,10 @@ function baseline(p: ViewProjection, row: Row, existing: Dimension[], scale: num
     pts.filter((q) => same(q[i], v)).sort((a, b) => (where === "below" ? a[1] - b[1] : where === "above" ? b[1] - a[1] : where === "left" ? a[0] - b[0] : b[0] - a[0]))[0];
   const targets = chosen.map(pointAt).filter((q): q is P2 => !!q);
   // Something already measured here: just add the rest from the corner, so styles don't get mixed up.
-  const style = mine.length ? "baseline" : rowStyle(targets.map((q) => Math.abs(q[i] - datum[i])));
+  const distances = targets.map((q) => Math.abs(q[i] - datum[i]));
+  const rowKind = mine.length ? "baseline" : rowStyle(distances);
+  // A chain whose links are too short for their numbers to sit side by side reads better as ordinates (spread apart).
+  const style = rowKind === "chain" && !chainFits(distances, scale) ? "ordinate" : rowKind;
   const firstRow = mine.filter((d) => d.type !== "ordinate").length;
   const dim = (a: P2, b: P2, rowNo: number, kind: "length" | "ordinate" = "length"): Dimension => ({
     id: newId(),
@@ -444,7 +461,14 @@ export function clearAngle(wanted: number, taken: readonly number[]): number {
 }
 
 /** One diameter for each hole / boss size, and one radius for each rounded-corner size. */
-function circleSizes(projections: Projections, views: ViewKind[], existing: Dimension[], newId: () => string): Dimension[] {
+/** The leader of a size on a circle in a view's middle: the diagonal away from where the view's rows of sizes go. */
+export function centredLeader(view: string, third = false, shown?: readonly string[]): number {
+  const across = rowSide(view, "v", third, shown) === "right" ? -1 : 1;
+  const up = rowSide(view, "h", third, shown) === "above" ? -1 : 1;
+  return Math.round((Math.atan2(up, across) * 180) / Math.PI);
+}
+
+function circleSizes(projections: Projections, views: ViewKind[], existing: Dimension[], newId: () => string, third = false, shown: readonly string[] = views): Dimension[] {
   const out: Dimension[] = [];
   const has = (type: "diameter" | "radius", r: number) => [...existing, ...out].some((d) => d.type === type && d.r !== undefined && same(d.r, r));
   for (const k of views) {
@@ -461,7 +485,8 @@ function circleSizes(projections: Projections, views: ViewKind[], existing: Dime
       if (!hole && has(type, c.r)) continue;
       // Leader pointing away from the middle of the view, so it ends up outside the part.
       const away = Math.atan2(c.cy - mid[1], c.cx - mid[0]);
-      const wanted = Math.hypot(c.cx - mid[0], c.cy - mid[1]) < 1e-6 ? 45 : Math.round((away * 180) / Math.PI);
+      // (A circle in the middle — a washer, a nut — leans away from the sides its view's rows of sizes go.)
+      const wanted = Math.hypot(c.cx - mid[0], c.cy - mid[1]) < 1e-6 ? centredLeader(k, third, shown) : Math.round((away * 180) / Math.PI);
       // Two sizes at one centre (a counterbore's rings, a hole and the round on its rim) mustn't print on top of each other.
       const near = [...existing, ...out].filter((d) => d.view === k && (d.type === "radius" || d.type === "diameter") && Math.hypot(d.a.at[0] - c.cx, d.a.at[1] - c.cy) < 1e-3).map((d) => d.angle ?? 45);
       const angle = clearAngle(wanted, near);

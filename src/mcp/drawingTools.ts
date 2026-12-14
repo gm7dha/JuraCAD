@@ -680,7 +680,7 @@ export const DRAWING_TOOLS: ToolDef[] = [
   {
     name: "auto_dimension",
     title: "Dimension a drawing automatically",
-    description: "Add the dimensions a drawing usually needs — overall sizes, positions of holes and steps from a corner, and hole sizes — to its front, top and side views, as the app's Auto dimension does (it then makes room for them). Existing dimensions are kept.",
+    description: "Add the dimensions a drawing usually needs — overall sizes, positions of holes and steps from a corner, and hole sizes — to its front, top and side views, as the app's Auto dimension does (it then makes room for them); a drawing of an assembly gets just its overall sizes. Existing dimensions are kept.",
     inputSchema: { type: "object", properties: { drawing: DRAWING_REF, sheet: SHEET_REF } },
     run: async (s, a) => {
       noExtras(a, ["drawing", "sheet"], "auto_dimension");

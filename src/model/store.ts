@@ -61,7 +61,7 @@ import { nextPatternName, removePattern, syncPattern } from "../assembly/pattern
 import { nextReplicateName, removeReplicate, replicateSource, syncReplicate } from "../assembly/replicate";
 import { replicateHoles } from "../assembly/replicateHoles";
 import { makeGroup, removeGroup, renameGroup } from "../assembly/groups";
-import { duplicateInstances, placedBox, replaceInstancePart, type Box3 } from "../assembly/assembly";
+import { duplicateInstances, placedBox, replaceEveryCopy, replaceInstancePart, type Box3 } from "../assembly/assembly";
 import { putExplodeStep, removeExplodeStep } from "../assembly/explode";
 import { putFit, removeFit } from "../assembly/fits";
 import { findMesh, meshIdOf } from "../assembly/configured";
@@ -684,8 +684,8 @@ export interface AppState {
   deleteReplicate: (id: string) => void;
   /** Copy the selected instances (and the mates between them), placed beside everything. */
   duplicateInstances: () => void;
-  /** Show another part in an instance (and its pattern and Replicate copies), keeping its mates. */
-  replaceInstancePart: (instanceId: string, partId: string) => void;
+  /** Show another part in an instance (and its pattern and Replicate copies), keeping its mates; `every`: in every copy of its part. */
+  replaceInstancePart: (instanceId: string, partId: string, every?: boolean) => void;
   /** Exploded view steps: move the selected parts (add), change or remove a step. */
   addExplodeStep: () => void;
   updateExplodeStep: (id: string, patch: Partial<Omit<ExplodeStep, "id">>) => void;
@@ -2349,7 +2349,7 @@ export const useStore = create<AppState>((set, get) => {
       change((doc) => updateAssembly(doc, asm.id, () => made.assembly));
       set({ asmSelection: made.ids });
     },
-    replaceInstancePart: (instanceId, partId) => {
+    replaceInstancePart: (instanceId, partId, every) => {
       const s = get();
       const asm = activeAssembly(s);
       const part = s.parts.find((p) => p.id === partId);
@@ -2357,7 +2357,7 @@ export const useStore = create<AppState>((set, get) => {
       if (!asm || !part || !old) return;
       const oldName = s.parts.find((p) => p.id === old.partId)?.name;
       change((doc) => {
-        const next = updateAssembly(doc, asm.id, (a) => replaceInstancePart(a, instanceId, { id: part.id, name: part.name }, oldName));
+        const next = updateAssembly(doc, asm.id, (a) => (every ? replaceEveryCopy(a, old.partId, { id: part.id, name: part.name }, oldName) : replaceInstancePart(a, instanceId, { id: part.id, name: part.name }, oldName)));
         const solved = next.assemblies?.find((a) => a.id === asm.id);
         return solved ? settlePlacements(next, asm.id, solveWithParts(solved, s.parts, { assemblies: s.history.present.assemblies }).placements) : next;
       });
