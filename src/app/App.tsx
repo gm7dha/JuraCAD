@@ -124,6 +124,8 @@ function sketchShortcut(e: KeyboardEvent): boolean {
     sketchEscape();
     return true;
   }
+  // Enter finishes a spline or Bézier curve being clicked point by point (as in Onshape).
+  if (e.key === "Enter" && !e.shiftKey && viewportApi.sketch?.finishCurve()) return true;
   if (e.key === "Delete" || e.key === "Backspace") return deleteSketchSelection() || true;
   // Onshape's relation keys (I, E, B, Shift+L…), X for Extend, Shift+P to hide construction geometry: sketch/sketchView.ts.
   const more = s.editing?.draft.sketch?.plane ? sketchKeyFor(e.code, e.shiftKey, e.key) : null;

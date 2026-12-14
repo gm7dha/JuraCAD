@@ -340,7 +340,7 @@ export function seeSketchShape(src: SourceSketch, item: string, frame: PlaneFram
  * differently (as Split leaves it), that too. Null when seen side-on.
  */
 export function splineShapeOf(s: SketchData, c: Extract<SketchData["curves"][number], { type: "spline" }>, pt: (p: P2) => P2, vec: (v: P2) => P2): Extract<CurveShape, { kind: "spline" }> | null {
-  const bz = splineBeziers(splinePoints(s, c), c.closed, c.conic, splineHandles(c), splineHandlesIn(c));
+  const bz = splineBeziers(splinePoints(s, c), c.closed, c.conic, splineHandles(c), splineHandlesIn(c), c.bezier);
   if (!bz.length) return null;
   const tan = (a: P2, b: P2): P2 => [3 * (b[0] - a[0]), 3 * (b[1] - a[1])];
   const m = bz.length;

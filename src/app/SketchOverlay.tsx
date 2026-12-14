@@ -98,7 +98,12 @@ export function SketchOverlay() {
   const layout = useMemo(() => (data ? computePlacements(data) : { dims: [], badges: [] }), [data]);
   placements.current = [...layout.dims.map((d) => d.placement), ...layout.badges.map((b) => b.placement)];
 
-  // Reposition every frame (camera may be moving).
+  // Labels just shown (or moved in the sketch) are placed by the next frame drawn: ask for one after every change.
+  useEffect(() => {
+    viewportApi.current?.requestRender();
+  });
+
+  // Reposition every frame drawn (camera may be moving).
   useEffect(() => {
     let off: (() => void) | undefined;
     let raf = 0;

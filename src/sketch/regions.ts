@@ -251,9 +251,9 @@ function sketchGraph(sketch: SketchData) {
       const ps = e.curve.points.map((id) => pts.get(id)!);
       // Walked backwards, each handle points the other way too.
       const h = forward ? { tangents: splineHandles(e.curve), tangentsIn: splineHandlesIn(e.curve) } : reversedHandles(splineHandles(e.curve), splineHandlesIn(e.curve));
-      const pieces = splineBeziers(forward ? ps : [...ps].reverse(), false, e.curve.conic, h.tangents, h.tangentsIn);
+      const pieces = splineBeziers(forward ? ps : [...ps].reverse(), false, e.curve.conic, h.tangents, h.tangentsIn, e.curve.bezier);
       for (const [f, c1, c2, t] of pieces) segments.push({ kind: "bezier", from: f, c1, c2, to: t });
-      polygon.push(...splinePolyline(forward ? ps : [...ps].reverse(), false, undefined, e.curve.conic, h.tangents, h.tangentsIn).slice(0, -1));
+      polygon.push(...splinePolyline(forward ? ps : [...ps].reverse(), false, undefined, e.curve.conic, h.tangents, h.tangentsIn, e.curve.bezier).slice(0, -1));
     } else if (e.curve.type === "ellipse") {
       // Part of an ellipse, anticlockwise from its start to its end (walked either way).
       const { g, t0, t1 } = ellipseSpan(sketch, e.curve);

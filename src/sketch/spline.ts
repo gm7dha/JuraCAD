@@ -4,6 +4,8 @@
  * the curve flows smoothly through every point (a Catmull-Rom spline); a
  * closed spline joins back to its first point.
  */
+import { bezierCubics } from "./bezier";
+
 type P2 = [number, number];
 
 /**
@@ -67,7 +69,9 @@ export function splineTangents(pts: P2[], closed: boolean, set?: (P2 | undefined
  * given `conic`, a conic over its three points. `tangents` are the user's
  * handles (per point; missing ones curve naturally).
  */
-export function splineBeziers(pts: P2[], closed: boolean, conic?: number, tangents?: (P2 | undefined)[], tangentsIn?: (P2 | undefined)[]): [P2, P2, P2, P2][] {
+export function splineBeziers(pts: P2[], closed: boolean, conic?: number, tangents?: (P2 | undefined)[], tangentsIn?: (P2 | undefined)[], bezier?: boolean): [P2, P2, P2, P2][] {
+  // A Bézier curve: its points are control points (see bezier.ts).
+  if (bezier) return bezierCubics(pts);
   if (conic !== undefined && pts.length === 3) return conicBeziers(pts[0], pts[1], pts[2], conic);
   const n = pts.length;
   if (n < 2) return [];
@@ -210,9 +214,11 @@ export function bezierAt([a, b, c, d]: [P2, P2, P2, P2], t: number): P2 {
 }
 
 /** The spline as short straight pieces (for drawing, picking and finding closed shapes). */
-export function splinePolyline(pts: P2[], closed: boolean, steps = 16, conic?: number, tangents?: (P2 | undefined)[], tangentsIn?: (P2 | undefined)[]): P2[] {
-  const pieces = splineBeziers(pts, closed, conic, tangents, tangentsIn);
+export function splinePolyline(pts: P2[], closed: boolean, steps = 16, conic?: number, tangents?: (P2 | undefined)[], tangentsIn?: (P2 | undefined)[], bezier?: boolean): P2[] {
+  const pieces = splineBeziers(pts, closed, conic, tangents, tangentsIn, bezier);
   if (conic !== undefined) steps = Math.max(2, Math.round(steps / 3));
+  // A single-piece Bézier is drawn as finely as a whole spline of its points would be.
+  else if (bezier && pieces.length === 1) steps = Math.max(steps, steps * (pts.length - 1));
   if (!pieces.length) return pts.slice();
   const out: P2[] = [pieces[0][0]];
   for (const b of pieces) for (let k = 1; k <= steps; k++) out.push(bezierAt(b, k / steps));

@@ -203,6 +203,7 @@ export type SketchTool =
   | "tangentArc"
   | "spline"
   | "conic"
+  | "bezier"
   | "ellipse"
   | "point"
   | "dimension"
@@ -384,7 +385,7 @@ export interface AppState {
   /** Plane whose row the pointer is over in the feature list (highlighted in the viewport). */
   listHoverPlane: PlaneName | null;
 
-  kernelStatus: "loading" | "ready" | "failed";
+  kernelStatus: "loading" | "ready" | "failed" | "stopped";
   kernelError: string | null;
   rebuildBusy: boolean;
   parts: PartMesh[];

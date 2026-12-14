@@ -7,6 +7,7 @@ import { evaluate } from "../model/expr";
 import { solveSketch } from "./solver";
 import { addArc, addCircle, addRectangle, circleThrough, curveById, deleteItems, ellipsePoints, isPointId, mirrorPoint, onCurveType, placePoint, pointPos, radiusOf, settle, sketchId, splinePath, type EditResult, type Placed } from "./ops";
 import { minorPointFor } from "./ellipse";
+import { MOST_BEZIER_POINTS } from "./bezier";
 import { ORIGIN_ID, type SketchEllipse, type SketchSpline, type SketchArc, type SketchCircle, type SketchConstraint, type SketchCurve, type SketchData, type SketchLine, type SketchPoint, type SketchPatternDef } from "./types";
 import { toSketch, type PlaneFrame, type Vec3 } from "./planes";
 import type { EdgeRef } from "../geometry/topoRef";
@@ -962,6 +963,7 @@ export function mirrorCurves(s: SketchData, axisId: string, curveIds: string[]):
         closed: c.closed,
         construction: c.construction,
         ...(c.conic !== undefined ? { conic: c.conic } : {}),
+        ...(c.bezier ? { bezier: true } : {}),
         ...(tangents ? { tangents } : {}),
         ...(tangentsIn ? { tangentsIn } : {}),
       });
@@ -1205,6 +1207,7 @@ export function copyCurvesWith(s: SketchData, sources: SketchCurve[], move: (p: 
           closed: c.closed,
           construction: c.construction,
           ...(c.conic !== undefined ? { conic: c.conic } : {}),
+          ...(c.bezier ? { bezier: true } : {}),
           ...(tangents ? { tangents } : {}),
           ...(tangentsIn ? { tangentsIn } : {}),
         });
@@ -1305,6 +1308,34 @@ export function addSpline(s: SketchData, placed: Placed[], closed: boolean, cons
   const id = sketchId("sp");
   const spline: SketchSpline = { id, type: "spline", points: ids, closed, construction };
   return { ...settle({ ...sk, curves: [...sk.curves, spline] }), splineId: id };
+}
+
+// ---------------------------------------------------------------------------
+// Bézier curve
+
+/**
+ * A Bézier curve through the clicked control points (Onshape's "Bezier
+ * curve"): it starts at the first, ends at the last and is pulled towards
+ * those between. The control polygon is drawn as construction lines joining
+ * consecutive control points, so the points can be dragged, dimensioned and
+ * constrained like any other.
+ */
+export function addBezier(s: SketchData, placed: Placed[], construction = false): EditResult & { bezierId: string } {
+  const fail = (error: string) => ({ sketch: s, bezierId: "", error });
+  if (placed.length > MOST_BEZIER_POINTS) return fail(`A Bézier curve can have at most ${MOST_BEZIER_POINTS} control points.`);
+  let sk = s;
+  const ids: string[] = [];
+  for (const p of placed) {
+    const r = placePoint(sk, p);
+    sk = r.sketch;
+    if (ids[ids.length - 1] !== r.id) ids.push(r.id);
+  }
+  if (ids.length < 3) return fail("Click at least three control points for a Bézier curve: its start, a point it bends towards, and its end.");
+  if (new Set(ids).size < ids.length) return fail("Each control point of a Bézier curve must be its own point.");
+  const id = sketchId("bz");
+  const curve: SketchSpline = { id, type: "spline", points: ids, closed: false, construction, bezier: true };
+  const polygon: SketchCurve[] = ids.slice(1).map((pid, i) => ({ id: sketchId("l"), type: "line", p1: ids[i], p2: pid, construction: true }));
+  return { ...settle({ ...sk, curves: [...sk.curves, curve, ...polygon] }), bezierId: id };
 }
 
 // ---------------------------------------------------------------------------

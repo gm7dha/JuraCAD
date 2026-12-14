@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { autoDimensions, ORDINATE_PITCH, outlinePoints, spreadLabels } from "../src/drawing/autoDimension";
+import { autoDimensions, clearAngle, LEADER_APART, ORDINATE_PITCH, outlinePoints, spreadLabels } from "../src/drawing/autoDimension";
 import { measureDim, resolveDim } from "../src/drawing/dimensions";
 import type { ViewProjection } from "../src/kernel/protocol";
 
@@ -272,5 +272,50 @@ describe("auto dimension", () => {
     const projections = { front };
     const dims = sizes(autoDimensions(projections, ["front"], [], 1, id), projections);
     expect(dims).toEqual(["front horizontal 60", "front vertical 5"]);
+  });
+
+  it("doesn't dimension where a rounded top edge, seen end-on, runs smoothly into the sides (no '1' or '39')", () => {
+    // A 40 × 20 block, its top edges rounded R1, from the front: each round's end is an arc (drawn as chords, twice —
+    // the front and back edges of the round lie on top of each other) arriving tangentially at a side and the top.
+    const arc = (cx: number, cy: number, from: number, to: number) => {
+      const pts: number[] = [];
+      for (let k = 0; k <= 8; k++) {
+        const a = from + ((to - from) * k) / 8;
+        pts.push(cx + Math.cos(a), cy + Math.sin(a));
+      }
+      return pts;
+    };
+    const visible = [
+      [0, 0, 40, 0],
+      [0, 0, 0, 19],
+      [40, 0, 40, 19],
+      [1, 20, 39, 20],
+      arc(1, 19, Math.PI, Math.PI / 2),
+      arc(1, 19, Math.PI, Math.PI / 2),
+      arc(39, 19, 0, Math.PI / 2),
+    ];
+    const front: ViewProjection = { kind: "front", visible, hidden: [], circles: [], points: visible.flatMap((l) => [l[0], l[1], l[l.length - 2], l[l.length - 1]]), bounds: [0, 0, 40, 20] };
+    expect(outlinePoints(front)).toEqual([
+      [0, 0],
+      [40, 0],
+    ]);
+    const projections = { front };
+    expect(sizes(autoDimensions(projections, ["front"], [], 1, id), projections)).toEqual(["front horizontal 40", "front vertical 20"]);
+  });
+
+  it("turns a second size's leader away from the first at the same centre, so their words don't meet", () => {
+    // A hole with a rounded rim from above: R5 (the hole) and R6 (where the round meets the top) share a centre.
+    const top = view("top", [[0, 0], [40, 0], [40, 30], [0, 30]], [
+      { cx: 0, cy: 15, r: 5, hidden: false, full: false },
+      { cx: 0, cy: 15, r: 5, hidden: false, full: false },
+      { cx: 0, cy: 15, r: 6, hidden: false, full: false },
+    ]);
+    const dims = autoDimensions({ top }, ["top"], [], 1, id).filter((d) => d.type === "radius");
+    expect(dims.map((d) => d.r)).toEqual([5, 6]);
+    const gap = Math.abs((((dims[0].angle! - dims[1].angle!) % 360) + 540) % 360 - 180);
+    expect(gap).toBeGreaterThanOrEqual(LEADER_APART);
+    expect(clearAngle(45, [])).toBe(45);
+    expect(clearAngle(180, [180])).toBe(-145);
+    expect(clearAngle(0, [0, 35])).toBe(-35);
   });
 });

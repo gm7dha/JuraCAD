@@ -656,8 +656,13 @@ export function isSolidFeature(type: FeatureType): boolean {
   );
 }
 
+/** A fillet's "Radius at the far end" set to something (not 0 or empty, which mean "the same all along"). */
+export function hasEndRadius(value: string | undefined): boolean {
+  return !!value && !/^\s*[+]?0*(\.0*)?\s*(mm)?\s*$/i.test(value);
+}
+
 /** The size boxes worth showing for a feature as it's set up now (e.g. no depth for "through all"). */
-export function visibleParamKeys(f: Pick<Feature, "type" | "extrude" | "hole" | "planeDef" | "fastener" | "surface"> & Partial<Pick<Feature, "pattern" | "chamferType" | "mitreCorners" | "extendTo" | "sweepControl" | "sheetConvert" | "transform" | "thin" | "revolve" | "modifyFillet" | "curve" | "frame" | "gusset" | "moveFace" | "variableFillet" | "wrap" | "hemDef">>): Set<string> {
+export function visibleParamKeys(f: Pick<Feature, "type" | "extrude" | "hole" | "planeDef" | "fastener" | "surface"> & Partial<Pick<Feature, "pattern" | "chamferType" | "mitreCorners" | "extendTo" | "sweepControl" | "sheetConvert" | "transform" | "thin" | "revolve" | "modifyFillet" | "curve" | "frame" | "gusset" | "moveFace" | "variableFillet" | "wrap" | "hemDef" | "params">>): Set<string> {
   const keys = new Set(FEATURE_DEFS[f.type].params.map((p) => p.key));
   // Curves: only the boxes their kind uses.
   if (f.type === "curve") return new Set(curveParamKeys(f.curve));
@@ -684,6 +689,9 @@ export function visibleParamKeys(f: Pick<Feature, "type" | "extrude" | "hole" | 
   if (f.type === "moveFace") keys.delete(f.moveFace?.mode === "rotate" ? "distance" : "angle");
   // A variable fillet's radii are its points (the main radius is for edges and ends without one).
   if (f.type === "fillet" && f.variableFillet) keys.delete("endRadius");
+  // The plain fillet shows just its radius (as Onshape's): "Variable" does different radii. The older far-end box only
+  // for a fillet that already has one set, so old files still show (and build) what they have.
+  if (f.type === "fillet" && !hasEndRadius(f.params?.endRadius)) keys.delete("endRadius");
   // Frames: width / height / wall only for a custom size (a tube has no height, a flat bar or timber no wall).
   if (f.type === "frame") {
     const pr = f.frame?.profile;

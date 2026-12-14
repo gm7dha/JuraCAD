@@ -49,6 +49,7 @@ import {
   addThreePointCircle,
   alignedWidth,
   addSpline,
+  addBezier,
   addConic,
   addTangentArc,
   filletCorner,
@@ -80,6 +81,7 @@ import { addTangentLine, tangentLineAt, type TangentLine } from "./tangents";
 import { attachPoint, bringIn, hintFor, nearRefs, pickAt, sketchCurveAt, snapAt, type SnapResult } from "./snaps";
 import type { Snap } from "./ops";
 import { splinePolyline } from "./spline";
+import { MOST_BEZIER_POINTS } from "./bezier";
 import { ellipseFrom, ellipsePolyline, minorPointFor } from "./ellipse";
 import { allSketchItems, rectOf, sketchItemsInBox } from "../viewport/boxSelect";
 import { clipAt, dragSelection, draggableCount, pasteSketchClip, selectionPoints, type SketchClip } from "./clipboard";
@@ -1114,6 +1116,21 @@ export class SketchController {
         this.emit({ preview: [] });
         return;
       }
+      case "bezier": {
+        // Each click adds a control point; clicking the last one again (a double-click or a second tap) finishes, as in Onshape.
+        const last = this.placed[this.placed.length - 1];
+        if (last && Math.hypot(p.x - last.x, p.y - last.y) < POINT_PX * pickMm(e)) {
+          this.finishBezier();
+          return;
+        }
+        if (this.placed.length >= MOST_BEZIER_POINTS) {
+          this.state.setSketchMessage(`A Bézier curve can have at most ${MOST_BEZIER_POINTS} control points — click the last one again to finish.`, "info");
+          return;
+        }
+        this.placed = [...this.placed, p];
+        if (this.placed.length === 1) this.state.setSketchMessage("Click the control points in turn: the curve ends at the last one. Click it again, or press Enter or Esc, to finish.", "info");
+        return;
+      }
       case "conic": {
         if (this.placed.length < 2) {
           this.placed = [...this.placed, p];
@@ -1421,6 +1438,11 @@ export class SketchController {
       for (let i = 0; i < n; i++) preview.push({ kind: "line", a: corners[i], b: corners[(i + 1) % n] });
       const r = Math.hypot(p.x - first.x, p.y - first.y);
       if (r > 1e-9) preview.push({ kind: "guide", a: [first.x, first.y], b: [p.x, p.y] });
+    } else if (tool === "bezier" && first) {
+      const ctrl = [...this.placed.map((q): [number, number] => [q.x, q.y]), [p.x, p.y] as [number, number]];
+      const pts = splinePolyline(ctrl, false, 32, undefined, undefined, undefined, true);
+      for (let i = 0; i + 1 < pts.length; i++) preview.push({ kind: "line", a: pts[i], b: pts[i + 1] });
+      for (let i = 0; i + 1 < ctrl.length; i++) preview.push({ kind: "guide", a: ctrl[i], b: ctrl[i + 1] });
     } else if (tool === "conic" && first) {
       const second = this.placed[1];
       if (!second) preview.push({ kind: "line", a: [first.x, first.y], b: [p.x, p.y] });
@@ -1832,6 +1854,38 @@ export class SketchController {
     return this.placed.length > 0 || !!this.pasting;
   }
 
+  /** Make the Bézier curve from the control points clicked so far (too few: says so and keeps them). */
+  private finishBezier() {
+    if (!this.data) return;
+    if (this.placed.length < 3) {
+      this.state.setSketchMessage("Click at least three control points: where the curve starts, a point it bends towards, and where it ends.", "info");
+      return;
+    }
+    const r = addBezier(this.data, this.placed, this.state.sketch?.construction ?? false);
+    if (this.commit(r, r.bezierId ? [r.bezierId] : [])) {
+      this.placed = [];
+      this.state.setSketchMessage(null);
+    }
+    this.emit({ preview: [] });
+  }
+
+  /** Enter: finish a curve being clicked point by point (a spline or Bézier curve). Returns true if there was one. */
+  finishCurve(): boolean {
+    if (!this.data) return false;
+    if (this.tool === "bezier" && this.placed.length >= 3) {
+      this.finishBezier();
+      return true;
+    }
+    if (this.tool === "spline" && this.placed.length >= 2) {
+      const r = addSpline(this.data, this.placed, false, this.state.sketch?.construction ?? false);
+      this.placed = [];
+      this.emit({ preview: [] });
+      this.commit(r, r.splineId ? [r.splineId] : []);
+      return true;
+    }
+    return false;
+  }
+
   /** Esc: abandon a half-drawn shape. Returns true if there was one. */
   cancel(): boolean {
     if (this.dropGizmoDrag()) return true;
@@ -1839,6 +1893,11 @@ export class SketchController {
       this.pasting = null;
       this.emit({ preview: [] });
       this.state.setSketchMessage(null);
+      return true;
+    }
+    // Esc finishes a Bézier curve that has enough control points (as Enter does).
+    if (this.tool === "bezier" && this.placed.length >= 3 && this.data) {
+      this.finishBezier();
       return true;
     }
     // Esc finishes a spline that has enough points (rather than throwing it away).

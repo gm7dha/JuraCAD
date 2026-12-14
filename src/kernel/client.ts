@@ -7,6 +7,7 @@ import type { PrintPartResult } from "../model/printCheck";
 import type { LaserOutline, LaserSource } from "../laser/sources";
 import type { AssemblyCutsResult, CheckResult, ContactMeasure, DeleteFaceBlockers, ExportResult, FilamentColours, InstanceInput, Measurement, PartMesh, PrintCheckPart, PrintCheckSettings, PrintExportResult, StepResult, StepTree, StudioInput, ThreeMfResult, ViewProjection, FromWorker, KernelRequest, KernelResponseBody, RebuildResult, ToWorker } from "./protocol";
 import { NO_REBUILD_CACHE } from "./protocol";
+import { STOPPED_CALL } from "./engineCrash";
 
 /**
  * Main-thread handle on the geometry worker. Every call returns a promise.
@@ -22,8 +23,12 @@ export class KernelClient {
   private rebuildRunning = false;
   private queuedRebuild: { studios: StudioInput[]; variables: Record<string, number>; partNames: Record<string, string>; onDone: (r: RebuildResult | Error) => void } | null = null;
   private idleWaiters: (() => void)[] = [];
+  private started = false;
+  /** Set once the engine has stopped part-way through (see engineCrash.ts): every call then fails at once. */
+  stopped: string | null = null;
 
-  constructor() {
+  /** `onStopped`: the worker died, or OpenCascade crashed, after it had started (not while loading). */
+  constructor(private readonly onStopped?: (reason: string) => void) {
     this.worker = new Worker(new URL("./kernel.worker.ts", import.meta.url), { type: "module", name: "juracad-geometry" });
     // Keep nothing between rebuilds, when asked (handled by the worker before any request).
     if (rebuildCacheOff()) this.worker.postMessage(NO_REBUILD_CACHE);
@@ -37,8 +42,14 @@ export class KernelClient {
 
     this.worker.onmessage = (event: MessageEvent<FromWorker>) => {
       const msg = event.data;
-      if (msg.kind === "ready") return markReady();
-      if (msg.kind === "fatal") return markFailed(new Error(msg.error));
+      if (msg.kind === "ready") {
+        this.started = true;
+        return markReady();
+      }
+      if (msg.kind === "fatal") {
+        if (this.started) return this.stop(msg.error);
+        return markFailed(new Error(msg.error));
+      }
       const waiter = this.pending.get(msg.id);
       if (!waiter) return;
       this.pending.delete(msg.id);
@@ -46,14 +57,32 @@ export class KernelClient {
       else waiter.reject(new Error(msg.error));
     };
     this.worker.onerror = (event) => {
-      const error = new Error(event.message || "The geometry engine stopped unexpectedly.");
+      const reason = event.message || "The geometry engine stopped unexpectedly.";
+      if (this.started) {
+        // Said over the view with a way out (see EngineStatus), not left as an uncaught page error.
+        event.preventDefault?.();
+        return this.stop(reason);
+      }
+      const error = new Error(reason);
       markFailed(error);
       for (const w of this.pending.values()) w.reject(error);
       this.pending.clear();
     };
   }
 
+  /** The engine stopped after it had started: fail what's waiting, refuse what comes, and say so once. */
+  private stop(reason: string): void {
+    if (this.stopped) return;
+    this.stopped = reason;
+    const error = new Error(STOPPED_CALL);
+    for (const w of this.pending.values()) w.reject(error);
+    this.pending.clear();
+    this.queuedRebuild = null;
+    this.onStopped?.(reason);
+  }
+
   private send(request: KernelRequest): Promise<KernelResponseBody> {
+    if (this.stopped) return Promise.reject(new Error(STOPPED_CALL));
     const id = this.nextId++;
     const message: ToWorker = { id, request };
     return new Promise<KernelResponseBody>((resolve, reject) => {

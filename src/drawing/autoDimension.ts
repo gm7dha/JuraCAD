@@ -103,7 +103,9 @@ function sharpLines(p: ViewProjection): number[][] {
  * ways? A rounded corner seen from the side meets the flat side's edge like that: no corner, so not dimensioned.
  */
 function runsOn(lines: number[][], x: number, y: number): boolean {
-  const ways: P2[] = [];
+  // Each way out of the point, and whether it leaves along a curve (drawn as short chords, so its first chord is a
+  // few degrees off the curve's own direction: a rounded edge seen end-on arriving smoothly at a flat side).
+  const ways: { d: P2; curved: boolean }[] = [];
   for (const l of lines) {
     const n = l.length;
     if (n < 4) continue;
@@ -111,11 +113,20 @@ function runsOn(lines: number[][], x: number, y: number): boolean {
       if (Math.abs(l[i] - x) > 1e-4 || Math.abs(l[i + 1] - y) > 1e-4) continue;
       const d = Math.hypot(l[j] - l[i], l[j + 1] - l[i + 1]);
       if (d < 1e-9) return false;
-      ways.push([(l[j] - l[i]) / d, (l[j + 1] - l[i + 1]) / d]);
+      const way: P2 = [(l[j] - l[i]) / d, (l[j + 1] - l[i + 1]) / d];
+      const curved = n > 4;
+      // The same edge seen twice (a round's front and back edges drawn on top of each other) is one way.
+      const twin = ways.find((w) => w.curved === curved && w.d[0] * way[0] + w.d[1] * way[1] > (curved ? SMOOTH : 1 - 1e-6));
+      if (!twin) ways.push({ d: way, curved });
     }
   }
-  return ways.length === 2 && ways[0][0] * ways[1][0] + ways[0][1] * ways[1][1] < -1 + 1e-6;
+  if (ways.length !== 2) return false;
+  const dot = ways[0].d[0] * ways[1].d[0] + ways[0].d[1] * ways[1].d[1];
+  return dot < (ways[0].curved || ways[1].curved ? -SMOOTH : -1 + 1e-6);
 }
+
+/** Cosine of the most a curve's first chord may turn from the edge it carries on (12°) and still count as running on smoothly. */
+const SMOOTH = Math.cos((12 * Math.PI) / 180);
 
 /**
  * outlinePoints, plus where the outline reaches its edges across `i` (0 = left–right, 1 = up–down) when no corner
@@ -127,7 +138,7 @@ export function extentPoints(p: ViewProjection, i: 0 | 1): P2[] {
   if (!p.bounds) return out;
   const lines = sharpLines(p).filter((l) => l.length === 4);
   for (const edge of [p.bounds[i], p.bounds[i + 2]]) {
-    if (out.some((q) => Math.abs(q[i] - edge) < 1e-4)) continue;
+    // (Also beside a corner there: the end nearest the side a row goes on keeps its extension line short.)
     // Ends of straight edges running along that edge of the view.
     const along = lines.filter((l) => Math.abs(l[i] - edge) < 1e-4 && Math.abs(l[i + 2] - edge) < 1e-4);
     for (const l of along) {
@@ -414,6 +425,24 @@ function sameHole(p: ViewProjection, d: Dimension, h: ViewHole): boolean {
   return !!other && matchingHoles(p, other) === matchingHoles(p, h) && same(other.d, h.d) && other.through === h.through && same(other.depth, h.depth) && same(other.cbore?.diameter ?? 0, h.cbore?.diameter ?? 0) && same(other.csk?.diameter ?? 0, h.csk?.diameter ?? 0);
 }
 
+/** Degrees between two size labels' leaders from one centre for their words not to meet. */
+export const LEADER_APART = 35;
+
+/**
+ * A leader angle near `wanted` at least LEADER_APART from every angle already used at that centre (`taken`): turned
+ * either way by 35°, 70°… (wanted first, then the nearer way round). Pure.
+ */
+export function clearAngle(wanted: number, taken: readonly number[]): number {
+  const apart = (a: number, b: number) => Math.abs((((a - b) % 360) + 540) % 360 - 180);
+  for (let step = 0; step <= 5; step++) {
+    for (const sign of step ? [1, -1] : [1]) {
+      const a = wanted + sign * step * LEADER_APART;
+      if (taken.every((t) => apart(a, t) >= LEADER_APART - 1e-9)) return ((Math.round(a) + 540) % 360) - 180;
+    }
+  }
+  return wanted;
+}
+
 /** One diameter for each hole / boss size, and one radius for each rounded-corner size. */
 function circleSizes(projections: Projections, views: ViewKind[], existing: Dimension[], newId: () => string): Dimension[] {
   const out: Dimension[] = [];
@@ -432,7 +461,10 @@ function circleSizes(projections: Projections, views: ViewKind[], existing: Dime
       if (!hole && has(type, c.r)) continue;
       // Leader pointing away from the middle of the view, so it ends up outside the part.
       const away = Math.atan2(c.cy - mid[1], c.cx - mid[0]);
-      const angle = Math.hypot(c.cx - mid[0], c.cy - mid[1]) < 1e-6 ? 45 : Math.round((away * 180) / Math.PI);
+      const wanted = Math.hypot(c.cx - mid[0], c.cy - mid[1]) < 1e-6 ? 45 : Math.round((away * 180) / Math.PI);
+      // Two sizes at one centre (a counterbore's rings, a hole and the round on its rim) mustn't print on top of each other.
+      const near = [...existing, ...out].filter((d) => d.view === k && (d.type === "radius" || d.type === "diameter") && Math.hypot(d.a.at[0] - c.cx, d.a.at[1] - c.cy) < 1e-3).map((d) => d.angle ?? 45);
+      const angle = clearAngle(wanted, near);
       out.push({ id: newId(), view: k, type, a: dimPoint([c.cx, c.cy], p), r: c.r, offset: type === "diameter" ? 8 : 6, angle, ...(hole ? { callout: true } : {}) });
     }
   }

@@ -16,7 +16,7 @@ import { rayOnPlane, type AreaShade } from "../sketch/areaClicks";
 import type { Pt } from "../sketch/regions";
 import type { SketchData } from "../sketch/types";
 import type { PickableLine, ReferenceShape } from "../model/patternRefs";
-import { labelSprite } from "./labels";
+import { labelSprite, textTexture } from "./labels";
 import { SketchLayer, type ActiveSketch } from "./SketchLayer";
 import { VIEW_DIRECTIONS, ViewCube, type StandardView } from "./ViewCube";
 import { finishOf, type FinishId } from "../model/finishes";
@@ -43,6 +43,8 @@ const COLOURS = {
   plane: "#f2c36b",
   planeBorder: "#d9a03a",
   planeLabel: "#9a6a12",
+  /** The same on the dark theme's background (the light one's dark orange was hard to read there). */
+  planeLabelDark: "#f3c477",
   planeHover: "#ffb15c",
   planeHoverBorder: "#ff8a00",
   planeSelected: "#5b9dff",
@@ -246,6 +248,18 @@ export interface SceneCallbacks {
 
 /** Manipulators' colours: Onshape's blue arrows; grey when the box holds a variable. */
 const MANIP_COLOURS = { arrow: "#1f7ae0", locked: "#8a9099" };
+/** Plane labels' colour for the theme on show (set by the Viewport, see setPlaneLabelTheme). */
+let darkPlaneLabels = false;
+const livePlaneLabels = new Set<{ recolourPlaneLabels(): void }>();
+const planeLabelColour = () => (darkPlaneLabels ? COLOURS.planeLabelDark : COLOURS.planeLabel);
+
+/** The light or dark theme: plane labels are drawn in a colour that reads on its background. */
+export function setPlaneLabelTheme(dark: boolean): void {
+  if (dark === darkPlaneLabels) return;
+  darkPlaneLabels = dark;
+  livePlaneLabels.forEach((m) => m.recolourPlaneLabels());
+}
+
 /** The triad's colours: X red, Y green, Z blue (as the origin's), the ball dark; under the pointer or dragged, orange. */
 const TRIAD_COLOURS = { x: "#d43c3c", y: "#2f9e44", z: "#2f6fd1", ball: "#3a4048", active: "#ff8a00" };
 const handleKey = (h: ViewHandle) => (h.kind === "manip" ? `manip:${h.id}` : h.kind === "ball" ? "ball" : `${h.kind}${h.axis}`);
@@ -314,6 +328,18 @@ export class SceneManager {
     return this.sketchPicksParts ? null : this.sketchControllerRaw;
   }
   private readonly frameListeners = new Set<() => void>();
+  /**
+   * Render on demand: the view is drawn only when something marked it (`requestRender`, any SceneManager method
+   * called outside a frame, a pointer/key/wheel event on the view, the camera moving). Idle = no frames drawn.
+   */
+  private dirty = true;
+  /** True while a frame is being worked out (calls made by the frame itself don't ask for another one). */
+  private inFrame = false;
+  /** The camera as last drawn (position, turn, zoom, frustum, size), so any camera change is drawn. */
+  private drawnCamera: number[] = [];
+  /** How many frames have been drawn (shown to the smoke test, to check the view is idle). */
+  framesDrawn = 0;
+  private readonly wakeEvents: [EventTarget, string, () => void][] = [];
 
   private width = 1;
   private height = 1;
@@ -383,9 +409,22 @@ export class SceneManager {
   /** Parts shown moved before they're rebuilt (a triad drag): id → 4×4 matrix, applied on top of any placement. */
   private previewMoves: Record<string, number[]> = {};
 
+  /** Plane labels (default planes' and Plane features') drawn again in the theme's colour. */
+  recolourPlaneLabels(): void {
+    for (const label of this.planeLabels) {
+      const mat = label.material as THREE.SpriteMaterial;
+      const text = (label.userData.labelText as string | undefined) ?? "";
+      mat.map?.dispose();
+      mat.map = textTexture(text, { width: 256, height: 64, color: planeLabelColour() });
+      mat.needsUpdate = true;
+    }
+    this.setCustomPlanes(this.customPlaneData);
+  }
+
   constructor(container: HTMLElement, callbacks: SceneCallbacks) {
     this.container = container;
     this.callbacks = callbacks;
+    livePlaneLabels.add(this);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -468,6 +507,20 @@ export class SceneManager {
     this.controls.minZoom = 0.002;
     this.controls.maxZoom = 2000;
     this.controls.addEventListener("start", () => (this.animation = null));
+    this.controls.addEventListener("change", () => this.requestRender());
+
+    // Anything the pointer, keys or wheel do over the view may change what's shown (hover, previews, Shift's
+    // snapping): draw again. Generous on purpose — a frame too many is cheap, a frame missing shows stale things.
+    const wake = () => this.requestRender();
+    const listen = (target: EventTarget, type: string) => {
+      target.addEventListener(type, wake, { capture: true, passive: true });
+      this.wakeEvents.push([target, type, wake]);
+    };
+    for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "pointerleave", "pointerenter", "wheel", "dblclick", "contextmenu", "touchstart", "touchmove", "touchend"]) listen(container, type);
+    for (const type of ["keydown", "keyup", "resize", "focus", "blur"]) listen(window, type);
+    listen(document, "visibilitychange");
+    listen(el, "webglcontextrestored");
+    this.sketchLayer.onChange = wake;
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
@@ -1711,6 +1764,14 @@ export class SceneManager {
     return this.worldPerPixel();
   }
 
+  /**
+   * Ask for the view to be drawn again on the next animation frame (and its frame listeners run). Cheap: call it
+   * whenever anything shown may have changed.
+   */
+  requestRender(): void {
+    this.dirty = true;
+  }
+
   /** Called after every frame is drawn (used to keep HTML labels in place). */
   addFrameListener(fn: () => void): () => void {
     this.frameListeners.add(fn);
@@ -1754,7 +1815,11 @@ export class SceneManager {
   }
 
   dispose(): void {
+    livePlaneLabels.delete(this);
     cancelAnimationFrame(this.frame);
+    for (const [target, type, fn] of this.wakeEvents) target.removeEventListener(type, fn, { capture: true });
+    this.wakeEvents.length = 0;
+    this.sketchLayer.onChange = null;
     this.cornerDots?.geometry.dispose();
     this.cornerDots?.material.dispose();
     if (this.longPressTimer) clearTimeout(this.longPressTimer);
@@ -1826,7 +1891,8 @@ export class SceneManager {
       inner.rotation.copy(rotation);
       group.add(inner);
 
-      const label = labelSprite(name, COLOURS.planeLabel);
+      const label = labelSprite(name, planeLabelColour());
+      label.userData.labelText = name;
       // Label sits at the plane's corner (in plane coordinates (-0.5, 0.5)).
       label.position.copy(new THREE.Vector3(-0.5, 0.5, 0).applyEuler(rotation));
       label.userData.planeCorner = label.position.clone();
@@ -1869,7 +1935,7 @@ export class SceneManager {
       square.renderOrder = -1;
       square.userData.customPlane = p.id;
       const outline = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(corners), border);
-      const label = labelSprite(p.label, COLOURS.planeLabel);
+      const label = labelSprite(p.label, planeLabelColour());
       label.position.copy(corners[3]);
       const group = new THREE.Group();
       group.add(square, outline, label);
@@ -3502,8 +3568,36 @@ export class SceneManager {
 
   private loop = () => {
     this.frame = requestAnimationFrame(this.loop);
+    this.inFrame = true;
+    try {
+      this.frameStep();
+    } finally {
+      this.inFrame = false;
+    }
+  };
+
+  /** Called by every SceneManager method (see the end of this file): something may have changed, so draw again. */
+  /** (Internal: the wrapper round every method calls it.) */
+  touched(): void {
+    if (!this.inFrame) this.dirty = true;
+  }
+
+  /** The camera's state as numbers, to tell whether it moved since the last frame drawn. */
+  private cameraNow(): number[] {
+    const c = this.camera;
+    return [c.position.x, c.position.y, c.position.z, c.quaternion.x, c.quaternion.y, c.quaternion.z, c.quaternion.w, c.zoom, c.left, c.right, c.top, c.bottom, c.up.x, c.up.y, c.up.z, this.width, this.height];
+  }
+
+  private frameStep(): void {
+    // Animations (the view turning to a standard view, zoom to fit) keep asking for frames until they're done.
+    if (this.animation) this.dirty = true;
     this.stepAnimation(performance.now());
+    if (this.pendingMove) this.dirty = true;
     this.processHover();
+    const cam = this.cameraNow();
+    if (!this.dirty && cam.length === this.drawnCamera.length && cam.every((v, i) => v === this.drawnCamera[i])) return;
+    this.dirty = false;
+    this.drawnCamera = cam;
 
     // Keep labels and the origin triad a constant size on screen.
     const wpp = this.worldPerPixel();
@@ -3526,7 +3620,26 @@ export class SceneManager {
     this.renderer.render(this.scene, this.camera);
     this.viewCube.render(this.renderer, this.camera, this.width, this.height);
     for (const fn of this.frameListeners) fn();
-  };
+    this.framesDrawn++;
+  }
+}
+
+// Render on demand: every SceneManager method (setters, highlights, camera moves, picture saving…) marks the view to
+// be drawn again, unless the frame itself is calling it. Plain methods only (not getters), and not the ones the frame
+// bookkeeping itself uses.
+{
+  const proto = SceneManager.prototype as unknown as Record<string, unknown>;
+  const quiet = new Set(["constructor", "touched", "frameStep", "cameraNow", "requestRender"]);
+  for (const name of Object.getOwnPropertyNames(SceneManager.prototype)) {
+    if (quiet.has(name)) continue;
+    const d = Object.getOwnPropertyDescriptor(SceneManager.prototype, name);
+    if (!d || typeof d.value !== "function") continue;
+    const fn = d.value as (this: SceneManager, ...args: unknown[]) => unknown;
+    proto[name] = function (this: SceneManager, ...args: unknown[]): unknown {
+      this.touched();
+      return fn.apply(this, args);
+    };
+  }
 }
 
 /** "Up" for a view looking back along `dir`: world Z, or Y when looking straight down (or up) Z. */

@@ -208,4 +208,23 @@ describe("arrows and the 3D view's scale on real views", () => {
       expect(front).toEqual([60]);
     }
   }, 60_000);
+
+  it("auto dimensions a block with a rounded top and a notch: no stray 1 / 39, the rim's two radii apart", () => {
+    // The smoke test's Bracket: a 40 × 30 × 20 block, a Ø10 notch in its side, its top face's edges rounded R1.
+    const base = [feature("box", { width: 40, depth: 30, height: 20 }), feature("cylinder", { diameter: 10, height: 20, x: 0, y: 15 }, "remove")];
+    const part = build(base).parts[0];
+    const top = part.faceRefs.find((f) => f.kind === "face" && f.normal[2] > 0.99)!;
+    const r = build([...base, { ...feature("fillet", { radius: 1 }, "add"), picks: [{ partId: part.id, ref: top }] }]);
+    expect(r.featureErrors).toEqual({});
+    const views = engine.project([], undefined, ["front", "top", "right"], false);
+    const projections: Projections = Object.fromEntries(views.map((v) => [v.kind, v]));
+    let k = 0;
+    const dims = autoDimensions(projections, ["front", "top", "right"], [], 1, () => `d${k++}`);
+    const lengths = (view: string, type: string) => dims.filter((d) => d.view === view && d.type === type).map((d) => Math.round(Math.abs(d.b!.at[type === "horizontal" ? 0 : 1] - d.a.at[type === "horizontal" ? 0 : 1]) * 1000) / 1000);
+    expect(lengths("front", "horizontal")).toEqual([40]);
+    expect(lengths("front", "vertical")).toEqual([20]);
+    const radii = dims.filter((d) => d.view === "top" && d.type === "radius");
+    expect(radii.map((d) => Math.round(d.r!))).toEqual([5, 6]);
+    expect(Math.abs(radii[0].angle! - radii[1].angle!)).toBeGreaterThanOrEqual(35);
+  }, 60_000);
 });
