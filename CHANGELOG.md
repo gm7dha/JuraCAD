@@ -8,6 +8,13 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.161 — Small conveniences
+- Right-click a sketch dimension: "Edit value…" (the same as double-clicking it).
+- Mass properties and Measure can be made small — a chip with the first number; click it to open them again.
+- Filament colour names show in full in the colour menus.
+- Error messages are red everywhere; a failed island height download shows in the big panel with Try again.
+- Clearer wording in the puzzle windows.
+
 ## v0.160 — Display states
 - Views menu: save what's hidden, see-through and coloured (and whether an assembly is exploded) under a name, and flip back to it with one click — e.g. "Lid off", "Inside view", "Everything".
 - Update, rename or delete a saved display state; they're kept in the file.
