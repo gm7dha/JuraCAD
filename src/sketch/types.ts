@@ -136,6 +136,12 @@ export interface SketchSpline {
   offsetParams?: number[];
   /** Follows this part edge ("Use" on a curved edge; see CurveLink). Its points are fixed, its handles set from the edge. */
   link?: CurveLink;
+  /**
+   * A Bézier curve (Onshape's "Bezier curve"): its points are its control
+   * points, the curve running from the first to the last, pulled towards
+   * those between (degree = points − 1). Never closed, no handles.
+   */
+  bezier?: boolean;
 }
 
 /**

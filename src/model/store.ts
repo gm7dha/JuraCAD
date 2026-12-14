@@ -201,6 +201,7 @@ export type SketchTool =
   | "tangentArc"
   | "spline"
   | "conic"
+  | "bezier"
   | "ellipse"
   | "point"
   | "dimension"

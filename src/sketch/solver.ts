@@ -135,7 +135,7 @@ function buildSystem(sketch: SketchData): System {
       const key = pts.flat();
       if (key.length !== lastKey.length || key.some((v, i) => v !== lastKey[i])) {
         lastKey = key;
-        last = splineBeziers(pts, curve.closed, curve.conic, handles, handlesIn);
+        last = splineBeziers(pts, curve.closed, curve.conic, handles, handlesIn, curve.bezier);
       }
       return last;
     };
@@ -252,7 +252,7 @@ function buildSystem(sketch: SketchData): System {
   const endsOf = (c: SketchCurve): string[] =>
     c.type === "line" ? [c.p1, c.p2] : c.type === "arc" ? [c.start, c.end] : c.type === "spline" ? (c.closed ? [] : [c.points[0], c.points[c.points.length - 1]]) : c.type === "ellipse" && c.start && c.end ? [c.start, c.end] : [];
   /** Points lying on a curve that another curve can join it at: its ends, or a spline's own points. */
-  const joinsOf = (c: SketchCurve): string[] => (c.type === "spline" && c.conic === undefined ? c.points : endsOf(c));
+  const joinsOf = (c: SketchCurve): string[] => (c.type === "spline" && c.conic === undefined && !c.bezier ? c.points : endsOf(c));
 
   /**
    * Which way a curve runs at one of its own points, and how it bends there,
@@ -284,7 +284,7 @@ function buildSystem(sketch: SketchData): System {
       const last = !c.closed && i === c.points.length - 1;
       return (x) => {
         const p = param(x);
-        const u = c.conic !== undefined ? (i === 0 ? 0 : 1) : Math.min(i, p.hi);
+        const u = c.conic !== undefined || c.bezier ? (i === 0 ? 0 : p.hi) : Math.min(i, p.hi);
         const d = p.d1(u);
         return last ? { dir: [-d[0], -d[1]], bend: -curvatureAt(p, u) } : { dir: d, bend: curvatureAt(p, u) };
       };
@@ -707,7 +707,7 @@ function buildSystem(sketch: SketchData): System {
             us.forEach((u, k) => {
               // Along a spline, only the piece the place is on (it reads just the points near it), so moving a far
               // point of the original doesn't re-run this block.
-              const local = origCurve.type === "spline" && origCurve.conic === undefined ? splinePieceParam(origCurve, u) : null;
+              const local = origCurve.type === "spline" && origCurve.conic === undefined && !origCurve.bezier ? splinePieceParam(origCurve, u) : null;
               pending.push({
                 size: 2,
                 eval: (x, out) => {
@@ -1741,7 +1741,7 @@ export function refreshOffsets(s: SketchData): SketchData {
     // A copy that is itself offset again keeps its points: its own copies' places are measured along its pieces.
     const parentOfCopies = list.some((other) => other.orig === copy.id);
     if (!parentOfCopies && !offsetTooTight(param, o.dist)) {
-      const knots = orig.type === "spline" && orig.conic === undefined ? Array.from({ length: Math.round(param.hi - param.lo) + 1 }, (_, i) => param.lo + i) : undefined;
+      const knots = orig.type === "spline" && orig.conic === undefined && !orig.bezier ? Array.from({ length: Math.round(param.hi - param.lo) + 1 }, (_, i) => param.lo + i) : undefined;
       const fit = () => fitParams(param, o.dist, OFFSET_TOLERANCE / 2, knots);
       if (offsetError(param, o.dist, us, pieces) > OFFSET_TOLERANCE) fresh = fit();
       else if (copy.points.length > 17) {

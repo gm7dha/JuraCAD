@@ -779,6 +779,12 @@ export const Icons = {
       <circle cx="12" cy="12" r="1.2" fill="currentColor" />
     </Svg>
   ),
+  Bezier: (p: IconProps) => (
+    <Svg {...p}>
+      <path d="M4 19C7 4 17 4 20 19" />
+      <path d="M4 19 7 5h10l3 14" strokeDasharray="2 2" />
+    </Svg>
+  ),
   Conic: (p: IconProps) => (
     <Svg {...p}>
       <path d="M4 19C6 10 11 6 20 5" />

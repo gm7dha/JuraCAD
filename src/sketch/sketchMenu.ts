@@ -113,7 +113,7 @@ export function sketchItemLabel(s: SketchData, id: string): string {
   if (s.points.some((p) => p.id === id)) return "Point";
   const c = s.curves.find((k) => k.id === id);
   if (!c) return "Item";
-  const name = c.type === "spline" ? (c.conic !== undefined ? "Conic" : "Spline") : c.type === "ellipse" ? (c.start ? "Part of an ellipse" : "Ellipse") : c.type[0].toUpperCase() + c.type.slice(1);
+  const name = c.type === "spline" ? (c.conic !== undefined ? "Conic" : c.bezier ? "Bézier curve" : "Spline") : c.type === "ellipse" ? (c.start ? "Part of an ellipse" : "Ellipse") : c.type[0].toUpperCase() + c.type.slice(1);
   return c.construction ? `Construction ${name.toLowerCase()}` : name;
 }
 
