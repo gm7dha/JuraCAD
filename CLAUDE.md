@@ -523,6 +523,10 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   Fasten 1's parts and removes the mark. Connectors can sit at an edge's ends, halfway round,
   or where clicked (`MateConnector.spot`/`point`, `spotFrame`). UI in `src/app/AssemblyUI.tsx`; instances are drawn as
   copies of part meshes moved with `SceneManager.setPlacements`.
+  Replace every copy (Onshape's all instances): `replaceEveryCopy(a, oldPartId, part)` = replaceInstancePart on each top-level copy
+  of the part (pattern/Replicate copies follow their seeds), `copiesOfPart`; store `replaceInstancePart(id, part, every)`; the
+  instance panel's "Change every copy (N)" tick (shown with ≥ 2 copies; also mends copies of a re-made part shown as "(missing part)").
+  Tests: tests/replaceEveryCopy.
   Sub-assemblies (`src/assembly/subassembly.ts`): an `Instance` with `subAssembly` (another assembly's id; `partId` "")
   is one rigid piece; its parts sit where that assembly's own mates put them (`solvedInside` in mates.ts, cached per
   document assemblies/parts/variables). A connector on a part inside one has `path` (instance ids down to the part;
@@ -675,7 +679,10 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   drawing of that part and `rekeyed` back; a sheet without them is its own single part drawing — old drawings lay out byte-identically;
   layoutSheet places each part's lined-up views as its own grid right of the sheet's (`gridSuffixes`), their 3D views in the side column;
   taps per part (`SheetInfo.groupTaps`), parts list/balloons from the first assembly view when the sheet's part isn't one (`withViewParts`,
-  `balloonGroup`); `autoDimensionSheet`; Claude's create/edit_drawing take `other_parts`, views named "front of Lid"), `fits.ts` (ISO 286
+  `balloonGroup`); `autoDimensionSheet` (an assembly's views — `source.kind` "assembly" — get only overall sizes: `autoDimensions(…, overall)`;
+  a chain whose links are narrower on paper than their numbers becomes ordinates, `chainFits`; a centred circle's size leans away
+  from the view's rows, `centredLeader`; balloons go where they fit — inside the border, off the title block/tables and other
+  views — `placeBalloons(…, fits)`); Claude's create/edit_drawing take `other_parts`, views named "front of Lid"), `fits.ts` (ISO 286
   limits and fits: H7, g6, H7/g6). A view may have its own `scale` (noted under it; set from View scales, or by clicking the view on the sheet —
   a scale bar and a corner handle that snaps to standard scales via `resizedScale`; `scaleView` sends a hand-placed view back to its
   automatic place if at the new size it would cover another view or leave the border, `viewClear`). Dimension arrows: `Dimension.arrows`

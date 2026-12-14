@@ -6,7 +6,7 @@ import { canBeDriven, canDrive, nextRelationName, RELATION_KIND_NAMES, RELATION_
 import { additive as isAdditive } from "../viewport/touchKeys";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { billOfMaterials, bomCsv, bomTotalMass, nextPositionName, placedBox, spotBeside, type BomRow, type Box3 } from "../assembly/assembly";
+import { billOfMaterials, bomCsv, bomTotalMass, copiesOfPart, nextPositionName, placedBox, spotBeside, type BomRow, type Box3 } from "../assembly/assembly";
 import { Modal } from "./Modal";
 import { formatMass } from "../model/materials";
 import { eulerDegFromQuat, quatFromEulerDeg, type Placement } from "../assembly/math";
@@ -1437,6 +1437,8 @@ export function InstancePanel() {
   const mating = useStore((s) => s.mateDraft !== null);
   const { solved } = useSolvedAssembly();
   const parts = useStore((s) => s.parts);
+  // Replace every copy of the part (Onshape's "all instances"), not just this one.
+  const [replaceEvery, setReplaceEvery] = useState(false);
   const instance = asm && selection.length === 1 ? asm.instances.find((i) => i.id === selection[0]) : undefined;
   const studios = studiosOf(doc);
   // Parts it could show instead (as in their Part Studio, not other configurations).
@@ -1444,6 +1446,7 @@ export function InstancePanel() {
   // While exploded, the exploded view's panel is open instead.
   if (!instance || insertOpen || mating || asm?.explode !== undefined) return null;
   const drivenBy = solved?.drivenBy[instance.id];
+  const sameCopies = asm ? copiesOfPart(asm, instance.partId) : 0;
   const driver = drivenBy ? asm?.mates?.find((m) => m.id === drivenBy) : undefined;
   const group = drivenBy?.startsWith("group:") ? asm?.groups?.find((g) => `group:${g.id}` === drivenBy) : undefined;
   const copyPattern = instance.copyOf ? asm?.patterns?.find((p) => p.id === instance.copyOf!.pattern) : undefined;
@@ -1504,13 +1507,19 @@ export function InstancePanel() {
             </button>
           </>
         )}
+        {!instance.subAssembly && !instance.copyOf && !instance.replicaOf && sameCopies > 1 && choosable.some((p) => p.id !== instance.partId) && (
+          <label className="check-row" title="Like Onshape's Replace with all instances: every copy of this part in the assembly shows the part chosen above">
+            <input type="checkbox" checked={replaceEvery} onChange={(e) => setReplaceEvery(e.target.checked)} />
+            Change every copy ({sameCopies}) when I pick another part below
+          </label>
+        )}
         {!instance.subAssembly && !instance.copyOf && !instance.replicaOf && choosable.some((p) => p.id !== instance.partId) && (
           <div className="param-field compact">
             <label htmlFor="instance-part">Part</label>
             <select
               id="instance-part"
               value={instance.partId}
-              onChange={(e) => useStore.getState().replaceInstancePart(instance.id, e.target.value)}
+              onChange={(e) => useStore.getState().replaceInstancePart(instance.id, e.target.value, replaceEvery && sameCopies > 1)}
               title="Replace — show another part here instead. Its mates are kept where the new part has a matching face (pick again if not)."
             >
               {!choosable.some((p) => p.id === instance.partId) && <option value={instance.partId}>(missing part)</option>}
