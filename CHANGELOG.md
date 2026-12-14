@@ -8,6 +8,12 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.162 — Bézier curves in sketches
+- New sketch tool: **Bézier curve** (in the Spline list). Click control points; the curve starts at the first and ends at the last, pulled towards the ones between. Click the last point again, or press Enter or Esc, to finish.
+- Its control points are joined by construction lines you can drag, dimension and constrain — the curve follows.
+- Extrude, Trim, Split, Extend, Offset and Export for laser all work with it.
+- Enter now also finishes a spline you're clicking.
+
 ## v0.161 — Small conveniences
 - Right-click a sketch dimension: "Edit value…" (the same as double-clicking it).
 - Mass properties and Measure can be made small — a chip with the first number; click it to open them again.
