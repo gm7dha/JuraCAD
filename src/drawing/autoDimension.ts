@@ -253,7 +253,7 @@ export function autoDimensions(projections: Projections, views: string[], existi
   }
 
   for (const row of rows) out.push(...baseline(projections[row.view]!, row, existing, typeof scale === "function" ? scale(row.view) : scale, newId, third, views));
-  if (!overall) out.push(...circleSizes(projections, standard, existing, newId));
+  if (!overall) out.push(...circleSizes(projections, standard, existing, newId, third, views));
   return out;
 }
 
@@ -461,7 +461,14 @@ export function clearAngle(wanted: number, taken: readonly number[]): number {
 }
 
 /** One diameter for each hole / boss size, and one radius for each rounded-corner size. */
-function circleSizes(projections: Projections, views: ViewKind[], existing: Dimension[], newId: () => string): Dimension[] {
+/** The leader of a size on a circle in a view's middle: the diagonal away from where the view's rows of sizes go. */
+export function centredLeader(view: string, third = false, shown?: readonly string[]): number {
+  const across = rowSide(view, "v", third, shown) === "right" ? -1 : 1;
+  const up = rowSide(view, "h", third, shown) === "above" ? -1 : 1;
+  return Math.round((Math.atan2(up, across) * 180) / Math.PI);
+}
+
+function circleSizes(projections: Projections, views: ViewKind[], existing: Dimension[], newId: () => string, third = false, shown: readonly string[] = views): Dimension[] {
   const out: Dimension[] = [];
   const has = (type: "diameter" | "radius", r: number) => [...existing, ...out].some((d) => d.type === type && d.r !== undefined && same(d.r, r));
   for (const k of views) {
@@ -478,7 +485,8 @@ function circleSizes(projections: Projections, views: ViewKind[], existing: Dime
       if (!hole && has(type, c.r)) continue;
       // Leader pointing away from the middle of the view, so it ends up outside the part.
       const away = Math.atan2(c.cy - mid[1], c.cx - mid[0]);
-      const wanted = Math.hypot(c.cx - mid[0], c.cy - mid[1]) < 1e-6 ? 45 : Math.round((away * 180) / Math.PI);
+      // (A circle in the middle — a washer, a nut — leans away from the sides its view's rows of sizes go.)
+      const wanted = Math.hypot(c.cx - mid[0], c.cy - mid[1]) < 1e-6 ? centredLeader(k, third, shown) : Math.round((away * 180) / Math.PI);
       // Two sizes at one centre (a counterbore's rings, a hole and the round on its rim) mustn't print on top of each other.
       const near = [...existing, ...out].filter((d) => d.view === k && (d.type === "radius" || d.type === "diameter") && Math.hypot(d.a.at[0] - c.cx, d.a.at[1] - c.cy) < 1e-3).map((d) => d.angle ?? 45);
       const angle = clearAngle(wanted, near);

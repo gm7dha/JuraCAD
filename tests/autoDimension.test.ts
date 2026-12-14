@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { autoDimensions, autoDimensionSheet, chainFits, clearAngle, LEADER_APART, ORDINATE_PITCH, outlinePoints, spreadLabels } from "../src/drawing/autoDimension";
+import { autoDimensions, autoDimensionSheet, centredLeader, chainFits, rowSide, clearAngle, LEADER_APART, ORDINATE_PITCH, outlinePoints, spreadLabels } from "../src/drawing/autoDimension";
 import { measureDim, resolveDim } from "../src/drawing/dimensions";
 import type { ViewProjection } from "../src/kernel/protocol";
 
@@ -156,6 +156,17 @@ describe("auto dimension", () => {
     expect(dims.length).toBe(6);
     expect(chainFits([10, 20, 30, 50], 1)).toBe(true);
     expect(chainFits([10, 20, 30, 50], 0.4)).toBe(false);
+  });
+
+  it("leans a centred hole's callout away from the rows of sizes (up and left on a first-angle top view)", () => {
+    const shown = ["front", "top", "right", "iso"];
+    expect(rowSide("top", "v", false, shown)).toBe("right");
+    expect(rowSide("top", "h", false, shown)).toBe("below");
+    expect(centredLeader("top", false, shown)).toBe(135);
+    // A washer seen from the top: its hole's size points up-left, clear of the sizes to the right and below.
+    const washer = view("top", [[-8, -8], [8, -8], [8, 8], [-8, 8]], [{ cx: 0, cy: 0, r: 4, hidden: false, full: true }]);
+    const size = autoDimensions({ top: washer }, ["top"], [], 1, id).find((d) => d.type === "diameter")!;
+    expect(size.angle).toBe(centredLeader("top", false, ["top"]));
   });
 
   it("uses ordinate dimensions when there are many uneven positions", () => {
