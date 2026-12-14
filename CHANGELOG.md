@@ -8,6 +8,10 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.164 — A calmer 3D view
+- The 3D view is now drawn only when something changes, instead of non-stop. With nothing happening it uses no drawing time at all — kinder to laptops' batteries and iPads, and big sketches feel smoother.
+- Everything still follows at once: turning, zooming, hovering, editing, sketching and previews.
+
 ## v0.163 — Engine restart and polish
 - If the geometry engine stops part-way (for example out of memory), JuraCAD says your design is safe and offers "Restart the geometry engine", which rebuilds everything. A rebuild running for minutes offers the same.
 - iPad: the touch bar is one slim row instead of two rows over the model.
