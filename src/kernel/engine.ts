@@ -96,6 +96,8 @@ import { angleFromSquare, centreLine, clipPolyline, curveSegId, cutLength, edgeS
 import { builtInProfile, placedProfile, type ProfileShape } from "../model/frameProfiles";
 import type { FrameMemberInfo } from "../model/frameTypes";
 import { splitFaces } from "./splitFace";
+import { draftProblem, neutralDraft, partingDraft, sideFaces, tangentChain } from "./draftMore";
+import { draftNote } from "../model/draftDef";
 import { simplifyReport, type SimplifyLevel, type SimplifySummary } from "../model/simplify";
 import { edgesOf, facesOf, seamEdgeIds, shellsOf, solidsOf } from "./topology";
 export { seamEdgeIds };
@@ -4484,6 +4486,12 @@ export class GeometryEngine {
         if (err) featureErrors[feature.id] = err;
         continue;
       }
+      if (feature.type === "draft" && feature.draftDef) {
+        const r = this.applyDraftMore(feature);
+        if (r.error) featureErrors[feature.id] = r.error;
+        if (r.note) infoNotes[feature.id] = r.note;
+        continue;
+      }
       if (feature.type === "draft" || feature.type === "moveFace" || feature.type === "replaceFace" || feature.type === "deleteFace") {
         const err = this.applyFaceEdit(feature);
         if (err) featureErrors[feature.id] = err;
@@ -6373,6 +6381,100 @@ export class GeometryEngine {
       return describeError(e, "Couldn't cut the thread.");
     } finally {
       faces.forEach((f) => f.delete());
+    }
+  }
+
+  /**
+   * Draft with Onshape's further choices (`draftDef`): tangent propagation, every side face, Parting line
+   * (src/kernel/draftMore.ts). Older drafts (no draftDef) take applyFaceEdit as before.
+   */
+  private applyDraftMore(feature: Feature): { error: string | null; note: string | null } {
+    const def = feature.draftDef ?? {};
+    const fail = (error: string) => ({ error, note: null });
+    const { values, errors } = resolveParams(feature);
+    if (errors.angle) return fail(`Angle: ${errors.angle}`);
+    if (Math.abs(values.angle) < 1e-9) return fail("Enter an angle to taper by.");
+    if (Math.abs(values.angle) >= 45) return fail("The draft angle must be less than 45°.");
+    const picks = (feature.picks ?? []).filter((p) => p.ref.kind === "face");
+    const partIds = [...new Set(picks.map((p) => p.partId))];
+    if (partIds.length > 1) return fail("Draft works on one part at a time. Remove the faces picked on the other part.");
+    if (!picks.length && !def.allSides) return fail("Click the faces to change.");
+    const solids = this.parts.filter((p) => !p.surface);
+    const part = partIds.length ? this.parts.find((p) => p.id === partIds[0]) : def.part ? this.parts.find((p) => p.id === def.part) : solids[solids.length - 1];
+    if (!part) return fail(picks.length || def.part ? "The part these faces were on no longer exists. Edit this feature and pick the faces again." : "There's no part to draft yet.");
+    if (part.surface) return fail(`Draft works on solid parts; ${part.name} is a surface.`);
+    const parting = def.type === "parting";
+    const frame = planeFrame(feature.neutral ?? { kind: "default", name: "Top" });
+    const sign = !parting && feature.flipSide ? -1 : 1;
+    const pull: Vec3 = [frame.n[0] * sign, frame.n[1] * sign, frame.n[2] * sign];
+    const owned: Face[] = [];
+    try {
+      let picked: Face[];
+      try {
+        picked = picks.length ? findPickedFaces(part.shape, picks) : [];
+      } catch (e) {
+        return fail(describeError(e, "Couldn't find the picked faces."));
+      }
+      owned.push(...picked);
+      const chosen: Face[] = [...picked];
+      let sides = 0;
+      if (def.allSides) {
+        for (const f of sideFaces(part.shape, pull)) {
+          owned.push(f);
+          if (chosen.some((c) => c.isSame(f))) continue;
+          chosen.push(f);
+          sides++;
+        }
+        if (!chosen.length) return fail("No faces of the part run along the pull (square to the neutral plane), so there's nothing to taper.");
+      }
+      // Faces running smoothly on from these: OpenCascade always tapers them along with the picked ones.
+      const chain = tangentChain(part.shape, chosen);
+      owned.push(...chain);
+      const extra = chain.length - chosen.length;
+      if (!def.tangent && extra > 0)
+        return fail("The faces picked run smoothly into others (such as rounded edges), and a draft always takes those along. Tick “Tangent propagation”, or pick faces with sharp edges all round.");
+      const faces = def.tangent ? chain : chosen;
+      // A parting line's faces each lean their own way; checked against the pull either way up.
+      const problem = draftProblem(faces, pull, extra);
+      if (problem) return fail(problem);
+      let note: string | null;
+      let result: Shape3D;
+      try {
+        if (parting) {
+          const [lo, hi] = boundsOf(part.shape);
+          const centre: Vec3 = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
+          const size = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) + 10;
+          const r = partingDraft(part.shape, faces, frame, values.angle, centre, size);
+          result = r.shape;
+          note = draftNote({ picked: picked.length, tangent: def.tangent ? extra : 0, sides, above: r.above, below: r.below });
+        } else {
+          result = neutralDraft(part.shape, faces, frame, !!feature.flipSide, values.angle);
+          note = draftNote({ picked: picked.length, tangent: def.tangent ? extra : 0, sides });
+        }
+      } catch (e) {
+        return fail(describeError(e, "Couldn't apply this draft. Try a smaller angle, or other faces."));
+      }
+      const solids = solidsOf(result);
+      solids.forEach((x) => x.delete());
+      if (solids.length === 0 || !isValidSolid(result)) {
+        result.delete();
+        return fail("That would leave the part broken — try a smaller angle.");
+      }
+      part.shape.delete();
+      part.shape = result;
+      part.featureIds.push(feature.id);
+      return { error: null, note };
+    } finally {
+      const seen: Face[] = [];
+      for (const f of owned) {
+        if (seen.includes(f)) continue;
+        seen.push(f);
+        try {
+          f.delete();
+        } catch {
+          // already freed
+        }
+      }
     }
   }
 

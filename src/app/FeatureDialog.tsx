@@ -1,4 +1,5 @@
 import { BoundaryOptions, FaceBlendOptions } from "./BoundaryBlendOptions";
+import { DraftChoices } from "./DraftOptions";
 import { extrudeFaces, sameFace, withoutExtrudeFaces } from "../model/faceExtrude";
 import { acceptBlocker } from "../model/draftReady";
 import { FinalToggle } from "./FinalToggle";
@@ -357,9 +358,12 @@ function DraftOptions() {
   const planes = features.filter((f) => f.type === "plane");
   const frames = framesOf(features, undefined, built);
   const value = neutral.kind === "default" ? neutral.name : neutral.planeRef ? `plane:${neutral.planeRef}` : "face";
+  const parting = !ruled && draft.draftDef?.type === "parting";
   return (
+    <>
+    {!ruled && <DraftChoices />}
     <fieldset className="param-group">
-      <legend>{ruled ? "Square to" : "Neutral plane"}</legend>
+      <legend>{ruled ? "Square to" : parting ? "Parting line" : "Neutral plane"}</legend>
       <select
         className="full-select"
         aria-label={ruled ? "Plane the strips run square to" : "Neutral plane"}
@@ -385,13 +389,20 @@ function DraftOptions() {
         {value === "face" && <option value="face">{planeLabel(neutral)}</option>}
       </select>
       <p className="dialog-hint field-hint">
-        {ruled ? "The strips run straight out, square to this plane (or click a plane in the 3D view). Tilt leans them over, across the edge." : "The faces pivot where they meet this plane (or click a plane in the 3D view). Usually the base of the part."}
+        {ruled
+          ? "The strips run straight out, square to this plane (or click a plane in the 3D view). Tilt leans them over, across the edge."
+          : parting
+            ? "Where the mould splits: the part is cut along this plane (or click a plane or flat face in the 3D view), and the faces either side lean away from it."
+            : "The faces pivot where they meet this plane (or click a plane in the 3D view). Usually the base of the part."}
       </p>
-      <label className="check-row">
-        <input type="checkbox" checked={!!draft.flipSide} onChange={(e) => setDraftField({ flipSide: e.target.checked })} />
-        {ruled ? "Flip (sweep the other way)" : "Flip (pull out the other way)"}
-      </label>
+      {!parting && (
+        <label className="check-row">
+          <input type="checkbox" checked={!!draft.flipSide} onChange={(e) => setDraftField({ flipSide: e.target.checked })} />
+          {ruled ? "Flip (sweep the other way)" : "Flip (pull out the other way)"}
+        </label>
+      )}
     </fieldset>
+    </>
   );
 }
 

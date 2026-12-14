@@ -175,6 +175,8 @@ function usesOf(f: Feature): Uses {
   if (f.extrude?.faces?.length) lists.push({ what: "face it extrudes", many: "faces it extrudes", parts: f.extrude.faces.map((p) => p.partId) });
   needPart(f.extendTo?.target?.partId);
   needPart(f.transform?.partId);
+  // Draft every side face with no face picked: the part it drafts.
+  if (f.draftDef?.allSides) needPart(f.draftDef.part);
   // Split face's parts are its picks' (a list below).
   if (f.splitDef?.mode !== "face") {
     needPart(f.splitDef?.partId);

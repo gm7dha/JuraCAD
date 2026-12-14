@@ -33,6 +33,7 @@ import { allFeatures, MAIN_STUDIO } from "./studios";
 import { parseHiddenDatums } from "./visibility";
 import { parseVersions } from "./versions";
 import { parseLibraryInserts } from "../library/parse";
+import { NEW_DRAFT, parseDraftDef } from "./draftDef";
 import type { AreaPick } from "../sketch/areas";
 
 /**
@@ -182,6 +183,7 @@ export function createFeature(doc: JuraCADDocument, type: FeatureType, operation
   if (type === "draft") {
     feature.picks = [];
     feature.neutral = { kind: "default", name: "Top" };
+    feature.draftDef = { ...NEW_DRAFT };
   }
   if (type === "deletePart") feature.deleteParts = [];
   if (type === "composite") feature.compositeParts = [];
@@ -1006,6 +1008,10 @@ export function parseFeatures(list: unknown[], seen: Set<string>): Feature[] | n
     }
     if (feature.type === "draft" || feature.type === "ruled") feature.neutral = parsePlane(f.neutral) ?? { kind: "default", name: "Top" };
     if ((feature.type === "draft" || feature.type === "ruled") && f.flipSide === true) feature.flipSide = true;
+    if (feature.type === "draft") {
+      const dd = parseDraftDef(f.draftDef);
+      if (dd) feature.draftDef = dd;
+    }
     if (feature.type === "coil" && f.flipSide === true) feature.flipSide = true;
     if (feature.type === "shell" && f.hollow === true) feature.hollow = true;
     if ((feature.type === "shell" || feature.type === "chamfer") && f.flipSide === true) feature.flipSide = true;

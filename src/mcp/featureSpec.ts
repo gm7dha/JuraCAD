@@ -27,6 +27,7 @@ import type { Session } from "./session";
 import { buildSketch } from "./sketchShapes";
 import { applyConnector, applyPlane, basePlane, CONNECTOR_KEYS, PLANE_KEYS } from "./planeSpec";
 import { applyCurve, CURVE_KEYS } from "./curveSpec";
+import { NEW_DRAFT, withDraftDef } from "../model/draftDef";
 import { applyMeasured, MEASURED_KEYS } from "./measuredSpec";
 import { applyFrame, applyGusset, applyTrimFrame, FRAME_KEYS, GUSSET_KEYS, TRIM_KEYS } from "./frameSpec";
 import type { SketchData, SketchLine } from "../sketch/types";
@@ -60,6 +61,7 @@ export const FEATURE_KINDS = {
   boundary_surface: "boundary",
   face_blend: "faceBlend",
   move_face: "moveFace",
+  draft: "draft",
   scale_part: "transform",
   measured_variable: "variable",
   wrap: "wrap",
@@ -98,6 +100,7 @@ export const KIND_KEYS: Record<FeatureKind, string[]> = {
   boundary_surface: ["u", "v"],
   face_blend: ["part", "faces", "part2", "faces2", "radius", "flip1", "flip2", "trim"],
   move_face: ["part", "faces", "move", "distance", "angle", "direction", "axis", "flip"],
+  draft: ["part", "faces", "angle", "draft_type", "neutral", "offset", "pull_down", "tangent_propagation", "every_side_face"],
   scale_part: ["part", "scale", "about", "copy"],
   measured_variable: MEASURED_KEYS,
   wrap: ["part", "face", "sketch", "areas", "faces", "faces_part", "makes", "depth", "round", "along", "turn", "flip"],
@@ -1059,6 +1062,34 @@ export function applyFeature(f: Feature, kind: FeatureKind, a: Obj, ctx: SpecCon
         if (has(a, "angle")) throw new InputError(`"angle" is for "move": "rotate"; an ${mv.mode} moves the faces by a "distance".`);
         param(f, a, "distance", "distance", ctx, { required: !ctx.editing });
       }
+      break;
+    }
+
+    case "draft": {
+      // Onshape's Draft: Neutral plane (faces pivot where they meet it) or Parting line (split by the plane, each side
+      // tapered away from it); tangent propagation (on for new drafts); every side face along the pull.
+      let dd = { ...(f.draftDef ?? (ctx.editing ? {} : NEW_DRAFT)) };
+      if (has(a, "draft_type")) dd = withDraftDef(dd, { type: oneOf(a.draft_type, ["neutral_plane", "parting_line"] as const, "draft_type") === "parting_line" ? "parting" : "neutral" });
+      if (has(a, "tangent_propagation")) dd.tangent = bool(a.tangent_propagation, "tangent_propagation");
+      if (has(a, "every_side_face")) dd = withDraftDef(dd, { allSides: bool(a.every_side_face, "every_side_face") });
+      if (!ctx.editing && !has(a, "faces") && !dd.allSides) throw new InputError('Give "faces" (the side faces to taper, see list_faces), or "every_side_face": true.');
+      const wantFaces = has(a, "faces") || (!ctx.editing && !dd.allSides);
+      if (wantFaces) {
+        const part = ctx.session.part(ctx.parts, has(a, "part") ? a.part : (f.picks?.[0]?.partId ?? undefined), "part");
+        f.picks = pickFaces(part, list(a.faces, "faces", { allowEmpty: !!dd.allSides }), "faces");
+      } else if (dd.allSides && (has(a, "part") || !ctx.editing)) {
+        if (!ctx.editing) f.picks = [];
+        dd = withDraftDef(dd, { part: ctx.session.part(ctx.parts, has(a, "part") ? a.part : undefined, "part").id });
+      }
+      if (!(f.picks ?? []).length && !dd.allSides) throw new InputError('Give "faces" (the side faces to taper, see list_faces), or "every_side_face": true.');
+      if (has(a, "neutral") || has(a, "offset") || !ctx.editing) f.neutral = namedPlane(has(a, "neutral") ? a.neutral : "Top", a.offset, ctx, "neutral");
+      if (has(a, "pull_down")) {
+        if (dd.type === "parting") throw new InputError('"pull_down" is for a neutral plane draft; a parting line tapers both ways from the plane.');
+        f.flipSide = bool(a.pull_down, "pull_down") || undefined;
+      }
+      if (!f.flipSide) delete f.flipSide;
+      f.draftDef = dd;
+      param(f, a, "angle", "angle", ctx, { unit: "°", required: !ctx.editing });
       break;
     }
 
