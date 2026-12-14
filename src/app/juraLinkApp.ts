@@ -4,7 +4,8 @@
  * JuraCUT, which puts them on its bed.
  */
 import { useStore } from "../model/store";
-import { APP_LABEL, LINK_CHANNEL, LinkEnd, puzzleBaseText, siblingUrl, type ChannelLike, type Parcel, type PuzzleBaseInfo, type Received } from "../link/juraLink";
+import { APP_LABEL, LINK_CHANNEL, LinkEnd, puzzleBaseText, readDepthBands, siblingUrl, type ChannelLike, type Parcel, type PuzzleBaseInfo, type Received } from "../link/juraLink";
+import { openLochModel } from "./lochModelState";
 
 let link: LinkEnd | null = null;
 let opened: string | null | undefined;
@@ -28,6 +29,13 @@ function randomId(): string {
 }
 
 export function receiveParcel(p: Parcel): Received {
+  // A loch's depths from JuraCUT's Loch depths: the Loch depth model window opens with them.
+  if (p.kind === "depth-bands") {
+    const loch = readDepthBands(p.content);
+    if (!loch) return { ok: false, message: "JuraCAD couldn't read the loch's depths." };
+    openLochModel(loch);
+    return { ok: true, message: `JuraCAD's Loch depth model is open with ${loch.name}'s ${loch.bands.length} ${loch.bands.length === 1 ? "depth" : "depths"}.` };
+  }
   if (p.kind !== "dxf") return { ok: false, message: `JuraCAD takes designs from ${APP_LABEL[p.from]} as DXF.` };
   return useStore.getState().addLinkedSketch(p.name, p.content);
 }
