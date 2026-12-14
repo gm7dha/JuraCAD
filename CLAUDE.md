@@ -3034,6 +3034,15 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   then a download. Save as is the same thing. JuraCUT got the same change (its v0.66).
 - Light/dark: `src/app/theme.ts` sets `data-theme` on <html> (plane labels in the 3D view: SceneManager's `setPlaneLabelTheme`, a lighter orange on dark) (CSS variables in styles.css; use variables, not
   fixed colours, for anything outside the drawing paper) and `store.theme` (the viewport recolours sketches).
+- Render on demand (the 3D view): `SceneManager`'s rAF loop runs every frame but only draws (plus the per-frame work: label/triad
+  sizes, `placeManipLabel`, `controller.zoomed`, frame listeners such as SketchOverlay's label placement) when `dirty`. Marked
+  dirty by: EVERY SceneManager prototype method called outside a frame (wrapped at the end of SceneManager.ts — so any new
+  setter is covered automatically; `touched`), `requestRender()`, any camera change (`cameraNow` compared with the last drawn),
+  OrbitControls `change`, a running camera animation, `pendingMove`, pointer/wheel/touch events on the view's container and
+  window keys/resize/focus/visibility (`wakeEvents`), a sketch picture's texture loading (`SketchLayer.onChange`), any main-store
+  change (Viewport's `useStore.subscribe`), and every SketchOverlay render. Something drawn that changes by another route must
+  call `requestRender()`. `framesDrawn` counts frames; the smoke test checks the view draws nothing at rest and redraws after an
+  orbit and a hover.
 - Offline/installable: `public/manifest.webmanifest` + `public/sw.js` (registered in main.tsx, production only);
   bump `CACHE` in sw.js if its caching rules change.
 - Versions: bump `version` in package.json and add a CHANGELOG.md entry (with the merge commit) at the end of each

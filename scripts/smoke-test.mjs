@@ -272,6 +272,49 @@ try {
     await page.evaluate(() => window.juracadViewport.current.setView("iso", false));
   }
 
+  step = "the 3D view rests when nothing changes, and still updates";
+  {
+    // Drawn on demand: with nothing happening no frames are drawn; an orbit drag and a hover draw it again.
+    const vp = await page.locator(".viewport").boundingBox();
+    const frames = () => page.evaluate(() => window.juracadViewport.current.framesDrawn);
+    const canvasShot = () => page.screenshot({ clip: { x: vp.x, y: vp.y, width: vp.width, height: vp.height } });
+    const waitIdle = async (what) => {
+      // (A rebuild or a status message may still be settling: wait for a quiet second, up to 15 s.)
+      const until = Date.now() + 15_000;
+      for (;;) {
+        const a = await frames();
+        await page.waitForTimeout(1000);
+        const b = await frames();
+        if (b === a) return;
+        if (Date.now() > until) throw new Error(`the 3D view kept redrawing with nothing happening (${what}): ${b - a} frames in a second`);
+      }
+    };
+    await page.mouse.move(vp.x + 30, vp.y + vp.height - 30);
+    await waitIdle("at rest");
+    const before = await frames();
+    const still = await canvasShot();
+    const cx = vp.x + vp.width * 0.5;
+    const cy = vp.y + vp.height * 0.5;
+    await page.mouse.move(cx - 60, cy + vp.height * 0.3);
+    await page.mouse.down({ button: "right" });
+    for (let i = 1; i <= 6; i++) await page.mouse.move(cx - 60 + 10 * i, cy + vp.height * 0.3);
+    await page.mouse.up({ button: "right" });
+    await page.waitForTimeout(300);
+    if (!((await frames()) > before)) throw new Error("orbiting didn't redraw the 3D view");
+    if ((await canvasShot()).equals(still)) throw new Error("the 3D view looks the same after orbiting it");
+    await page.evaluate(() => window.juracadViewport.current.setView("iso", false));
+    await page.mouse.move(vp.x + 30, vp.y + vp.height - 30);
+    await waitIdle("after orbiting");
+    const unhovered = await canvasShot();
+    const hoverFrames = await frames();
+    await page.mouse.move(vp.x + vp.width * 0.5, vp.y + vp.height * 0.55);
+    await page.waitForTimeout(400);
+    if (!((await frames()) > hoverFrames)) throw new Error("hovering a face didn't redraw the 3D view");
+    if ((await canvasShot()).equals(unhovered)) throw new Error("hovering a face didn't light it up on screen");
+    await waitIdle("hovering a face");
+    console.log(`  idle view: no frames drawn at rest; ${(await frames()) - before} frames for an orbit and a hover`);
+  }
+
   step = "hovering and selecting a face";
   const box = await page.locator(".viewport").boundingBox();
   await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.55);
