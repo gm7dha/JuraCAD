@@ -16,6 +16,7 @@ import { GDT_CHARACTERISTICS, nextDatumLetter } from "../drawing/symbols";
 import { newId } from "../model/document";
 import { studiosOf } from "../model/studios";
 import { cutListNote, NO_MEMBERS } from "../drawing/cutListTable";
+import { bendTableLines, hasFlatView, withBendTable } from "../drawing/bendTable";
 import type { Drawing, DrawingNote, DrawingSymbol, GdtCharacteristic } from "../model/types";
 import { amount, bool, InputError, list, noExtras, object, oneOf, text } from "./args";
 import { assembliesOf } from "./assemblyTools";
@@ -113,15 +114,38 @@ export const DRAWING_EXTRA_TOOLS: ToolDef[] = [
     name: "add_drawing_note",
     title: "Add a note or symbol to a drawing",
     description:
-      `Add a note or a drawing symbol to a sheet. "text": a note (several lines with \\n). "symbol": {"kind": "datum", "letter": "A"} (a datum feature symbol; letter default the next free one), {"kind": "gdt", "characteristic": one of ${CHARACTERISTICS.join(", ")}, "tolerance": 0.05, "diameter": true for a round zone, "datums": ["A", "B"]} (a geometric tolerance frame), or {"kind": "finish", "ra": 1.6, "machined": true} (a surface finish mark). "cut_list": true puts a Cut list table instead — the frame members' lengths (item, how many, profile, length, end cuts and the total per profile), kept up to date; it lists the sheet's part's Part Studio or the sheet's assembly, or "studio" (a Part Studio name). One per sheet. "pointing_at": {"view": "front", "point": [x, y, z]} draws a leader to that point (a model point seen from the view, or [across, up] in the view's own mm; symbols usually have one). "at": [x, y] where it goes, in sheet mm from the paper's bottom-left corner (its top-left corner for a note); default a little up and right of what it points at, or bottom-left of the sheet. Weld symbols aren't in JuraCAD yet.`,
+      `Add a note or a drawing symbol to a sheet. "text": a note (several lines with \\n). "symbol": {"kind": "datum", "letter": "A"} (a datum feature symbol; letter default the next free one), {"kind": "gdt", "characteristic": one of ${CHARACTERISTICS.join(", ")}, "tolerance": 0.05, "diameter": true for a round zone, "datums": ["A", "B"]} (a geometric tolerance frame), or {"kind": "finish", "ra": 1.6, "machined": true} (a surface finish mark). "cut_list": true puts a Cut list table instead — the frame members' lengths (item, how many, profile, length, end cuts and the total per profile), kept up to date; it lists the sheet's part's Part Studio or the sheet's assembly, or "studio" (a Part Studio name). One per sheet. "bend_table": true puts a Bend table on a sheet with a flat pattern view ("flat"): each bend line labelled B1, B2… and listed with its direction (up/down), angle, inside radius, K-factor and bend allowance; "at" moves its top-left corner (default above the title block); "bend_table": false takes it off. "pointing_at": {"view": "front", "point": [x, y, z]} draws a leader to that point (a model point seen from the view, or [across, up] in the view's own mm; symbols usually have one). "at": [x, y] where it goes, in sheet mm from the paper's bottom-left corner (its top-left corner for a note); default a little up and right of what it points at, or bottom-left of the sheet. Weld symbols aren't in JuraCAD yet.`,
     inputSchema: {
       type: "object",
-      properties: { drawing: DRAWING_REF, sheet: SHEET_REF, text: { type: "string" }, symbol: { type: "object" }, cut_list: { type: "boolean" }, studio: { type: "string" }, pointing_at: { type: "object" }, at: { type: "array", items: {} } },
+      properties: { drawing: DRAWING_REF, sheet: SHEET_REF, text: { type: "string" }, symbol: { type: "object" }, cut_list: { type: "boolean" }, bend_table: { type: "boolean" }, studio: { type: "string" }, pointing_at: { type: "object" }, at: { type: "array", items: {} } },
     },
     run: async (s, a) => {
-      noExtras(a, ["drawing", "sheet", "text", "symbol", "cut_list", "studio", "pointing_at", "at"], "add_drawing_note");
+      noExtras(a, ["drawing", "sheet", "text", "symbol", "cut_list", "bend_table", "studio", "pointing_at", "at"], "add_drawing_note");
       const d = findDrawing(s, a.drawing);
       const pageId = pageIdFor(d, a.sheet);
+      if (a.bend_table !== undefined) {
+        if (a.text !== undefined || a.symbol !== undefined || a.pointing_at !== undefined || a.cut_list !== undefined || a.studio !== undefined) throw new InputError('A bend table is a table on its own: leave out "text", "symbol", "cut_list", "studio" and "pointing_at".');
+        const on = bool(a.bend_table, "bend_table");
+        const page = pageOf(d, pageId);
+        if (!on) {
+          if (!page.bendTable) throw new InputError("That sheet has no bend table. Nothing was changed.");
+          const changed = changePage(d, pageId, (p) => withBendTable(p, false));
+          await commitDrawing(s, updateDrawing(s.doc, d.id, () => changed), changed, pageId, "take it off");
+          return say("Took the bend table off the sheet (the flat pattern view lists its bends under its name again).");
+        }
+        if (!hasFlatView(page)) throw new InputError('That sheet has no flat pattern view to list the bends of. Add one first with edit_drawing "views" including "flat" (sheet metal parts only).');
+        let at: P2 | undefined;
+        if (a.at !== undefined) {
+          const [W, H] = SHEETS[page.sheet];
+          if (!Array.isArray(a.at) || a.at.length !== 2) throw new InputError("at should be [x, y] in sheet mm from the paper's bottom-left corner (the table's top-left corner), e.g. [20, 180].");
+          at = [round1(amount(a.at[0], "at[0]", s.scope()).value), round1(amount(a.at[1], "at[1]", s.scope()).value)];
+          if (at[0] < 0 || at[0] > W || at[1] < 0 || at[1] > H) throw new InputError(`at (${at.join(", ")}) is off the paper: ${page.sheet} is ${W} × ${H} mm.`);
+        }
+        const changed = changePage(d, pageId, (p) => ({ ...withBendTable(p, true), ...(at ? { bendTableAt: at } : {}) }));
+        const sh = await commitDrawing(s, updateDrawing(s.doc, d.id, () => changed), changed, pageId, "add it");
+        const lines = bendTableLines(sh.page, sh.projections, s.doc.units === "in" ? "in" : "mm");
+        return say(lines.length ? `Added a bend table${at ? ` at (${at.join(", ")})` : " above the title block"}: ${lines.length} bend${lines.length === 1 ? "" : "s"}.` : "Added a bend table, but the flat pattern has no bends yet.", ...lines.map((l) => `- ${l}`), "Look at the sheet with view_drawing.");
+      }
       if (a.cut_list !== undefined && bool(a.cut_list, "cut_list")) {
         if (a.text !== undefined || a.symbol !== undefined || a.pointing_at !== undefined) throw new InputError('A cut list is a table on its own: leave out "text", "symbol" and "pointing_at".');
         const page = pageOf(d, pageId);

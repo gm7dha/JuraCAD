@@ -432,6 +432,8 @@ export function parseDrawings(raw: unknown): Drawing[] {
       ...(r.tangentEdges === false ? { tangentEdges: false } : {}),
       ...parseFit(r.fit),
       ...(Array.isArray(r.holeTableAt) && r.holeTableAt.length === 2 && r.holeTableAt.every(num) ? { holeTableAt: r.holeTableAt as [number, number] } : {}),
+      ...(r.bendTable === true ? { bendTable: true as const } : {}),
+      ...(Array.isArray(r.bendTableAt) && r.bendTableAt.length === 2 && r.bendTableAt.every(num) ? { bendTableAt: r.bendTableAt as [number, number] } : {}),
       ...(r.standard === "ansi" ? { standard: "ansi" as const } : {}),
       ...(r.decimalComma === true ? { decimalComma: true as const } : {}),
       ...parseFields(r.fields),

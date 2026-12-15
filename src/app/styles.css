@@ -3683,6 +3683,25 @@ kbd {
   object-fit: contain;
 }
 
+/* The flat pattern window's list of bends (as a drawing's bend table). */
+.bend-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  margin: 8px 0;
+}
+
+.bend-table th,
+.bend-table td {
+  border: 1px solid var(--line);
+  padding: 3px 6px;
+  text-align: center;
+}
+
+.bend-table th {
+  font-weight: 600;
+}
+
 .text-button.inline-link {
   display: inline;
   padding: 0;
@@ -5391,4 +5410,40 @@ kbd {
 
 .shortcut-sheet .shortcut-table td:first-child {
   width: 36%;
+}
+
+/* Loch depth model (LochModelDialog.tsx). */
+.loch-model-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 360px;
+  max-height: 62vh;
+  padding: 12px;
+  background: var(--subtle);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.loch-model-preview svg {
+  width: 100%;
+  max-height: calc(62vh - 24px);
+}
+.loch-model-parts {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  display: grid;
+  gap: 6px;
+}
+.loch-model-parts li {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+.loch-model-swatch {
+  width: 22px;
+  height: 16px;
+  border-radius: 3px;
+  border: 1px solid var(--line);
 }

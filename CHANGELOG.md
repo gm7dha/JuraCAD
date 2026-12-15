@@ -8,12 +8,26 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
-## v0.168 — Exploded views along the mates
+## v0.170 — Bend table
+- Sheet metal drawings can have a **bend table**: each bend line on the flat pattern is labelled B1, B2… and listed with its direction, angle, inside radius, K-factor and bend allowance. Add it from the drawing toolbar; drag it anywhere; it's in PDF, SVG and DXF.
+- The Part Studio's **Flat pattern** window lists the same bends and labels them on the picture.
+- Claude can add or remove the bend table on a drawing.
+
+## v0.169 — Loch depth model
+
+- New: **Loch depth model**, which opens when JuraCUT's new Loch depths window sends a loch (traced from the
+  Bathymetrical Survey's charts, Murray & Pullar 1897–1909). The loch is sunk into a block, one step per depth on the
+  chart — every step the same height, or in proportion to the real depths down to the deepest point — with a floor
+  under the deepest and land round the edge you can set.
+- Every depth is its own part with its own AMS slot (the land on slot 1, then pale to dark blues), so Bambu Studio
+  prints each depth in its own colour straight away. "Save the model (.3mf)" gives the file; pick one AMS or two.
+
+## v0.168 — Exploded views along the mates · commit `2e5bfa4`
 - The exploded view now slides mated parts apart along their mates, like Onshape: a nut and washer come off the end of their bolt, a lid lifts straight off its box. Saved explode steps are unchanged.
 - Making a mate on a thin face or a small part now picks the face — a corner is only picked when the pointer is right on it.
 - Balloon leader lines on drawings no longer cross each other.
 
-## v0.167 — Rebuild status, quieter measuring, shortcut sheet
+## v0.167 — Rebuild status, quieter measuring, shortcut sheet · commit `a5912cd`
 - A rebuild that takes a while shows a small "Rebuilding…" spinner over the view; when nothing needed rebuilding the corner says "Up to date".
 - Assemblies: picking a copy shows a one-line Measure chip instead of a big box (click it for the rest).
 - Library sketches made for the laser say "This sketch is for Export for laser" instead of "Under-defined" / "No closed shapes yet".

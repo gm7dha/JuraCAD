@@ -705,7 +705,15 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   automatic place if at the new size it would cover another view or leave the border, `viewClear`). Dimension arrows: `Dimension.arrows`
   / `Drawing.dimArrows` ("inside"/"outside"; missing = automatic, drawn exactly as before; Outside adds `ARROW_LEADER` lines; lengths,
   diameters and radii only — `ARROWABLE`), flipped from the panel or by right-clicking the number — decided on button-up, `rightClickFlip` in select.ts, as macOS sends contextmenu on button-down; at a chosen sheet scale `SheetLayout.offSheet` lists views off the paper or on the title block, `offSheetMessage`; the hole table wraps into columns
-  when long (`holeTableShape`) or sits where it was dragged (`holeTableAt`). Dragging a dimension by its number (anywhere on its text: `dimTextOutlines` in select.ts) keeps
+  when long (`holeTableShape`) or sits where it was dragged (`holeTableAt`). Bend table (Onshape's): `Drawing.bendTable`/`bendTableAt` (page fields;
+  missing = the old list under the flat view, byte for byte); pure `src/drawing/bendTable.ts` (`bendTableView` = the sheet's own
+  "flat", else the first flat@ view with bends; `bendRows`/`flatBendRows`, `bendCells` — BEND/DIRECTION/ANGLE/RADIUS/K-FACTOR/
+  ALLOWANCE, lengths in the design's unit; `withBendTable`, `bendTableLines` for Claude); FlatPatternData/ViewProjection bends carry
+  `allowance` (Bend.allowance) and the view's `k`; layoutAt sets `bendList: false` on that view (no list, labels B1… stay), the table
+  sits above the hole table (`bendTableShape` = the hole table's wrapping, `BEND_BLOCK_W` 110), `SheetLayout.bendTable` for dragging
+  (DrawingUI `tableDrag.which`). Toolbar "Bend table" (`addBendTable`), panel tick; the Part Studio's flat pattern window lists the
+  same rows (`.bend-table`, preview labelled — `flatPrims(…, {labels})`, saved files unlabelled). Claude: add_drawing_note
+  `bend_table` true/false (+ `at`), describe_drawing lists it. Tests: bendTable (pure), engineBendTable, mcpBendTable. Dragging a dimension by its number (anywhere on its text: `dimTextOutlines` in select.ts) keeps
   the number under the pointer (`dragDimensionLabel`): lengths — across moves the line (`offset`), along slides the number
   (`textAlong`; past an extension line the line carries on to it), Shift lifts it off (`textAcross`); diameters/radii — the
   number goes anywhere, inside the circle too (`Dimension.textAt`, model mm from the centre; `circleLeader`; `angle`/`offset`
@@ -1972,6 +1980,21 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   into a new sketch "From JuraCUT: <name>" on Top at the end of the Part Studio on show, or a new studio from an assembly or
   drawing; refused while a feature/sketch is open or an old version shown). Tests: tests/juraLink, tests/linkReceive; the smoke
   test's laser step plays a JuraCUT tab both ways.
+- Loch depth model (v0.169, the owner's wish, with JuraCUT's v1.0 Loch depths: lochs from the Murray & Pullar
+  Bathymetrical Survey, NLS, CC-BY — keep the credit): juraLink.ts parcel kind "depth-bands" (`DepthBandsInfo`: name, units
+  ft|m, bands shallowest first, each the water at least that deep as rings — outsides anticlockwise, islands clockwise —
+  nested; `readDepthBands` checks it) → `receiveParcel` → `src/app/lochModelState.ts` `openLochModel` →
+  `src/app/LochModelDialog.tsx` (always mounted in App, shows while a loch is set; not behind the map lock, as JuraCUT's
+  sender is). Pure `src/terrain/lochModel.ts`: `lochModel(info, spec)` — the block = band 0's box + `margin`; terrace k at
+  band k+1's depth (the last at `deepest`, else a step past the last band), steps "equal" (`step`) or "depth" (in
+  proportion, `relief` mm at `deepest`; < 0.2 mm warned); built as stacked SLABS, each a part: base = the block to the
+  deepest terrace, then per shallower terrace the block less band k+1's water (`regionPolygons`: one band's rings + the
+  frame, outline/hole by nesting depth, so rings never cross), then the land — a slab's top shows only as its own
+  terrace, = a filament change at that height. `prism` (triangulate.ts top/bottom + walls; closed, faces out),
+  `meshVolume`, `filamentFor` (land slot 1, terraces on the other slots in turn), `lochModelFiles`/`lochModel3mf` (one
+  object of parts, extruder per part in model_settings.config, centred on a 256 mm plate). Tests: tests/lochModel
+  (closed parts, volumes = the stepped shape exactly, proportional tops, nesting, 3MF, a parcel read back); the smoke
+  test's laser step sends a pretend loch and saves the 3MF.
 - **Laser designs are shared with JuraCUT** (github.com/gm7dha/JuraCUT, the owner's laser design-and-cut app; the owner's
   standing wish): every laser design here (`category: "laser"`) has a JuraCUT twin with the same id, name, heading, icon,
   inputs and maths (JuraCUT's `src/library/`, numbers instead of `Ex`, flat Items instead of sketches). When a laser design is

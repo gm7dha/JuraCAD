@@ -5,6 +5,7 @@
 import { putShortening, removeShortening, withShortenings } from "../drawing/shorten";
 import { additive, addHeld, shiftHeld } from "../viewport/touchKeys";
 import { dimTextOutlines, itemsInBox, rightClickFlip, toggled } from "../drawing/select";
+import { withBendTable } from "../drawing/bendTable";
 import { guardZoom, sheetWheelFactor, SHEET_MIN_WIDTH, zoomBox } from "../viewport/zoomGuard";
 import { eventTime, GestureTracker, gestureOptions, type Gesture } from "../viewport/gestures";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
@@ -27,7 +28,7 @@ import { activeDrawing, partsInStudio, useLengthUnit, useStore } from "../model/
 import { fromUnit, lengthNumber } from "../model/units";
 import { studiosOf } from "../model/studios";
 import { cropRel, MAX_CROP_POINTS, withoutCrop } from "../drawing/crop";
-import { addCutListTable, CropsList, DrawingStyleFields, pickCsvTable, TemplatesSection, TitleFieldsEditor } from "./DrawingExtrasPanel";
+import { addBendTable, addCutListTable, CropsList, DrawingStyleFields, pickCsvTable, TemplatesSection, TitleFieldsEditor } from "./DrawingExtrasPanel";
 import type { ViewCrop } from "../model/types";
 import type { Shortening, BreakOut, DetailView, Dimension, Drawing, DrawingNote, DrawingRevision, DrawingSymbol, GdtCharacteristic, JuraCADDocument, SectionCut, ViewHost } from "../model/types";
 import { addSection, breakOutRequests, hostKindOf, missedSections, viewKey, putBreakOut, removeBreakOut, removeSection, SECTION_HOSTS, sectionRequests, toRel, updateSection } from "../drawing/sections";
@@ -434,6 +435,7 @@ export function DrawingToolbar() {
         />
         <ToolButton label="Table" icon={<Icons.Table />} onClick={() => pickCsvTable(changeShownPage)} title="Table from a CSV file — put a table (a parts list, a cut list, sizes…) saved from a spreadsheet on the sheet. Drag it to move it; Delete removes it" />
         <ToolButton label="Cut list" icon={<Icons.Table />} onClick={() => addCutListTable(changeShownPage)} title="Cut list — a table of the frame members' lengths (profile, length, end cuts, how many), from the sheet's Part Studio or assembly, kept up to date. Drag it to move it; Delete removes it" />
+        <ToolButton label="Bend table" icon={<Icons.Table />} onClick={() => addBendTable(changeShownPage)} title="Bend table — label each bend line on the flat pattern view (B1, B2…) and list its direction, angle, inside radius, K-factor and bend allowance. Drag it to move it" />
         <ToolGroupButton
           id="drawing-views"
           name="section"
@@ -1128,6 +1130,26 @@ export function DrawingPanel({ drawing: whole }: { drawing: Drawing }) {
             />
             Hole table
           </label>
+          {(drawing.bendTable || drawing.views.some((v) => v.kind === "flat")) && (
+            <label className="check-row" title="Label each bend line on the flat pattern view (B1, B2…) and list its direction, angle, inside radius, K-factor and bend allowance in a table">
+              <input type="checkbox" checked={drawing.bendTable === true} onChange={(e) => change((d) => withBendTable(d, e.target.checked))} />
+              Bend table
+            </label>
+          )}
+          {drawing.bendTable && (
+            <p className="panel-hint">
+              {drawing.bendTableAt ? (
+                <>
+                  Drag the table to move it.{" "}
+                  <button type="button" className="text-button small-text" onClick={() => change((d) => (({ bendTableAt: _at, ...rest }) => rest)(d))}>
+                    Put it back above the title block
+                  </button>
+                </>
+              ) : (
+                "Drag the bend table anywhere on the sheet to give the views its room."
+              )}
+            </p>
+          )}
           {drawing.holeTable && (
             <p className="panel-hint">
               {drawing.holeTableAt ? (
@@ -1683,7 +1705,7 @@ export function DrawingSheet({ drawing: whole }: { drawing: Drawing }) {
   // A dimension being dragged by its number: what's changing, and how far its label point is from the pointer (so the number doesn't jump).
   const [dimDrag, setDimDrag] = useState<{ id: string; patch: DimPatch; grab: P2 } | null>(null);
   /** The hole table being dragged: where the pointer started, and its top-left corner then and now. */
-  const [tableDrag, setTableDrag] = useState<{ start: P2; from: P2; at: P2 } | null>(null);
+  const [tableDrag, setTableDrag] = useState<{ start: P2; from: P2; at: P2; which?: "bend" } | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   /** A note being dragged: where the pointer started and where the note was. */
   const [noteDrag, setNoteDrag] = useState<{ id: string; start: P2; from: P2; at: P2 } | null>(null);
@@ -2435,10 +2457,11 @@ export function DrawingSheet({ drawing: whole }: { drawing: Drawing }) {
       }
     }
     if (tableDrag) {
-      const { at, from } = tableDrag;
+      const { at, from, which } = tableDrag;
       setTableDrag(null);
       // (The views then get the room the table had: they're laid out again.)
-      if (Math.hypot(at[0] - from[0], at[1] - from[1]) > 0.5) change((d) => ({ ...d, holeTableAt: [Math.round(at[0] * 10) / 10, Math.round(at[1] * 10) / 10] }));
+      const spot: P2 = [Math.round(at[0] * 10) / 10, Math.round(at[1] * 10) / 10];
+      if (Math.hypot(at[0] - from[0], at[1] - from[1]) > 0.5) change((d) => (which === "bend" ? { ...d, bendTableAt: spot } : { ...d, holeTableAt: spot }));
     }
     if (dimDrag) {
       const { id, patch } = dimDrag;
@@ -2718,16 +2741,30 @@ export function DrawingSheet({ drawing: whole }: { drawing: Drawing }) {
             <title>Drag the hole table anywhere on the sheet (the views then use the room it leaves)</title>
           </rect>
         )}
-        {tableDrag && layout?.holeTable && (
+        {tool === "select" && layout?.bendTable && (
           <rect
-            className="drawing-cut-preview"
-            fill="none"
-            x={tableDrag.at[0]}
-            y={H - tableDrag.at[1]}
-            width={layout.holeTable.box[2] - layout.holeTable.box[0]}
-            height={layout.holeTable.box[3] - layout.holeTable.box[1]}
-          />
+            className="drawing-note-handle"
+            x={layout.bendTable.box[0] - 1}
+            y={H - layout.bendTable.box[3] - 1}
+            width={layout.bendTable.box[2] - layout.bendTable.box[0] + 2}
+            height={layout.bendTable.box[3] - layout.bendTable.box[1] + 2}
+            data-testid="bend-table"
+            onPointerDown={(e) => {
+              if (e.button !== 0 || !layout.bendTable || useStore.getState().refuseReadOnly()) return;
+              e.stopPropagation();
+              (e.target as Element).setPointerCapture(e.pointerId);
+              const corner: P2 = [layout.bendTable.box[0], layout.bendTable.box[3]];
+              setTableDrag({ start: toSheet(e), from: corner, at: corner, which: "bend" });
+            }}
+          >
+            <title>Drag the bend table anywhere on the sheet (the views then use the room it leaves)</title>
+          </rect>
         )}
+        {tableDrag &&
+          (() => {
+            const t = tableDrag.which === "bend" ? layout?.bendTable : layout?.holeTable;
+            return t ? <rect className="drawing-cut-preview" fill="none" x={tableDrag.at[0]} y={H - tableDrag.at[1]} width={t.box[2] - t.box[0]} height={t.box[3] - t.box[1]} /> : null;
+          })()}
         {tool === "select" &&
           layout?.dims.map((d) => {
             const onPointerDown = (e: ReactPointerEvent<SVGElement>) => {
@@ -2856,6 +2893,9 @@ export function DrawingSheet({ drawing: whole }: { drawing: Drawing }) {
         ))}
       {!layout?.tooBig && layout?.holeTable?.tall && !drawing.holeTableAt && (
         <div className="drawing-message warn">The hole table is long for this sheet. Try a bigger sheet, or drag the table out of the way.</div>
+      )}
+      {!layout?.tooBig && layout?.bendTable?.tall && !drawing.bendTableAt && (
+        <div className="drawing-message warn">The bend table is long for this sheet. Try a bigger sheet, or drag the table out of the way.</div>
       )}
       <div className="drawing-sheet-tabs" role="tablist" aria-label="Sheets">
         {pageIds(whole).map((id, i) => (

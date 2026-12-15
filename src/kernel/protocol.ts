@@ -68,7 +68,9 @@ export interface ViewProjection {
   /** Broken-out cuts on this view: each one's outline (x0, y0, x1, y1…, closed). */
   breakLines?: number[][];
   /** Flat pattern views: the bends, each a line across the pattern (x0, y0, x1, y1), its angle (degrees), inside radius, and whether it bends up. */
-  bends?: { line: [number, number, number, number]; angle: number; radius: number; up: boolean }[];
+  bends?: { line: [number, number, number, number]; angle: number; radius: number; up: boolean; k?: number; allowance?: number }[];
+  /** Flat pattern views on a sheet with a bend table: false = no list of the bends under the view's name (the table has them). Drawing only. */
+  bendList?: false;
   /** Detail views: anything drawn on the view is kept inside this circle (centre x, y and radius, view mm). */
   clipCircle?: [number, number, number];
   /** Shortened views: bands taken out of the middle (added by the drawing, not the engine). */
@@ -188,7 +190,8 @@ export interface FlatPatternData {
   outline: [number, number][];
   holes: [number, number][][];
   bendLines: [[number, number], [number, number]][];
-  bends: { line: [[number, number], [number, number]]; angle: number; radius: number; up: boolean }[];
+  /** `allowance`: the strip's width in the flat (mm), angle × (radius + K-factor × thickness); missing on older results. */
+  bends: { line: [[number, number], [number, number]]; angle: number; radius: number; up: boolean; allowance?: number }[];
   /** Cuts made in the part after it was a sheet (holes, notches…), as line pieces. */
   cuts?: [[number, number], [number, number]][];
   /** When present (sheets with tabs), every line to cut — outline, holes and cuts — instead of `outline`, `holes` and `cuts`. */
