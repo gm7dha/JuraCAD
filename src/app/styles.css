@@ -1732,6 +1732,103 @@ kbd {
   flex-shrink: 0;
 }
 
+/* Strength check panel (same place as the 3D print panel). */
+.strength-panel {
+  width: 310px;
+  max-height: calc(100% - 194px - var(--touch-bar-room, 0px));
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.strength-panel > * {
+  flex-shrink: 0;
+}
+
+.strength-panel p {
+  margin: 0;
+}
+
+.strength-faces {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 6px;
+}
+
+.strength-faces-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.strength-faces-buttons {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.strength-amount {
+  display: flex;
+  gap: 4px;
+}
+
+.strength-amount input {
+  width: 70px;
+}
+
+.strength-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.strength-progress progress {
+  width: 100%;
+}
+
+.strength-numbers {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 2px 10px;
+  margin: 6px 0;
+}
+
+.strength-numbers dt {
+  color: var(--ink-2);
+}
+
+.strength-numbers dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+.strength-report {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.strength-view {
+  grid-template-columns: repeat(2, 1fr);
+  margin-bottom: 0;
+}
+
+.strength-key-bar {
+  height: 10px;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+}
+
+.strength-key-labels {
+  display: flex;
+  justify-content: space-between;
+}
+
 /* Export for laser panel (same place as the 3D print panel). */
 .laser-panel {
   width: 320px;
@@ -2808,6 +2905,9 @@ kbd {
 }
 .viewport-area:has(> .print-panel) .readout-stack {
   right: 324px;
+}
+.viewport-area:has(> .strength-panel) .readout-stack {
+  right: 334px;
 }
 .viewport-area:has(> .laser-panel) .readout-stack {
   right: 344px;

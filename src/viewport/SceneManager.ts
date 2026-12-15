@@ -580,7 +580,7 @@ export class SceneManager {
       const cut = new THREE.Mesh(geometry, this.materials.cut);
       cut.visible = this.section !== null;
 
-      mesh.visible = lines.visible = !this.hidden.has(data.id);
+      mesh.visible = lines.visible = !this.hidden.has(data.id) && data.id !== this.strengthHides;
       if (this.hidden.has(data.id)) cut.visible = false;
       this.partsGroup.add(mesh, lines, cut);
       this.parts.set(data.id, { data, mesh, lines, cut });
@@ -1486,7 +1486,7 @@ export class SceneManager {
   setHidden(ids: string[]): void {
     this.hidden = new Set(ids);
     for (const [id, p] of this.parts) {
-      p.mesh.visible = p.lines.visible = !this.hidden.has(id);
+      p.mesh.visible = p.lines.visible = !this.hidden.has(id) && id !== this.strengthHides;
       p.cut.visible = p.mesh.visible && this.section !== null;
     }
     this.updatePrintBed();
@@ -1591,6 +1591,77 @@ export class SceneManager {
   }
 
   private readonly printMarksGroup = new THREE.Group();
+
+  /**
+   * The strength check: faces marked (held / pushed on) as print marks are, and the result drawn over a part — its own
+   * triangles, each corner coloured (vertex colours), at `positions` (the part's corners, or moved to show it bent).
+   * Null clears it.
+   */
+  setStrengthView(view: {
+    marks: { triangles: Float32Array; colour: string; opacity?: number }[];
+    overlay?: { positions: Float32Array; colours: Float32Array; triangles: Uint32Array };
+    /** A part to leave out meanwhile (the overlay shows it bent, so the straight one mustn't show through). */
+    hidePart?: string;
+  } | null): void {
+    const hides = view?.hidePart ?? null;
+    if (hides !== this.strengthHides) {
+      this.strengthHides = hides;
+      for (const [id, p] of this.parts) {
+        p.mesh.visible = p.lines.visible = !this.hidden.has(id) && id !== hides;
+        p.cut.visible = p.mesh.visible && this.section !== null;
+      }
+    }
+    const g = this.strengthGroup;
+    for (const child of [...g.children]) {
+      g.remove(child);
+      const o = child as THREE.Mesh;
+      o.geometry?.dispose();
+      (o.material as THREE.Material | undefined)?.dispose();
+    }
+    if (!view) return;
+    if (!g.parent) this.scene.add(g);
+    if (view.overlay) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(view.overlay.positions, 3));
+      geo.setAttribute("color", new THREE.BufferAttribute(view.overlay.colours, 3));
+      geo.setIndex(new THREE.BufferAttribute(view.overlay.triangles, 1));
+      geo.computeVertexNormals();
+      geo.computeBoundingSphere();
+      const mat = new THREE.MeshLambertMaterial({
+        vertexColors: true,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -2,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.raycast = () => {};
+      mesh.renderOrder = 1;
+      g.add(mesh);
+    }
+    for (const m of view.marks) {
+      if (!m.triangles.length) continue;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(m.triangles, 3));
+      const mat = new THREE.MeshBasicMaterial({
+        color: m.colour,
+        transparent: true,
+        opacity: m.opacity ?? 0.7,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -4,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.raycast = () => {};
+      mesh.renderOrder = 2;
+      g.add(mesh);
+    }
+  }
+
+  private readonly strengthGroup = new THREE.Group();
+  private strengthHides: string | null = null;
 
   /** The canvas the view is drawn on (and that takes the mouse). */
   get canvas(): HTMLCanvasElement {

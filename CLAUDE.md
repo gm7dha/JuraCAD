@@ -1855,6 +1855,30 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   worker replies go through `uniqueTransfers` (a buffer listed twice is a DataCloneError). Hole dialog's "Printed fit" is
   `PrintedFit.tsx` (not on tapped holes); without fit_* variables it uses the number and `HoleOptions.printedFit`, and
   `commitDraft` adds the variables in the same undo step (`settlePrintedFit`).
+- Strength check (a simple cousin of Onshape's Simulation, for printed parts; session only, never in the file): pure
+  `src/analysis/` — `voxelise.ts` (the part's display mesh → bricks: a whole number each way across its box, about
+  `DETAIL_CELLS` quick/usual/fine 12k/40k/100k, finer so a wall is ≥ 3 across (thickness ≈ 2V/A), ≤ `MOST_CELLS` 120k; 2 × 2 rays
+  along +X per row of bricks give each brick's `fill`, ≥ `LEAST_FILL` = material, stiffness × fill), `hexElement.ts` (8-node
+  brick, exact 2×2×2 Gauss, one shared matrix `brickStiffness(nu, size)`), `fem.ts` (`solveVoxels`: PCG with a geometric
+  multigrid W-cycle — level 0 a 27-point stencil per node by its bricks' pattern + part-full bricks put right; coarser levels
+  2 × 2 × 2 merged with Galerkin bricks Pᵀ K P (`galerkinAdd`, full ones shared); 3 × 3 block Jacobi smoothing, damping from
+  a power estimate; coarsest dense Cholesky; a coarse node is held if any fine node it feeds is; von Mises at brick corners
+  averaged to nodes; `Stopped`), `strength.ts` (`strengthCheck`: held nodes = material nodes within `HOLD_REACH` 0.8 brick of
+  points every h/3 over the held faces; pieces not held left out (noted); loads spread by area to the nearest material node —
+  push/pull along each triangle's normal, or X/Y/Z; the highest stress skips nodes within `HOLD_SKIP` 2.5 bricks of a hold
+  (a perfectly rigid hold makes it run up there, more with finer bricks); results per mesh vertex and on `refineMesh`
+  (triangles cut to ~1.5 bricks, ≤ `MOST_OVERLAY_TRIANGLES`) for colours; `strongerHint`), `strengthMaterials.ts` (E, ν,
+  strength per materials.ts key; `verdictFor`: prints comfortable from 3, close from 1.5, else 2 / 1), `stressColours.ts`.
+  Measured: a 100 × 10 × 10 cantilever bends within 4.3/1.1/0.25% of PL³/3EI at 2.5/1.25/0.625 mm bricks (13–16 CG steps,
+  ~1.2 s for 41k), stress 6–12% under Mc/I; a bar within 2% of PL/AE; a 2 mm plate (65k bricks) ~35 steps, ~5 s; a hole in a
+  pulled plate ≈ Peterson's Kt. App: `src/app/strength.worker.ts` + `strengthRunner.ts` (one job, Cancel ends the worker),
+  `strengthState.ts` (own zustand: part, held/pushed face numbers, force N or kg × 9.81, direction, material — "own" = the
+  part's —, detail, result; closes and is closed by Section / 3D print / Laser), `StrengthPanel.tsx` (face picking through the
+  selection as the 3D print panel, results, Stress / Bend ×N view, key), `SceneManager.setStrengthView` (marks + a
+  vertex-coloured overlay mesh). Toolbar "Strength" in the "print and export" ▾. `?smoke` exposes `window.juracadStrength`.
+  Tests: strength (pure: element, voxels, cantilever convergence, tension, plate, refusals, words), engineStrength (a Box
+  feature's mesh; a hole's stress); the smoke test holds the block's end and pushes the other. Not done: several loads,
+  self-weight, contact, layer direction (prints treated as solid, said in a note), assemblies.
 - Export for laser (the owner cuts on a Bambu Lab R1 CO2 laser from Bambu Studio's laser mode): true-size 2D outlines as SVG
   (width/height in mm + a mm viewBox, hairline 0.05 mm) and DXF (R12, $INSUNITS 4). Pure in `src/laser/`: `laser.ts` — pieces of
   regions.ts `Segment`s (lines, 3-point arcs, circles, Béziers, ellipses; ellipse arcs become Bézier pieces when moved), `chainEdges`

@@ -16,6 +16,7 @@ import { startSection } from "./SectionPanel";
 import { startPrintBed } from "./PrintBedPanel";
 import { togglePrintPanel, usePrintPanel } from "./printState";
 import { toggleLaser, useLaserPanel } from "./laserState";
+import { toggleStrength, useStrengthPanel } from "./strengthState";
 import { chooseImportFile } from "./fileActions";
 import { NamedViewsButton, SelectFilterButton } from "./ViewTools";
 
@@ -149,6 +150,7 @@ export function Toolbar() {
   const printBedOn = useStore((s) => s.printBed !== null);
   const printPanelOn = usePrintPanel((s) => s.open);
   const laserPanelOn = useLaserPanel((s) => s.open);
+  const strengthOn = useStrengthPanel((s) => s.open);
   const platform = detectPlatform();
   const finishFirst = "Finish or cancel the open feature first";
 
@@ -459,6 +461,15 @@ export function Toolbar() {
       disabled: !hasPart,
       active: printBedOn,
       title: "Print bed — show your 3D printer's bed and build volume under the parts, to check they fit",
+    },
+    strength: {
+      key: "strength",
+      label: "Strength",
+      icon: <Icons.Strength />,
+      onClick: () => toggleStrength(),
+      disabled: !hasPart,
+      active: strengthOn,
+      title: "Strength check — hold faces still, push on others and see how far the part bends and whether it will hold",
     },
     laser: {
       key: "laser",

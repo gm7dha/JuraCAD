@@ -792,6 +792,47 @@ try {
   await page.getByRole("button", { name: "Close 3D print" }).click();
   await page.waitForSelector(".print-panel", { state: "detached" });
 
+  step = "checking the block's strength (held at one end, pushed down at the other)";
+  let strengthReport;
+  {
+    await tool("Strength");
+    await page.waitForSelector(".strength-panel >> text=Pick the faces that are held still.", { timeout: 10_000 });
+    // The block's end faces (all their corners at the lowest / highest x), picked as clicks in the view would pick them.
+    const picked = await page.evaluate(() => {
+      const part = window.juracadStore.getState().parts.find((p) => !p.surface);
+      if (!part) return null;
+      const v = part.vertices;
+      let lo = Infinity, hi = -Infinity;
+      for (let i = 0; i < v.length; i += 3) {
+        lo = Math.min(lo, v[i]);
+        hi = Math.max(hi, v[i]);
+      }
+      const at = (x) =>
+        part.faceGroups.findIndex((g) => {
+          for (let i = g.start; i < g.start + g.count; i++) if (Math.abs(v[3 * part.triangles[i]] - x) > 1e-6) return false;
+          return true;
+        });
+      window.juracadStrength.setState({ partId: part.id, fixed: [at(lo)], loads: [at(hi)], picking: null, direction: "-z", amount: "50", unit: "N" });
+      return [at(lo), at(hi)];
+    });
+    if (!picked || picked.some((i) => i < 0)) throw new Error(`couldn't find the block's end faces (${JSON.stringify(picked)})`);
+    await page.getByRole("button", { name: "Check strength" }).click();
+    await page.waitForSelector(".strength-panel .check-headline >> text=Comfortably strong", { timeout: 60_000 });
+    const text = (await page.locator(".strength-panel").innerText()).replace(/\s+/g, " ");
+    const bend = Number(/Bends up to ([0-9.]+) mm/.exec(text)?.[1]);
+    const stress = Number(/Highest stress ([0-9.]+) MPa/.exec(text)?.[1]);
+    // A 40 mm PLA block 30 × 20 in section: a few µm and well under 1 MPa (it has a hole, so not exactly the beam sums).
+    if (!(bend > 0 && bend < 0.1) || !(stress > 0 && stress < 5)) throw new Error(`the strength check gave a bend of ${bend} mm and stress of ${stress} MPa: ${text}`);
+    if (!/Make it stronger:/.test(text) || !/Safety factor/.test(text)) throw new Error(`the strength report is missing parts: ${text}`);
+    await shot("strength");
+    await page.getByRole("radio", { name: /Bend/ }).click();
+    await page.waitForSelector(".strength-panel >> text=times bigger than it really is", { timeout: 5_000 });
+    await shot("strength-bend");
+    await page.getByRole("button", { name: "Close strength check" }).click();
+    await page.waitForSelector(".strength-panel", { state: "detached" });
+    strengthReport = (`strength check: held at one end and pushed down 50 N at the other, the block bends ${bend} mm, highest stress ${stress} MPa`);
+  }
+
   step = "exporting the block's top face for a laser cutter";
   let laserReport;
   {
@@ -4911,7 +4952,7 @@ try {
   annotate(
     "notice",
     "Smoke test passed",
-    `Box + drilled hole built; selection: "${selected.trim()}" (measure: ${measured}; corner: ${cornerReport}; mass: ${massReport}); check: "${headline.trim()}"; STL ${bytes} bytes (${download.suggestedFilename()}); STEP ${stepText.length} bytes (${stepDownload.suggestedFilename()}); 3MF ${mfBytes.length} bytes; undo, export name and planes OK; sketch: "${sketchStatusText.replace(/\n/g, " / ")}"; extrude built Part 2; fillet rounded ${pickCount} picked face/edge(s); revolve around "${axisChoice}" built Part 3; pattern repeated "${patternSource.trim()}"; variable gap = 1/4 in worked out as 6.35 mm, and a second configuration with gap = 2; saved ${saved.suggestedFilename()} (${savedText.length} characters), started afresh and opened it again (${featureCount} features); imported the STEP file (${stepParts} part(s)) and the STL (${stlParts} part), then the STL with Simplify (${simplifySmoke}), the STEP at Scale 2 (${scaleSmoke}); assembly with ${instanceCount} instances, a parts list and a Fasten mate; dragged a part from X ${xBefore} to ${xAfter}; renamed Part 1 to Bracket everywhere; assembly check: "${asmHeadline}", exported ${asmStep.suggestedFilename()}; made a second Part Studio with its own part; drawing with ${viewCount} views and a ${dimValue} mm dimension (auto dimension added ${autoDims} more, hole callout "${holeCallout}"), saved as DXF and ${pdf.suggestedFilename()} (${pdfText.length} bytes); a GD&T tolerance frame; section view; exploded assembly, a pattern of 4 in the assembly, and an exploded assembly drawing with a parts list; switched to inches (new box ${widthBox} in wide); dark mode; selected 3 parts by dragging down the Parts list, and duplicated a part; sketched on a construction plane; joined two parts with Boolean; grouped the feature list by part; sketched a centre rectangle, a tangent arc and a circular sketch pattern, text (edited by double-clicking) and an inserted DXF; sketched on a part's face (its edges showed, a line snapped to its corner, Use all closed the outline); made a sheet metal part and saved its flat pattern as DXF; ${regionsReport}; ${convertReport}; ${libraryReport}; ${subReport}; ${pictureReport}; ${laserReport}; touch screen: ${touchReport}; ${toolbarReport}; ${tabsReport}. ${liveReport}.`,
+    `Box + drilled hole built; selection: "${selected.trim()}" (measure: ${measured}; corner: ${cornerReport}; mass: ${massReport}); check: "${headline.trim()}"; STL ${bytes} bytes (${download.suggestedFilename()}); STEP ${stepText.length} bytes (${stepDownload.suggestedFilename()}); 3MF ${mfBytes.length} bytes; undo, export name and planes OK; sketch: "${sketchStatusText.replace(/\n/g, " / ")}"; extrude built Part 2; fillet rounded ${pickCount} picked face/edge(s); revolve around "${axisChoice}" built Part 3; pattern repeated "${patternSource.trim()}"; variable gap = 1/4 in worked out as 6.35 mm, and a second configuration with gap = 2; saved ${saved.suggestedFilename()} (${savedText.length} characters), started afresh and opened it again (${featureCount} features); imported the STEP file (${stepParts} part(s)) and the STL (${stlParts} part), then the STL with Simplify (${simplifySmoke}), the STEP at Scale 2 (${scaleSmoke}); assembly with ${instanceCount} instances, a parts list and a Fasten mate; dragged a part from X ${xBefore} to ${xAfter}; renamed Part 1 to Bracket everywhere; assembly check: "${asmHeadline}", exported ${asmStep.suggestedFilename()}; made a second Part Studio with its own part; drawing with ${viewCount} views and a ${dimValue} mm dimension (auto dimension added ${autoDims} more, hole callout "${holeCallout}"), saved as DXF and ${pdf.suggestedFilename()} (${pdfText.length} bytes); a GD&T tolerance frame; section view; exploded assembly, a pattern of 4 in the assembly, and an exploded assembly drawing with a parts list; switched to inches (new box ${widthBox} in wide); dark mode; selected 3 parts by dragging down the Parts list, and duplicated a part; sketched on a construction plane; joined two parts with Boolean; grouped the feature list by part; sketched a centre rectangle, a tangent arc and a circular sketch pattern, text (edited by double-clicking) and an inserted DXF; sketched on a part's face (its edges showed, a line snapped to its corner, Use all closed the outline); made a sheet metal part and saved its flat pattern as DXF; ${regionsReport}; ${convertReport}; ${libraryReport}; ${subReport}; ${pictureReport}; ${strengthReport}; ${laserReport}; touch screen: ${touchReport}; ${toolbarReport}; ${tabsReport}. ${liveReport}.`,
   );
 } catch (e) {
   await shot("failure").catch(() => {});
