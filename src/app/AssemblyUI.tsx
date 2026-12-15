@@ -20,6 +20,7 @@ import { stepDistance, explodePartKey } from "../assembly/explode";
 import { newId } from "../model/document";
 import { MATE_ORDER, MATE_TYPES, mateLimits, mateValues } from "../assembly/mates";
 import { bomInfo, partBox, useSolvedAssembly } from "./assemblySolve";
+import { useMateView } from "./mateViewState";
 import { insertProblem, instanceAt, leafKey, ownBox, PATH_SEP } from "../assembly/subassembly";
 import { mateInactive } from "../assembly/suppress";
 import { isOrigin, ORIGIN_ID, ORIGIN_PLANES, originConnector, originPlaneOf } from "../assembly/origin";
@@ -46,7 +47,7 @@ function ToolButton({ label, icon, onClick, disabled, active, title, iconOnly }:
   );
 }
 
-const MATE_ICONS: Record<MateType, (p: { size?: number }) => ReactNode> = {
+export const MATE_ICONS: Record<MateType, (p: { size?: number }) => ReactNode> = {
   fastened: Icons.MateFasten,
   revolute: Icons.MateRevolute,
   slider: Icons.MateSlider,
@@ -105,6 +106,8 @@ export function AssemblyToolbar() {
   const allFixed = selected.length > 0 && selected.every((i) => i.fixed);
   const allSuppressed = selected.length > 0 && selected.every((i) => i.suppressed);
   const cutDraft = useAsmFeatures((s) => s.draft?.kind ?? null);
+  const showMates = useMateView((s) => s.showMates);
+  const snap = useMateView((s) => s.snap);
 
   return (
     <div className="toolbar" role="toolbar" aria-label="Assembly tools">
@@ -286,6 +289,25 @@ export function AssemblyToolbar() {
               title: enough ? `${MATE_TYPES[type].label} — ${MATE_TYPES[type].description}` : "Insert at least two parts first, then join them with a mate",
             };
           })}
+        />
+      </div>
+      <div className="tool-group">
+        <ToolButton
+          label="Show mates"
+          icon={<Icons.ShowMates />}
+          onClick={() => useMateView.getState().setShowMates(!showMates)}
+          active={showMates}
+          title={showMates ? "Show mates — on: each mate is drawn as a small icon where it joins its parts (click to switch off)" : "Show mates — draw each mate as a small icon where it joins its parts"}
+          iconOnly
+        />
+        <ToolButton
+          label="Snap"
+          icon={<Icons.Snap />}
+          onClick={() => useMateView.getState().setSnap(!snap)}
+          active={snap}
+          disabled={(asm?.instances.length ?? 0) < 2}
+          title={snap ? "Snap mode — on: drag a part by a face and let go on another part's face to fasten them there (click to switch off)" : "Snap mode — drag a part by a face and let go on another part's face to fasten them together there"}
+          iconOnly
         />
       </div>
       <div className="toolbar-spacer" />
@@ -510,13 +532,23 @@ function SubRow({ rowKey, name, hidden, depth, colour, inner, within }: { rowKey
 
 function MateRow({ mate, error, instanceNames, inactive }: { mate: Mate; error?: string; instanceNames: Record<string, string>; inactive: string | null }) {
   const editing = useStore((s) => s.mateDraft?.mate.id === mate.id);
+  // Its icon in the view under the pointer, or the mate picked: the row lights up too.
+  const lit = useMateView((s) => s.hoverMate === mate.id || s.pickedMate === mate.id);
   const Icon = MATE_ICONS[mate.type];
   const playing = useStore((s) => s.animatingMate === mate.id);
   const canAnimate = !inactive && MATE_TYPES[mate.type].values.some((d) => d.free);
   const between = `${instanceNames[mate.a.instanceId] ?? "?"} and ${instanceNames[mate.b.instanceId] ?? "?"}`;
   return (
     <li
-      className={["feature-row", editing && "editing", error && !inactive && "failed", inactive && "suppressed"].filter(Boolean).join(" ")}
+      className={["feature-row", editing && "editing", lit && "lit", error && !inactive && "failed", inactive && "suppressed"].filter(Boolean).join(" ")}
+      onMouseEnter={() => useMateView.getState().setHoverMate(mate.id)}
+      onMouseLeave={() => useMateView.getState().setHoverMate(null)}
+      onClick={(e) => {
+        // (The row's own buttons — edit, delete… — don't pick it.)
+        if ((e.target as Element).closest("button")) return;
+        const v = useMateView.getState();
+        v.pickMate(v.pickedMate === mate.id ? null : mate.id);
+      }}
       onDoubleClick={() => useStore.getState().editMate(mate.id)}
       title={inactive ?? (error ? `Problem: ${error}` : `${MATE_TYPES[mate.type].label} joining ${between}. Double-click to edit.`)}
     >
@@ -1946,7 +1978,8 @@ export function MateDialog() {
       aria-label="Mate"
       onSubmit={(e) => {
         e.preventDefault();
-        st.commitMateDraft();
+        // A new mate: the next one of the same kind starts ready (Onshape's); Esc ends it.
+        st.commitMateDraft(true);
       }}
     >
       <header className="feature-dialog-header">
@@ -1981,6 +2014,10 @@ export function MateDialog() {
         <p className="dialog-hint field-hint">{def.description}</p>
         {slot(mate.a, 1)}
         {slot(mate.b, 2)}
+        {mode === "create" && mate.a && !mate.b && !width && <p className="dialog-hint field-hint mate-next-hint">Move the pointer over a face to see where the part would go, then click it.</p>}
+        {mode === "create" && !mate.a && (asm.mates ?? []).length > 0 && (
+          <p className="dialog-hint field-hint mate-next-hint">Ready for another {def.label} mate — press Esc when you've finished.</p>
+        )}
         {!width && !ready && (
           <div className="origin-picks" role="group" aria-label="Mate to the origin">
             <span className="muted" title="Hold a part in place against the assembly's origin, without fixing it">

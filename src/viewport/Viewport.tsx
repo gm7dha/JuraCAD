@@ -15,15 +15,15 @@ import { findMesh, meshIdOf } from "../assembly/configured";
 import { indexOfRef, sameRef, type TopoPick } from "../geometry/topoRef";
 import { cornersOf, indexOfVertex } from "../geometry/vertexRef";
 import { isPatternFeature, isPickFeature } from "../model/features";
-import { madeByDraft } from "../model/document";
+import { madeByDraft, newId } from "../model/document";
 import { BACK_TO_PICKING, madeByOpenFeature, picksEdges, shellClickProblem } from "../model/edgePicking";
 import { planeVisible, sketchVisible, usedSketches } from "../model/visibility";
 import { activeAssembly, activeDrawing, activeFeatures, activeHiddenDatums, activeStudioId, cornerPickFor, pickFor, studioParts, useLengthUnit, useStore, type PlaneName, type SelectionItem } from "../model/store";
 import { ghostParts } from "../app/versionActions";
-import { compose, IDENTITY, placementMatrix, rotate, type Placement } from "../assembly/math";
+import { compose, IDENTITY, placementMatrix, rotate, samePlacement, type Placement } from "../assembly/math";
 import { isOrigin } from "../assembly/origin";
 import { clickedSpot, cornerOnCopy, findPick, framePlacement, ownConnectorPick, vertexConnectorPick } from "../assembly/connectors";
-import { explodeAssembly, useAssemblyLeaves, useSolvedAssembly } from "../app/assemblySolve";
+import { explodeAssembly, useAssemblyLeaves, useSolvedAssembly, withDraftMate } from "../app/assemblySolve";
 import { stepPartOffsets } from "../assembly/explode";
 import { instanceAt, leafKey, leavesOf, topOfKey, type Leaf } from "../assembly/subassembly";
 import type { MateConnector } from "../model/types";
@@ -55,7 +55,9 @@ import { isMorePlaneMode } from "../sketch/planeTypes";
 import { areaClickChange, areaClickMode, areaOutlines, areaShades, areasTaken, clickableAreaSketches, followedSketch, selectArea, selectedAreaShades, selectedCount } from "../sketch/areaClicks";
 import { sketchAreas } from "../sketch/areas";
 import { planDrag, type DragPlan } from "../assembly/drag";
-import { connectorFrameFor, frameLookup, solveWithParts } from "../assembly/mates";
+import { forPreview, isMated, mateKeys, previewDraft, snapMate } from "../assembly/mateView";
+import { useMateView } from "../app/mateViewState";
+import { connectorFrameFor, frameLookup, nextMateName, solveWithParts } from "../assembly/mates";
 import { sectionPlane } from "./section";
 import { builtEdgeKey, laterPathMessage, togglePathEdge, togglePathLine } from "../model/frame";
 import { moveFaceAxisProblem, withMoveFaceAxis } from "../model/moveFace";
@@ -186,6 +188,22 @@ function ownConnectorAt(key: string): MateConnector | null {
   return { instanceId: found.top.id, ...(found.path.length ? { path: found.path } : {}), ...ownConnectorPick(instance.partId, c) };
 }
 
+/**
+ * The pointer over the view: while the mate dialog has its first connector and waits for the second, the face or edge
+ * under the pointer is shown as if clicked (Onshape's live preview: the part moved there, see-through).
+ */
+function hoverInView(target: PickTarget | null) {
+  const s = useStore.getState();
+  const view = useMateView.getState();
+  const d = s.mateDraft?.mate;
+  if (!d?.a || d.b || d.type === "width" || !activeAssembly(s)) {
+    if (view.hoverConnector) view.setHoverConnector(null);
+    return;
+  }
+  const c = target?.kind === "connector" ? ownConnectorAt(target.key) : connectorAt(target);
+  view.setHoverConnector(c ? forPreview(c) : null);
+}
+
 function handleAssemblyPick(target: PickTarget | null, additive: boolean) {
   // The Hole / Cut dialog open: clicks say where it goes.
   if (asmCutPick(target)) return;
@@ -206,6 +224,8 @@ function handleAssemblyPick(target: PickTarget | null, additive: boolean) {
     if (c) s.pickMirrorFace(c);
     return;
   }
+  // A click in the view lets a picked mate go (as Onshape's selection does).
+  useMateView.getState().pickMate(null);
   // A click on a part inside a sub-assembly selects the whole sub-assembly — except in an exploded view,
   // where it selects just that part, so an exploded view step can move it on its own.
   const exploded = activeAssembly(s)?.explode !== undefined;
@@ -926,22 +946,63 @@ function dragStart(target: PickTarget & { kind: "part" }, ray: ScreenRay, shift:
   }
   activeDrag = r.plan;
   s.setAsmSelection([id]);
+  // Snap mode: dragged by a face of a part no mate holds yet, it's fastened where it's let go on another part's face.
+  snapGrab = null;
+  lastRay = ray;
+  if (useMateView.getState().snap) {
+    // (Pressed by an edge or corner: the face of that part under the pointer.)
+    // (The drag starts a few pixels on from the press: look along the view through where it was pressed.)
+    const p = target.point!;
+    const back: ScreenRay = { origin: [p[0] - ray.dir[0] * 1e4, p[1] - ray.dir[1] * 1e4, p[2] - ray.dir[2] * 1e4], dir: ray.dir };
+    const face = target.item.kind === "face" ? target : viewportApi.current?.faceAlong(back, (key) => key !== target.item.partId) ?? null;
+    const grab = connectorAt(face);
+    if (grab && isMated(asm, grab.instanceId)) s.showToast("Snap fastens only parts that aren't mated yet — this one moves as its mates let it.", "info");
+    else if (grab && grab.point) snapGrab = grab;
+    if (viewportApi.current) viewportApi.current.lastDragDebug += snapGrab ? ", snap grab" : ", no snap grab";
+  }
   return true;
 }
 
+/** Snap mode: the face a part is being dragged by (null = an ordinary drag), and where the pointer last was. */
+let snapGrab: MateConnector | null = null;
+let lastRay: ScreenRay | null = null;
+
 function dragMove(ray: ScreenRay) {
+  lastRay = ray;
   const change = activeDrag?.update(ray);
   if (change) useStore.getState().setDragPreview(change);
 }
 
 function dragEnd() {
   activeDrag = null;
+  const grab = snapGrab;
+  snapGrab = null;
+  if (grab && lastRay && snapDrop(grab, lastRay)) return;
   useStore.getState().commitDrag();
+}
+
+/** Snap mode's drop: a Fasten between the face under the pointer (looking past the dragged part) and the face dragged by. */
+function snapDrop(grab: MateConnector, ray: ScreenRay): boolean {
+  const s = useStore.getState();
+  const asm = activeAssembly(s);
+  const hit = viewportApi.current?.faceAlong(ray, (key) => topOfKey(key) === grab.instanceId) ?? null;
+  const target = connectorAt(hit);
+  if (viewportApi.current) viewportApi.current.lastDragDebug += `, dropped on ${hit ? hit.item.partId : "nothing"}`;
+  if (!asm || !target || target.instanceId === grab.instanceId) return false;
+  const assemblies = s.history.present.assemblies;
+  const solved = solveWithParts(asm, s.parts, { assemblies });
+  const mate = snapMate(asm, s.parts, target, grab, solved.placements, { id: newId("m"), name: nextMateName(asm, "fastened") }, assemblies);
+  if (!mate) return false;
+  s.setDragPreview(null);
+  s.addMate(mate);
+  s.showToast(`${mate.name} made — the part is fastened where you let it go. Double-click the mate to change it.`, "info");
+  return true;
 }
 
 /** A drag taken back (a second finger landed on the screen): nothing moves. */
 function dragCancel() {
   activeDrag = null;
+  snapGrab = null;
   useStore.getState().setDragPreview(null);
 }
 
@@ -1095,6 +1156,7 @@ export function Viewport() {
         onDoubleClick: editFeatureAt,
         onManipDoubleClick: (id) => manipEdit(viewportApi.current, id),
         onManipPress: rememberManipPress,
+        onHover: hoverInView,
       });
     } catch (e) {
       useStore.getState().showToast(
@@ -1259,7 +1321,32 @@ export function Viewport() {
   const compare = useStore((s) => s.versionCompare);
   const ghostStudio = useStore(activeStudioId);
   const ghosts = useMemo(() => (assembly ? [] : ghostParts(parts, compare, ghostStudio)), [parts, compare, ghostStudio, assembly]);
-  useEffect(() => viewportApi.current?.setGhosts(ghosts), [ghosts]);
+  // The mate dialog's live preview (Onshape's): with the first connector picked, the parts the face under the pointer
+  // would move are drawn see-through where the mate would put them (the parts themselves stay put, so clicks still pick them).
+  const hoverConnector = useMateView((s) => s.hoverConnector);
+  const creatingMate = useStore((s) => s.mateDraft?.mode === "create");
+  const solverCuts = useAsmFeatures((s) => s.solverCuts?.cuts);
+  const preview = useMemo(() => {
+    const draft = assembly ? previewDraft(mateDraft, hoverConnector, creatingMate) : null;
+    if (!assembly || !draft || !solved) return null;
+    const result = solveWithParts(withDraftMate(assembly, draft), parts, { hold: [draft.id], assemblies: allAssemblies, ...(solverCuts ? { cutMeshes: solverCuts } : {}) });
+    if (result.mateErrors[draft.id]) return null;
+    const moved = new Set(assembly.instances.filter((i) => result.placements[i.id] && solved.placements[i.id] && !samePlacement(result.placements[i.id], solved.placements[i.id], 1e-4)).map((i) => i.id));
+    const meshes: PartMesh[] = [];
+    const matrices: number[][] = [];
+    for (const l of leaves) {
+      if (!moved.has(l.top)) continue;
+      const mesh = display.find((p) => p.id === l.key);
+      if (!mesh) continue;
+      const at = result.placements[l.top];
+      const m = placementMatrix(l.path.length ? compose(at, l.relative) : at);
+      if (l.instance.mirrored) for (const k of [0, 1, 2]) m[k] = -m[k];
+      meshes.push(mesh);
+      matrices.push(m);
+    }
+    return meshes.length ? { meshes, matrices } : null;
+  }, [assembly, mateDraft, hoverConnector, creatingMate, solved, parts, allAssemblies, solverCuts, leaves, display]);
+  useEffect(() => (preview ? viewportApi.current?.setGhosts(preview.meshes, preview.matrices) : viewportApi.current?.setGhosts(ghosts)), [ghosts, preview]);
   const transparentParts = useStore((s) => s.transparentParts);
   const transparentInstances = useStore((s) => s.transparentInstances);
   useEffect(
@@ -1373,17 +1460,24 @@ export function Viewport() {
   }, [selectedParts, assembly, pickedFeature, parts, studioFeatures, booleanDef, deleting, affected]);
   // A feature's row under the pointer in the list: the faces it made light up (else its parts).
   const hoveredFeature = useHoveredFeature();
+  const hoveredMate = useMateView((s) => s.hoverMate);
+  const pickedMate = useMateView((s) => s.pickedMate);
   const editingAny = useStore((s) => s.editing !== null);
   useEffect(() => {
     const api = viewportApi.current;
     if (!api) return;
-    if (!hoveredFeature || assembly || editingAny) return api.setListHover(null);
+    // In an assembly: a mate's row or icon under the pointer (else the mate picked) lights up the parts it joins.
+    if (assembly) {
+      const m = (assembly.mates ?? []).find((x) => x.id === (hoveredMate ?? pickedMate));
+      return api.setListHover(m && mateKeys(m).length ? new Map(mateKeys(m).map((k) => [k, null])) : null);
+    }
+    if (!hoveredFeature || editingAny) return api.setListHover(null);
     const faces = facesMadeBy(shownParts, hoveredFeature);
     const lit = new Map<string, number[] | null>();
     if (faces) for (const [id, list] of faces) lit.set(id, list);
     else for (const id of partsOfFeature(shownParts, hoveredFeature, studioFeatures)) lit.set(id, null);
     api.setListHover(lit.size ? lit : null);
-  }, [hoveredFeature, assembly, editingAny, shownParts, studioFeatures]);
+  }, [hoveredFeature, assembly, editingAny, shownParts, studioFeatures, hoveredMate, pickedMate]);
   const section = useStore((s) => s.section);
   const appearance = useStore((s) => s.history.present.appearance ?? NO_COLOURS);
   const colours = useMemo(() => {
