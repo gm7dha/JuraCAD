@@ -245,6 +245,8 @@ export interface SceneCallbacks {
   onManipDoubleClick?: (id: string) => void;
   /** A tap on an arrow that lets clicks through, before it picks what's under it (so a double-tap can put that back). */
   onManipPress?: (id: string) => void;
+  /** The pointer moved over the view (mouse, no button held): what's under it now (null = nothing, or it left the view). */
+  onHover?: (target: PickTarget | null) => void;
 }
 
 /** Manipulators' colours: Onshape's blue arrows; grey when the box holds a variable. */
@@ -594,7 +596,13 @@ export class SceneManager {
   }
 
   /** Draw these parts see-through in orange over the model (an old version, when comparing); [] clears them. */
-  setGhosts(parts: PartMesh[]): void {
+  /** How many ghost copies are drawn now (for the browser smoke test: the mate dialog's live preview). */
+  ghostsShown(): number {
+    return this.ghostGroup.children.length / 2;
+  }
+
+  /** `matrices`: where each is placed (column by column, as setPlacements' — the mate dialog's preview); missing = as they are. */
+  setGhosts(parts: PartMesh[], matrices?: readonly (readonly number[])[]): void {
     for (const child of [...this.ghostGroup.children]) {
       (child as THREE.Mesh).geometry?.dispose();
       this.ghostGroup.remove(child);
@@ -616,6 +624,12 @@ export class SceneManager {
       lineGeometry.setAttribute("position", new THREE.BufferAttribute(data.lines, 3));
       const lines = new THREE.LineSegments(lineGeometry, this.ghostMaterials.edges);
       lines.renderOrder = 2;
+      const m = matrices?.[this.ghostGroup.children.length / 2];
+      if (m)
+        for (const o of [mesh, lines]) {
+          o.matrixAutoUpdate = false;
+          o.matrix.fromArray(m as number[]);
+        }
       this.ghostGroup.add(mesh, lines);
     }
   }
@@ -1302,6 +1316,7 @@ export class SceneManager {
     for (const [id, p] of this.parts) p.mesh.material = this.faceMaterialsFor(id);
   }
   private transparent = new Set<string>();
+
 
   /** Normal, hover and selected materials for a part: its own colour and finish, then the shared highlights; then one per colour its faces have of their own (see `faceMaterial`). */
   private faceMaterialsFor(partId: string): THREE.Material[] {
@@ -3159,6 +3174,7 @@ export class SceneManager {
       this.applyPlaneHighlights();
     }
     this.renderer.domElement.style.cursor = "";
+    this.callbacks.onHover?.(null);
   };
 
   private onPointerCancel = (e: PointerEvent) => {
@@ -3650,6 +3666,26 @@ export class SceneManager {
       this.hoverPlane = planeHit;
       this.applyPlaneHighlights();
     }
+    this.callbacks.onHover?.(hit);
+  }
+
+  /**
+   * The face of a part a ray meets first, leaving out the meshes `skip` says no to (Snap mode: what a dragged part is
+   * let go over, looking past the part itself). Null when it meets no face.
+   */
+  faceAlong(ray: ScreenRay, skip: (meshId: string) => boolean): (PickTarget & { kind: "part" }) | null {
+    const caster = new THREE.Raycaster(new THREE.Vector3(...ray.origin), new THREE.Vector3(...ray.dir).normalize());
+    const meshes: THREE.Object3D[] = [];
+    for (const [id, p] of this.parts) if (p.mesh.visible && !skip(id)) meshes.push(p.mesh);
+    for (const h of caster.intersectObjects(meshes, false)) {
+      if ((this.section && this.section.distanceToPoint(h.point) < -1e-6) || h.faceIndex === undefined || h.faceIndex === null) continue;
+      const partId = h.object.userData.partId as string;
+      const tri = h.faceIndex * 3;
+      const index = (this.parts.get(partId)?.data.faceGroups ?? []).findIndex((g) => tri >= g.start && tri < g.start + g.count);
+      if (index < 0) continue;
+      return { kind: "part", item: { partId, kind: "face", index }, point: h.point.toArray() as [number, number, number], local: h.object.worldToLocal(h.point.clone()).toArray() as [number, number, number] };
+    }
+    return null;
   }
 
   // -------------------------------------------------------------------------

@@ -16,6 +16,8 @@ import { activeAssembly, activeDrawing, activeFeatures, keepsSteps, pickedFeatur
 import { setRenaming, stepFeatureSelection } from "./featureListState";
 import { findDependents } from "../model/dependents";
 import { DrawingPanel, DrawingSheet, DrawingToolbar } from "./DrawingUI";
+import { MateIcons } from "./MateIcons";
+import { useMateView } from "./mateViewState";
 import { AssemblyPanel, AssemblyToolbar, ExplodePanel, InsertPanel, InstancePanel, MateDialog, PatternPanel } from "./AssemblyUI";
 import { AsmCutPanel, ContextBar } from "./AssemblyFeaturesUI";
 import { Viewport, viewNormalToPlaneFeature, viewportApi } from "../viewport/Viewport";
@@ -247,15 +249,24 @@ function useShortcuts() {
       }
       const asm = activeAssembly(s);
       if (asm) {
+        const mates = useMateView.getState();
         if (e.key === "Escape") {
           if (s.mateDraft) s.cancelMateDraft();
           else if (s.dialog === "insert") s.openDialog(null);
+          else if (mates.pickedMate) mates.pickMate(null);
           else s.setAsmSelection([]);
           return;
         }
         if ((e.key === "Delete" || e.key === "Backspace") && s.asmSelection.length && !s.mateDraft) {
           e.preventDefault();
           s.removeInstances(s.asmSelection);
+          return;
+        }
+        // A mate picked by its icon or row: Delete removes it (the parts stay where they are).
+        if ((e.key === "Delete" || e.key === "Backspace") && mates.pickedMate && !s.mateDraft && asm.mates?.some((m) => m.id === mates.pickedMate)) {
+          e.preventDefault();
+          s.deleteMate(mates.pickedMate);
+          mates.pickMate(null);
           return;
         }
         if (e.key === "f" || e.key === "F") viewportApi.current?.fit();
@@ -408,6 +419,7 @@ export function App() {
               <PatternPanel />
               <ExplodePanel />
               <MateDialog />
+              <MateIcons />
               <AsmCutPanel />
             </>
           ) : (

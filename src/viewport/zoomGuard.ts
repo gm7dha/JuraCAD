@@ -177,7 +177,7 @@ export function guardZoom(
  * A Safari pinch is turned into the same wheel steps.
  */
 export function guardViewportZoom(area: Element, canvas: HTMLElement, zoomSpeed: () => number): () => void {
-  const overLabels = (t: EventTarget | null) => t instanceof Element && t !== canvas && !!t.closest(".sketch-overlay");
+  const overLabels = (t: EventTarget | null) => t instanceof Element && t !== canvas && !!t.closest(".sketch-overlay, .mate-icons");
   const toCanvas = (init: WheelEventInit) => canvas.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init }));
   return guardZoom(area, {
     owns: (t) => t === canvas || overLabels(t),

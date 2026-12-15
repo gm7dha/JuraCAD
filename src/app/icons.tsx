@@ -1046,4 +1046,19 @@ export const Icons = {
       <path d="M5 6V4h14v2M12 4v16M9 20h6" />
     </Svg>
   ),
+  /** Show mates: two blocks with a mate's mark between them. */
+  ShowMates: (p: IconProps) => (
+    <Svg {...p}>
+      <rect x="2" y="6" width="7" height="12" rx="1" />
+      <rect x="15" y="6" width="7" height="12" rx="1" />
+      <circle cx="12" cy="12" r="2.5" />
+    </Svg>
+  ),
+  /** Snap mode: a magnet. */
+  Snap: (p: IconProps) => (
+    <Svg {...p}>
+      <path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4z" />
+      <path d="M6 8h4M14 8h4" />
+    </Svg>
+  ),
 };

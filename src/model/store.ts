@@ -69,7 +69,8 @@ import { ownSymmetry, subAssemblySymmetry } from "../assembly/symmetry";
 import { setFlexible } from "../assembly/flexible";
 
 import { addAssembly, applyPosition, updateAssembly, insertInstance, putMate, putRelation, removeAssembly, removeInstances, removeMate, removePosition, removeRelation, savePosition, renameAssembly, setExplode, settlePlacements, settleSolved, updateInstance } from "../assembly/assembly";
-import { MATE_TYPES, nextMateName, pickConnector, cornerFlip, samePieceClick, solveWithParts } from "../assembly/mates";
+import { MATE_TYPES, nextMateName, samePieceClick, solveWithParts } from "../assembly/mates";
+import { draftAfterPick } from "../assembly/mateView";
 import { insertProblem, insertSubAssembly, instanceAt, ownBox, PATH_SEP, whereUsed } from "../assembly/subassembly";
 import { setSuppressed as setInstancesOff } from "../assembly/suppress";
 import { setPartProperties as setPartPropertiesIn } from "../assembly/properties";
@@ -636,7 +637,10 @@ export interface AppState {
   /** A face or edge clicked while the mate dialog is open: fills the first connector, then the second. */
   pickMateConnector: (c: MateConnector) => void;
   /** Save the mate (false if it isn't ready). */
-  commitMateDraft: () => boolean;
+  /** Accept the mate being made. `next`: a new mate of the same kind starts ready for its picks (Onshape keeps the type; Esc ends it). */
+  commitMateDraft: (next?: boolean) => boolean;
+  /** Add a finished mate (Snap mode's Fasten): one undo step, the parts settled where it puts them. */
+  addMate: (mate: Mate) => void;
   cancelMateDraft: () => void;
   deleteMate: (id: string) => void;
   toggleMateSuppressed: (id: string) => void;
@@ -2131,27 +2135,34 @@ export const useStore = create<AppState>((set, get) => {
       }
       set((st) => {
         if (!st.mateDraft) return {};
-        const m = st.mateDraft.mate;
-        const ends = pickConnector(m, c);
-        // (Two corners: pointed the same way, so the parts keep their way up.)
-        const next: MateDraft = { ...m, ...ends, flip: st.mateDraft.mode === "create" ? cornerFlip(m, ends, m.flip) : m.flip };
+        // (Two corners: pointed the same way, so the parts keep their way up. The hover preview uses the same function.)
+        const next: MateDraft = draftAfterPick(st.mateDraft.mate, c, st.mateDraft.mode === "create");
         return { mateDraft: { ...st.mateDraft, mate: next } };
       });
     },
 
-    commitMateDraft: () => {
+    commitMateDraft: (next) => {
       const s = get();
       const asm = activeAssembly(s);
       const d = s.mateDraft;
       if (!asm || !d || !d.mate.a || !d.mate.b) return false;
       const mate: Mate = { ...d.mate, a: d.mate.a, b: d.mate.b, name: d.mate.name.trim() || MATE_TYPES[d.mate.type].label };
+      get().addMate(mate);
+      // Onshape keeps the mate tool ready for the next one of the same kind (until Esc).
+      if (next && d.mode === "create") get().startMate(d.mate.type);
+      else set({ mateDraft: null });
+      return true;
+    },
+
+    addMate: (mate) => {
+      const s = get();
+      const asm = activeAssembly(s);
+      if (!asm) return;
       change((doc) => {
         const withMate = putMate(doc, asm.id, mate);
         const solvedAsm = withMate.assemblies?.find((a) => a.id === asm.id);
         return solvedAsm ? settleSolved(withMate, asm.id, solveWithParts(solvedAsm, s.parts, { hold: [mate.id], assemblies: s.history.present.assemblies })) : withMate;
       });
-      set({ mateDraft: null });
-      return true;
     },
 
     cancelMateDraft: () => set({ mateDraft: null }),

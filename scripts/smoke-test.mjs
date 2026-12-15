@@ -2280,11 +2280,33 @@ try {
     if (probe.off === "vertex" || !probe.off) throw new Error(`4 pixels in from a corner should pick the face or its edge while mating, not ${probe.off}`);
   }
   await canvas.click({ position: tops[0] });
+  // Onshape's live preview: with the first face picked, the pointer over the second shows the part moved there, see-through.
+  {
+    const cbox = await canvas.boundingBox();
+    await page.mouse.move(cbox.x + tops[1].x + 3, cbox.y + tops[1].y + 2, { steps: 4 });
+    await page.mouse.move(cbox.x + tops[1].x, cbox.y + tops[1].y, { steps: 2 });
+    await page
+      .waitForFunction(() => window.juracadViewport.current.ghostsShown() > 0, null, { timeout: 5_000 })
+      .catch(() => {
+        throw new Error("hovering the second face while mating didn't show the part moved there (see-through)");
+      });
+  }
   await canvas.click({ position: tops[1] });
   await page.waitForSelector(".connector-slot.filled >> nth=1", { timeout: 5_000 });
   await page.getByRole("button", { name: "Accept" }).click();
+  // The mate tool stays ready for the next one of the same kind (Onshape's), until Esc.
+  await page.waitForFunction(() => document.querySelector('form[aria-label="Mate"] .feature-name-input')?.value === "Fasten 2", null, { timeout: 5_000 }).catch(() => {
+    throw new Error("after accepting a mate, the mate tool didn't stay ready for another Fasten");
+  });
+  await page.keyboard.press("Escape");
   await page.waitForSelector('form[aria-label="Mate"]', { state: "detached" });
   await page.waitForSelector(".panel-section.mates .feature-row >> text=Fasten 1");
+  // The mate is drawn in the view as an icon; Show mates turns them off and on.
+  await page.waitForSelector(".mate-icon", { timeout: 5_000 });
+  await page.getByRole("button", { name: "Show mates", exact: true }).click();
+  await page.waitForSelector(".mate-icon", { state: "detached", timeout: 5_000 });
+  await page.getByRole("button", { name: "Show mates", exact: true }).click();
+  await page.waitForSelector(".mate-icon", { timeout: 5_000 });
   if ((await page.locator(".panel-section.mates .feature-row.failed").count()) > 0) {
     throw new Error(`the mate has a problem: ${await page.locator(".panel-section.mates .feature-row.failed").first().getAttribute("title")}`);
   }
@@ -2325,6 +2347,38 @@ try {
     throw new Error(`dragging didn't move the part (X stayed ${xBefore}) at (${Math.round(grabAt.x)}, ${Math.round(grabAt.y)}); message: ${toast || "none"}; ${debug}`);
   }
   await page.keyboard.press("Escape");
+
+  step = "fastening a part by dragging it in Snap mode";
+  {
+    await page.getByRole("button", { name: "Snap", exact: true }).click();
+    const ends = await page.evaluate(() => {
+      const v = window.juracadViewport.current;
+      const up = (p) => v.screenPointOnFace(p.id, p.faceRefs.findIndex((f) => f.surface === "PLANE" && f.normal[2] > 0.99));
+      const shown = v.shownParts();
+      return { grab: up(shown[0]), drop: up(shown[2]) };
+    });
+    if (!ends.grab || !ends.drop) throw new Error("couldn't find faces to drag between in Snap mode");
+    const box = await canvas.boundingBox();
+    await page.mouse.move(box.x + ends.grab.x, box.y + ends.grab.y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + (ends.grab.x + ends.drop.x) / 2, box.y + (ends.grab.y + ends.drop.y) / 2, { steps: 5 });
+    await page.mouse.move(box.x + ends.drop.x, box.y + ends.drop.y, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForSelector(".panel-section.mates .feature-row >> text=Fasten 2", { timeout: 5_000 }).catch(async () => {
+      const toast = (await page.locator(".toast").allInnerTexts()).join(" / ");
+      const debug = await page.evaluate(() => window.juracadViewport.current?.lastDragDebug ?? "");
+      throw new Error(`dropping a part on another's face in Snap mode didn't fasten it (message: ${toast || "none"}; ${debug})`);
+    });
+    if ((await page.locator(".panel-section.mates .feature-row.failed").count()) > 0) {
+      throw new Error(`the Snap mate has a problem: ${await page.locator(".panel-section.mates .feature-row.failed").first().getAttribute("title")}`);
+    }
+    await page.waitForFunction(() => document.querySelectorAll(".mate-icon").length >= 2, null, { timeout: 5_000 });
+    await shot("snapmate");
+    // Back as it was for what comes next: Snap mode off, the Snap mate undone (it was one undo step, drag and all).
+    await page.getByRole("button", { name: "Snap", exact: true }).click();
+    await page.keyboard.press("Control+z");
+    await page.waitForSelector(".panel-section.mates .feature-row >> text=Fasten 2", { state: "detached", timeout: 5_000 });
+  }
   await page.getByRole("button", { name: "Part Studio 1" }).click();
   await page.waitForSelector('[aria-label="Tools"]');
 
@@ -2509,6 +2563,7 @@ try {
     await canvas.click({ position: spots.inside });
     await page.waitForSelector(".connector-slot.filled >> nth=1", { timeout: 5_000 });
     await page.getByRole("button", { name: "Accept" }).click();
+    await page.keyboard.press("Escape");
     await page.waitForSelector('form[aria-label="Mate"]', { state: "detached" });
     await page.waitForSelector(".panel-section.mates .feature-row >> text=Fasten 1");
     if ((await page.locator(".panel-section.mates .feature-row.failed").count()) > 0) {
