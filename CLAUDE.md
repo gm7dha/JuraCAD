@@ -749,6 +749,27 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   store `addDrawing`). Tables from CSV: a note with `table` (rows; `tables.ts` `parseCsv` — commas, `;` or tabs, quotes; ≤ 60 × 12),
   drawn by `tablePrims`, toolbar "Table". Panel parts in `src/app/DrawingExtrasPanel.tsx`. All missing = drawn exactly as before.
   Claude: `add_revision`, `crop_view`, `set_drawing_style` (drawingExtras.ts). Tests: tests/drawingExtras (pure), mcpDrawingStyle.
+  Sheet sketching and pictures (Onshape's drawing Sketch / Insert image): notes of their own kind — `DrawingNote.sketch`
+  (`SheetSketch`: line / rect / circle / 3-point arc / polyline / hatch; points measured from `at`, so a note drag moves it;
+  `weight` mm (missing 0.35), `dashed`; hatch = `loops` outline + holes, `spacing`/`angle`) and `DrawingNote.image` (`SheetImage`:
+  PNG/JPEG data URL ≤ `MOST_IMAGE_PIXELS` 1200 a side, w/h mm, px; `at` = top-left). Pure `src/drawing/sheetSketch.ts`
+  (`sketchNote`, `sketchPrims` — path prims with `width` and `from: "sketch"|"hatch"`, dashed = "hidden" style —, `snapSketch`
+  (snap points within tol, else level/upright with the last point within `ORTHO_DEGREES` 4°; Shift free), `pathSnapPoints`,
+  `hatchRegion` (planar faces of `hatchSources` — visible/border/sketch path prims — split at crossings and ends within tol,
+  loose ends pruned, the smallest face round the click + the components inside it as holes), `hatchFill` even–odd scanlines,
+  `parseSketch`) and `src/drawing/sheetImage.ts` (`imageNote`, `resizedImage` keeps proportions, `parseImage` — PNG/JPEG data
+  URLs only —, `pdfImage`: JPEG as DCTDecode, 8-bit grey/RGB/palette PNG straight from its IDAT with /Predictor 15, else null =
+  a frame; `pngFile`/`pngRows`/`onWhite`). Prim kind "image" (x, y bottom-left, w, h, src): SVG `<image>`, PDF XObjects (each
+  picture written once, `Im1`…), DXF its frame on THIN, sheetPicture its frame. `SheetLayout.notes[].lines/fill` = handles along
+  the lines (`.drawing-sketch-handle`). Templates keep sheet 1's pictures (`DrawingTemplate.images`, ≤ `MOST_TEMPLATE_IMAGES`;
+  applyTemplate adds those not there). UI: toolbar group "drawing-sketch" (tools sketchLine/Rect/Circle/Arc/Polyline/hatch +
+  "Insert image"), DrawingSheet `sketchPts`/`sketchHover`/`imgResize` (corner square, `data-testid="image-resize"`),
+  `src/app/DrawingSketchPanel.tsx` (`insertSheetImage` — canvas on white, shrunk, RGB PNG via CompressionStream or JPEG for
+  JPEGs —, panel weight/dashes/hatch settings, `useSketchLook` session look for new lines). Claude: add_drawing_note `lines`
+  (+ closed, weight, dashed), `hatch_at`, `image` (a PNG/JPEG in the folder, `src/mcp/sheetPictureFile.ts` re-encodes PNGs
+  on white with zlib) + width/at. Not done: hatch that follows a view when it moves (it keeps the outline found), dimensions to
+  sketch lines, editing a shape's points. Tests: drawingSketch (pure + PDF bytes), mcpDrawingSketch; the smoke test draws a
+  level line, inserts a PNG, resizes it by its corner and finds it in the PDF.
 - Sheet metal: `src/sheetmetal/sheet.ts` keeps a sheet as walls joined by bends (base from a sketch, flanges off
   straight edges, flanges on flanges) and works out both the folded walls/bends and the flat pattern from that;
   `src/sheetmetal/profile.ts` turns an open chain of sketch lines into a sheet (first line the base, later lines flanges with a set straight length). `src/kernel/sheetMetal.ts` makes them into solids. The engine stores the sheet on the part (`BuiltPart.sheet`);

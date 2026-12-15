@@ -696,6 +696,17 @@ export const Icons = {
       <path d="M9 6.5a4 2 0 0 1 6 0" />
     </Svg>
   ),
+  Polyline: (p: IconProps) => (
+    <Svg {...p}>
+      <path d="M4 18l5-9 5 6 6-10" />
+    </Svg>
+  ),
+  HatchRegion: (p: IconProps) => (
+    <Svg {...p}>
+      <rect x="4" y="4" width="16" height="16" rx="1" />
+      <path d="M4 12l8-8M4 20L20 4M12 20l8-8" />
+    </Svg>
+  ),
   Note: (p: IconProps) => (
     <Svg {...p}>
       <rect x="4" y="4" width="16" height="16" rx="2" />

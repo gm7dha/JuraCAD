@@ -186,7 +186,7 @@ export interface Editing {
 }
 
 /** Drawing tools: select, the smart Dimension, baseline / chain / ordinate runs, and section. */
-export type DrawingTool = "select" | "crop" | "cropShape" | "dimension" | "baseline" | "chain" | "ordinate" | "section" | "auxiliary" | "breakout" | "shorten" | "note" | "detail" | "holeCallout" | "chamfer" | "arcLength" | "datum" | "fcf" | "finish";
+export type DrawingTool = "select" | "crop" | "cropShape" | "dimension" | "baseline" | "chain" | "ordinate" | "section" | "auxiliary" | "breakout" | "shorten" | "note" | "detail" | "holeCallout" | "chamfer" | "arcLength" | "datum" | "fcf" | "finish" | "sketchLine" | "sketchRect" | "sketchCircle" | "sketchArc" | "sketchPolyline" | "hatch";
 
 export type SketchTool =
   | "select"

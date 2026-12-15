@@ -4,6 +4,7 @@
  * in millimetres.
  */
 import { LINE_STYLES, type Prim } from "./sheet";
+import { pdfImage } from "./sheetImage";
 
 const n = (v: number) => String(Math.round(v * 1000) / 1000);
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -18,15 +19,16 @@ export function sheetSvg(prims: Prim[], size: [number, number], title = "JuraCAD
       for (let i = 0; i < p.points.length; i += 2) pts.push(`${n(p.points[i])},${n(H - p.points[i + 1])}`);
       const tag = p.closed ? "polygon" : "polyline";
       const dash = st.dash ? ` stroke-dasharray="${st.dash.join(" ")}"` : "";
-      return `<${tag} points="${pts.join(" ")}" fill="${p.fill ? "#000" : "none"}" stroke="#000" stroke-width="${st.width}"${dash} stroke-linecap="round" stroke-linejoin="round"/>`;
+      return `<${tag} points="${pts.join(" ")}" fill="${p.fill ? "#000" : "none"}" stroke="#000" stroke-width="${p.width ?? st.width}"${dash} stroke-linecap="round" stroke-linejoin="round"/>`;
     }
+    if (p.kind === "image") return `<image x="${n(p.x)}" y="${n(H - p.y - p.h)}" width="${n(p.w)}" height="${n(p.h)}" preserveAspectRatio="none" href="${xml(p.src)}" xlink:href="${xml(p.src)}"/>`;
     const weight = p.bold ? ' font-weight="bold"' : "";
     const turn = p.rotate ? ` transform="rotate(${n(-p.rotate)} ${n(p.x)} ${n(H - p.y)})"` : "";
     return `<text x="${n(p.x)}" y="${n(H - p.y)}" font-size="${n(p.size)}" font-family="Helvetica, Arial, sans-serif" text-anchor="${p.anchor}"${weight}${turn}>${xml(p.text)}</text>`;
   });
   return [
     `<?xml version="1.0" encoding="UTF-8"?>`,
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg"${prims.some((p) => p.kind === "image") ? ' xmlns:xlink="http://www.w3.org/1999/xlink"' : ""} width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}">`,
     `<title>${xml(title)}</title>`,
     `<rect width="${W}" height="${H}" fill="#fff"/>`,
     ...body,
@@ -72,12 +74,19 @@ export function sheetPdf(prims: Prim[], size: [number, number], title = "JuraCAD
 }
 
 /** One page's drawing commands. */
-function pageContent(prims: Prim[]): string {
+function pageContent(prims: Prim[], image: (src: string) => string | null = () => null): string {
   const ops: string[] = ["1 J 1 j"];
   for (const p of prims) {
+    if (p.kind === "image") {
+      const name = image(p.src);
+      // (A picture the PDF can't carry is drawn as its frame.)
+      if (name) ops.push(`q ${n(p.w * PT)} 0 0 ${n(p.h * PT)} ${n(p.x * PT)} ${n(p.y * PT)} cm /${name} Do Q`);
+      else ops.push(`${n(0.25 * PT)} w [] 0 d ${n(p.x * PT)} ${n(p.y * PT)} ${n(p.w * PT)} ${n(p.h * PT)} re S`);
+      continue;
+    }
     if (p.kind === "path") {
       const st = LINE_STYLES[p.style];
-      ops.push(`${n(st.width * PT)} w ${st.dash ? `[${st.dash.map((d) => n(d * PT)).join(" ")}] 0 d` : "[] 0 d"}`);
+      ops.push(`${n((p.width ?? st.width) * PT)} w ${st.dash ? `[${st.dash.map((d) => n(d * PT)).join(" ")}] 0 d` : "[] 0 d"}`);
       const parts: string[] = [];
       for (let i = 0; i < p.points.length; i += 2) parts.push(`${n(p.points[i] * PT)} ${n(p.points[i + 1] * PT)} ${i === 0 ? "m" : "l"}`);
       ops.push(parts.join(" ") + (p.fill ? " b" : p.closed ? " s" : " S"));
@@ -99,21 +108,45 @@ function pageContent(prims: Prim[]): string {
 /** A PDF file with a page for each sheet (each its own paper size), in order. */
 export function sheetsPdf(pages: { prims: Prim[]; size: [number, number] }[], title = "JuraCAD drawing"): Uint8Array {
   const count = pages.length;
-  // Objects: 1 catalog, 2 page list, then the pages, the two fonts, each page's drawing, and the title.
+  // Pictures (each one written once, however often it's drawn): named Im1, Im2… after the drawings.
+  const images: { dict: string; bytes: Uint8Array }[] = [];
+  const named = new Map<string, string | null>();
+  const used: Set<string>[] = pages.map(() => new Set());
+  const contents = pages.map((p, i) =>
+    pageContent(p.prims, (src) => {
+      if (!named.has(src)) {
+        const img = pdfImage(src);
+        if (img) images.push(img);
+        named.set(src, img ? `Im${images.length}` : null);
+      }
+      const name = named.get(src) ?? null;
+      if (name) used[i].add(name);
+      return name;
+    }),
+  );
+  // Objects: 1 catalog, 2 page list, then the pages, the two fonts, each page's drawing, the pictures and the title.
   const pageObj = (i: number) => 3 + i;
   const f1 = 3 + count;
   const contentObj = (i: number) => 5 + count + i;
-  const contents = pages.map((p) => pageContent(p.prims));
+  const imageObj = (k: number) => 5 + 2 * count + k;
+  const xobjects = (i: number) => (used[i].size ? ` /XObject << ${[...used[i]].map((name) => `/${name} ${imageObj(Number(name.slice(2)) - 1)} 0 R`).join(" ")} >>` : "");
+  const binary = (b: Uint8Array) => {
+    let out = "";
+    for (let i = 0; i < b.length; i += 0x8000) out += String.fromCharCode(...b.subarray(i, i + 0x8000));
+    return out;
+  };
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     `<< /Type /Pages /Kids [${pages.map((_, i) => `${pageObj(i)} 0 R`).join(" ")}] /Count ${count} >>`,
     ...pages.map(
       (p, i) =>
-        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(p.size[0] * PT)} ${n(p.size[1] * PT)}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f1 + 1} 0 R >> >> /Contents ${contentObj(i)} 0 R >>`,
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(p.size[0] * PT)} ${n(p.size[1] * PT)}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f1 + 1} 0 R >>${xobjects(i)} >> /Contents ${contentObj(i)} 0 R >>`,
     ),
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
     ...contents.map((content) => `<< /Length ${content.length} >>\nstream\n${content}\nendstream`),
+    // (Their bytes go in as they are, one character each: see the end.)
+    ...images.map((img) => `<< ${img.dict} /Length ${img.bytes.length} >>\nstream\n${binary(img.bytes)}\nendstream`),
     `<< /Title (${pdfString(title)}) /Producer (JuraCAD) >>`,
   ];
   let out = "%PDF-1.4\n";
@@ -126,7 +159,7 @@ export function sheetsPdf(pages: { prims: Prim[]; size: [number, number] }[], ti
   out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
   for (const off of offsets) out += `${String(off).padStart(10, "0")} 00000 n \n`;
   out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info ${objects.length} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  // Every character above is plain ASCII (other letters were escaped), so one byte each.
+  // Every character above is plain ASCII (other letters were escaped) or a picture's byte, so one byte each.
   const bytes = new Uint8Array(out.length);
   for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 0xff;
   return bytes;
@@ -176,6 +209,15 @@ export function sheetDxf(prims: Prim[]): string {
   g(0, "SECTION"), g(2, "ENTITIES");
   const layer = (style: string) => (style === "border" ? "BORDER" : style === "visible" ? "VISIBLE" : style === "hidden" ? "HIDDEN" : style === "centre" ? "CENTRE" : "THIN");
   for (const p of prims) {
+    if (p.kind === "image") {
+      // (DXF has no pictures: their frames, so there's room left for them.)
+      const c: [number, number][] = [[p.x, p.y], [p.x + p.w, p.y], [p.x + p.w, p.y + p.h], [p.x, p.y + p.h]];
+      for (let i = 0; i < 4; i++) {
+        const [a, b] = [c[i], c[(i + 1) % 4]];
+        g(0, "LINE"), g(8, "THIN"), g(10, a[0]), g(20, a[1]), g(30, 0), g(11, b[0]), g(21, b[1]), g(31, 0);
+      }
+      continue;
+    }
     if (p.kind === "path") {
       const pts = p.points;
       const count = pts.length / 2;
