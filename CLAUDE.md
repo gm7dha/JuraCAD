@@ -369,7 +369,24 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   from flat faces selected (startCreate, operation Add, `apart`); Toolbar Extrude enabled by a flat face; Shift+E with a face;
   Viewport: a face click while Extrude is open toggles it (its own result refused via faceMakers); dialog "Faces to extrude" list.
   Claude: extrude `face` ({part, face} or a list). Draft: `draftStart` (one face flat to Top = the neutral plane, faces empty);
-  draftFaces refuses faces flat to the neutral plane in words. Engine errors: `src/kernel/errorWords.ts` (`plainEngineMessage`,
+  draftFaces refuses faces flat to the neutral plane in words. Draft's further choices (Onshape's; for moulds): `Feature.draftDef`
+  (`DraftDef` in pure `src/model/draftDef.ts`: `type` "parting" (missing = neutral plane), `tangent`, `allSides` + `part`; missing =
+  the first Draft through applyFaceEdit byte for byte; new drafts `NEW_DRAFT` {tangent: true}) → engine `applyDraftMore` →
+  `src/kernel/draftMore.ts`. OpenCascade's DraftAngle ALWAYS takes faces running smoothly on from a picked one along (its Flag
+  makes no difference — tried), so `tangentChain` (neighbours across edges whose normals agree within `SMOOTH_DEG` 1° at 3
+  points) is worked out first: ticked = tapered and noted (`draftNote` → featureNotes), unticked with a chain = refused saying
+  to tick it; `draftProblem` refuses a chain reaching a face whose lean varies across it (`tiltable`: n·pull sampled 4 × 4 —
+  a top edge's round, a torus corner: "Put the Draft before the feature that rounded those edges") or a flat one. `allSides` =
+  `sideFaces` (every sampled normal within `ALONG_PULL_DEG` 1° of square to the pull; holes' walls too) + any picked. Parting
+  line (plane-based; the parting plane is `neutral`, pull = its normal, flipSide ignored): `partingDraft` splits the faces the
+  plane crosses (splitFace.ts' `splitFaces` with a `planeSheet`), finds the pieces of the chosen faces again by distance
+  (`gapTo` < 1e-6), and tapers pieces above towards +n and below towards −n in ONE DraftAngle (else one side at a time),
+  neutral = the plane, so the part is widest at the line. Edge-picked (non-planar) parting lines are NOT done (DraftAngle
+  pivots on a plane only). UI `src/app/DraftOptions.tsx` (`DraftChoices`, in DraftOptions); the arc manipulator leans a
+  parting face below the plane the other way. Claude: add_feature "draft" (`draft_type`, `neutral` + `offset`, `pull_down`,
+  `tangent_propagation`, `every_side_face`). Dependents: `draftDef.part`. Tests: draftDef (pure), engineDraftMore (normals
+  sampled to ±sin θ, volumes = ∫ of the base shape moved in by h·tan θ; filleted ring, hole, parting both ways), mcpDraft.
+  Engine errors: `src/kernel/errorWords.ts` (`plainEngineMessage`,
   `isInternalText`) — describeError never shows OpenCascade names (logged to the console instead); surface.ts' `why` too.
   Ctrl/⌘+A: sketch = controller `selectAll` (`allSketchItems`, boxSelect.ts; hidden construction and plane lines left out),
   Part Studio = every part on show (`selectAllParts`), assembly = every copy; always preventDefault outside text boxes.

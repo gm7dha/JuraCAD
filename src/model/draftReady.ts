@@ -35,7 +35,7 @@ export function missingPick(f: Feature, features?: readonly Feature[]): string |
       // Hollow keeps every face (a face picked only says which part); Open needs the faces to leave open.
       return !f.hollow && !faces(f).length ? "Pick the faces to leave open first (or choose Hollow for a closed hollow)." : null;
     case "draft":
-      return !faces(f).length ? "Click the faces to slope first." : null;
+      return !faces(f).length && !f.draftDef?.allSides ? "Click the faces to slope first (or tick “Draft every side face”)." : null;
     case "moveFace":
       return !faces(f).length ? "Click the faces to move first." : null;
     case "deleteFace":

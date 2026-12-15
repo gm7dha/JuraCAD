@@ -559,7 +559,10 @@ function holeHandles(draft: Feature, ctx: ManipContext, base: (key: string, labe
  */
 function draftHandles(draft: Feature, face: FaceRef, base: (key: string, label: string) => Base): Manipulator[] {
   const frame = planeFrame(draft.neutral ?? { kind: "default", name: "Top" });
-  const pull = scale(frame.n, draft.flipSide ? -1 : 1);
+  // A parting line tapers each side away from the plane: a face below it (its middle) leans in going down.
+  const parting = draft.draftDef?.type === "parting";
+  const below = parting && dot(sub(face.center, frame.origin), frame.n) < -1e-6;
+  const pull = scale(frame.n, parting ? (below ? -1 : 1) : draft.flipSide ? -1 : 1);
   const n = unit(face.normal);
   if (!n || face.surface !== "PLANE") return [];
   // A face square to the pull has nothing to lean (the engine refuses it).

@@ -8,6 +8,7 @@ import type { DisplayState } from "./displayStates";
 import type { Configuration } from "./configurations";
 import type { HoleFit, HoleKind } from "./holes";
 import type { FitName, PrintFits } from "./printSettings";
+import type { DraftDef } from "./draftDef";
 import type { SketchPlane } from "../sketch/planes";
 import type { SketchData } from "../sketch/types";
 import type { Placement } from "../assembly/math";
@@ -625,6 +626,8 @@ export interface Feature {
   replaceDef?: { target: SketchPlane | null; picking?: "faces" | "target" };
   /** Draft: the neutral plane (the faces pivot where they meet it; the part pulls out along its normal). Ruled surface: the strips run along this plane's normal. */
   neutral?: SketchPlane;
+  /** Draft's further choices (Onshape's: tangent propagation, every side face, Parting line); missing = the first Draft exactly. */
+  draftDef?: DraftDef;
   /** Transform: move and/or turn a part (or a copy of it). */
   transform?: TransformDef;
   /**
