@@ -8,6 +8,13 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.171 — Draft for moulds
+- Draft has a **Parting line** type: the part is split by a plane and both sides taper away from it, ready for a two-part mould.
+- **Tangent propagation** (on for new drafts): one side of a rounded box tapers the whole smooth ring.
+- **Draft every side face**: one tick tapers every upright face (and hole) of the part.
+- Clear messages where a draft can't work, e.g. draft before rounding top edges.
+- Claude can make drafts with all these options.
+
 ## v0.170 — Bend table
 - Sheet metal drawings can have a **bend table**: each bend line on the flat pattern is labelled B1, B2… and listed with its direction, angle, inside radius, K-factor and bend allowance. Add it from the drawing toolbar; drag it anywhere; it's in PDF, SVG and DXF.
 - The Part Studio's **Flat pattern** window lists the same bends and labels them on the picture.
