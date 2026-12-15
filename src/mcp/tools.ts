@@ -993,12 +993,12 @@ export const TOOLS: ToolDef[] = [
     name: "export_model",
     title: "Export for printing or making",
     description:
-      'Export to the JuraCAD folder: "stl" or "3mf" for 3D printing, "step" (exact shapes) for other CAD programs and manufacturers. By default the parts of the Part Studio; optionally only one "part". With "assembly" (its name), the assembly\'s parts instead, each where its mates put it (one body per copy, named after the copy).',
+      'Export to the JuraCAD folder: "stl" or "3mf" for 3D printing, "step" (exact shapes) for other CAD programs and manufacturers, "obj" (writes a .obj and its .mtl colour file beside it) or "glb" (glTF binary: colours and finishes as PBR materials) for 3D programs, web viewers and rendering. By default the parts of the Part Studio; optionally only one "part". With "assembly" (its name), the assembly\'s parts instead, each where its mates put it (one body per copy, named after the copy).',
     destructive: true,
     inputSchema: {
       type: "object",
       properties: {
-        format: { type: "string", enum: ["stl", "3mf", "step"] },
+        format: { type: "string", enum: ["stl", "3mf", "step", "obj", "glb"] },
         filename: { type: "string" },
         part: { type: "string" },
         assembly: { type: "string", description: "Export this assembly instead (its name, e.g. \"Assembly 1\")." },
@@ -1009,15 +1009,20 @@ export const TOOLS: ToolDef[] = [
     run: async (s, a) => {
       noExtras(a, ["format", "filename", "part", "assembly", "overwrite"], "export_model");
       const folder = needFolder(s);
-      const format = oneOf(a.format, ["stl", "3mf", "step"] as const, "format");
+      const format = oneOf(a.format, ["stl", "3mf", "step", "obj", "glb"] as const, "format");
       const ext = format === "step" ? ".step" : `.${format}`;
+      /** An OBJ's .mtl goes beside it, with the same name. */
+      const mtlPathOf = (path: string) => path.replace(/\.obj$/i, "") + ".mtl";
+      const mtlNameOf = (path: string) => mtlPathOf(path).split(/[\\/]/).pop()!;
       if (a.assembly !== undefined) {
         if (a.part !== undefined) throw new InputError('Give either "part" or "assembly", not both.');
         const asm = findAssembly(s, a.assembly);
         const path = folder.pathFor(a.filename === undefined ? fileNameFor(`${s.doc.name} ${asm.name}`) : text(a.filename, "filename"), [ext], "file");
         checkFree(s, path, a.overwrite);
-        const { bytes, count, notes } = await exportAssemblyBytes(s, asm, format);
+        if (format === "obj") checkFree(s, mtlPathOf(path), a.overwrite);
+        const { bytes, count, notes, mtl } = await exportAssemblyBytes(s, asm, format, format === "obj" ? mtlNameOf(path) : undefined);
         writeOut(s, path, bytes);
+        if (mtl) writeOut(s, mtlPathOf(path), mtl);
         return say(`Exported ${asm.name} (${count} part${count === 1 ? "" : "s"}, each in its place) to ${path} (${Math.max(1, Math.round(bytes.length / 1024))} KB).`, ...notes);
       }
       const b = s.build();
@@ -1025,14 +1030,23 @@ export const TOOLS: ToolDef[] = [
       const ids = a.part !== undefined ? [s.part(b.parts, a.part, "part").id] : [];
       const path = folder.pathFor(a.filename === undefined ? fileNameFor(s.doc.name) : text(a.filename, "filename"), [ext], "file");
       checkFree(s, path, a.overwrite);
+      if (format === "obj") checkFree(s, mtlPathOf(path), a.overwrite);
       await s.checkpoint();
+      let mtl = null as Uint8Array | null;
       const bytes = await s.withEngine(async (e) => {
         if (format === "stl") return new Uint8Array(e.exportStl(ids, "normal").stl);
+        if (format === "obj") {
+          const r = e.exportObj(ids, "normal", s.doc.name, mtlNameOf(path), exportColours(s.doc), s.doc.finishes ?? {}, undefined, faceColoursForExport(s.doc));
+          mtl = new TextEncoder().encode(r.mtl);
+          return new TextEncoder().encode(r.obj);
+        }
+        if (format === "glb") return new Uint8Array(e.exportGlb(ids, "normal", s.doc.name, exportColours(s.doc), s.doc.finishes ?? {}, undefined, faceColoursForExport(s.doc)).data);
         if (format === "3mf") return new Uint8Array(e.export3mf(ids, "normal", s.doc.name, exportColours(s.doc), undefined, faceColoursForExport(s.doc)).data);
         return new Uint8Array((await e.exportStep(ids, exportColours(s.doc), undefined, undefined, faceColoursForExport(s.doc))).step);
       });
       writeOut(s, path, bytes);
-      return say(`Exported ${ids.length ? "the part" : `${b.parts.length} part(s)`} to ${path} (${Math.max(1, Math.round(bytes.length / 1024))} KB).`);
+      if (mtl) writeOut(s, mtlPathOf(path), mtl);
+      return say(`Exported ${ids.length ? "the part" : `${b.parts.length} part(s)`} to ${path} (${Math.max(1, Math.round(bytes.length / 1024))} KB)${mtl ? `, with its colours in ${mtlPathOf(path)}` : ""}.`);
     },
   },
   ...LASER_TOOLS,
