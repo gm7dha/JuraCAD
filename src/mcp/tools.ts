@@ -28,6 +28,7 @@ import { amount, bool, InputError, list, MAX_LENGTH, noExtras, object, oneOf, te
 import { deleteFeatures, deletePlan, listNames, outsideLines } from "../model/dependents";
 import { firstStudioId } from "../model/studios";
 import { followedSketch } from "../sketch/areaClicks";
+import { SHEET_HELP, sheetLine, sheetSummary } from "./sheetSpec";
 import { applyFeature, applySketch, describePlane, FEATURE_KINDS, KIND_OF, limitProblems, type FeatureKind, type SpecContext } from "./featureSpec";
 import { describeEdge, describeFace, edgeList, faceList, facing, pickFaces, PICK_HELP } from "./picks";
 import { renderViews, RENDER_VIEWS, type RenderView } from "./render";
@@ -60,6 +61,7 @@ export const FORMAT_GUIDE = `JuraCAD conventions (the same as Onshape):
 - Extrude goes along the sketch plane's normal: up (+Z) from Top, towards −Y from Front, towards +X from Right; "flip": true goes the other way. "operation": "new" makes a new part (each separate piece its own part), "add" joins every part it touches (a piece touching none becomes a new part, as in Onshape), "remove" cuts every part it reaches (holes too), "intersect" keeps the overlap with the latest part. The first solid is new; later ones default to add.
 - Cuts: "operation": "remove" on a sketch drawn on a face of the part goes into the part by default. "end": "through_all" cuts right through, both ways from the sketch. A cut or hole that misses the part (or a fillet that changes nothing) is refused with advice — usually to flip it or draw it on the right face. Every change reports how each part's volume changed.
 - Holes: draw the points (or circles) on the face the holes start from (add_sketch with "on_face"), then add_feature "hole" with a screw "size" ("M4"…) and "fit" ("clearance" for the screw to pass through, "tapped" for a thread). Holes drill into the face (against the sketch's normal).
+- Sheet metal (as Onshape's): add_sketch a closed outline (a flat sheet) or an open chain of lines (the side view of an L or U) → add_feature "sheet_metal" (thickness, bend_radius, k_factor) — or "sheet_metal" with "from_part" + "walls" (+ "rips") to turn a hollowed part into sheet metal → "flange"/"hem" on straight edges of the sheet (edges as {"near":[x,y,z]} or from list_edges), "tab" and "bend"/"jog" from sketches drawn on a wall's face, "corner_break" on the short edges at corners. describe_design lists each sheet's bends and flat-pattern size; export_for_laser with "flat_pattern" saves the flat pattern with its bend lines.
 - Limits: sizes and positions up to 10 000 mm; patterns up to 100 copies each way (400 in all); sketches up to 100 shapes, outlines up to 100 points.
 - Picking faces and edges: ${PICK_HELP.faces} ${PICK_HELP.edges} Numbers (F3, E5) change when the part changes, so list them again after changes.
 - A sketch on a face stays where that face was when it was drawn. If an earlier change moves the face (say, a thicker plate), put the sketch back with edit_feature {"feature": "Sketch 2", "on_face": "top"}.
@@ -234,6 +236,14 @@ export function summarize(f: Feature, doc: JuraCADDocument, built?: Record<strin
       const units = f.importUnits ? `, its numbers read as ${f.importUnits}` : "";
       return `import of ${f.import?.fileName ?? "a file"} (made in the app), scale ${p.scale ?? "1"}${units}`;
     }
+    case "sheetMetal":
+    case "flange":
+    case "hem":
+    case "tab":
+    case "bend":
+    case "jog":
+    case "cornerBreak":
+      return sheetSummary(f, nameOf);
     default:
       return `${f.type} (made in the app)`;
   }
@@ -457,6 +467,7 @@ const KIND_HELP: Record<FeatureKind, string> = {
   trim_frame: TRIM_HELP,
   gusset: GUSSET_HELP,
   boundary_surface: 'boundary_surface (Onshape\'s Boundary surface — a new surface part through curves round its edges): u (two opposite sides) and optionally v (the two sides joining their ends; leave it out and straight lines join them), each a list of {"part": name, "edge": "E3", "match": "none"|"tangent"|"curvature", "other_face": true} (a part\'s edge; match = carry on the face beside it smoothly, or bending the same too; a solid\'s edge has a face each side — other_face uses the second, and the build note says which face was used), {"curve": name} (a curve feature) or {"sketch": name} (its curves, one run). At most two each way',
+  ...SHEET_HELP,
   face_blend: 'face_blend (Onshape\'s Face blend — a rounded blend rolled between two sets of faces, as by a ball of that radius touching both): faces (side 1, of "part") and faces2 (side 2, of "part2", default the same part), radius, flip1 / flip2 (roll on the other side of that side\'s faces; the side is found by itself otherwise), trim (default true: surfaces are cut back and joined to it as one surface; faces of one solid that meet along an edge are rounded there like a fillet; false: the blend is a surface of its own). Works between planes, cylinders and other faces; refused plainly when a ball that size can\'t touch both',
 };
 
@@ -834,7 +845,7 @@ export const TOOLS: ToolDef[] = [
         ...b.parts.map((p) => {
           const c = checks.parts.find((x) => x.partId === p.id);
           const sound = c ? (c.geometryValid === false ? "INVALID geometry" : c.surface ? "a surface (no inside)" : c.mesh.watertight ? `valid closed solid${c.mesh.pieces > 1 ? `, but in ${c.mesh.pieces} separate pieces` : ""}` : "NOT closed (has gaps)") : "";
-          return `- ${partLine(p)}; ${sound}${c?.thinnest ? `; thinnest wall about ${r2(c.thinnest.thickness)} mm` : ""}`;
+          return `- ${partLine(p)}; ${sound}${c?.thinnest ? `; thinnest wall about ${r2(c.thinnest.thickness)} mm` : ""}${p.flat ? `; ${sheetLine(p.flat)}` : ""}`;
         }),
         checks.overlaps?.length ? `Overlapping parts: ${checks.overlaps.map((o) => `${o.a} and ${o.b} (${r1(o.volume)} mm³)`).join("; ")}.` : null,
         doc.assemblies?.length ? `Assemblies: ${doc.assemblies.map((x) => `"${x.name}" (${x.instances.length} copies, ${(x.mates ?? []).length} mates)`).join(", ")} — describe_assembly for more.` : null,
