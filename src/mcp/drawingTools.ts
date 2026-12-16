@@ -24,7 +24,7 @@ import { addViewOf, keyGroup, rekeyed, splitKey, toggleProjected, viewParts, rem
 import type { ViewProjection } from "../kernel/protocol";
 import { newId } from "../model/document";
 import { studioName } from "../model/studios";
-import type { Dimension, Drawing, JuraCADDocument, ViewHost, ViewKind } from "../model/types";
+import type { Dimension, Drawing, JuraCADDocument, SheetSketch, ViewHost, ViewKind } from "../model/types";
 import { setLengthUnit } from "../model/units";
 import { amount, bool, InputError, list, noExtras, object, oneOf, text, xyz, type Obj } from "./args";
 import { findAssembly } from "./assemblyTools";
@@ -303,7 +303,7 @@ export function sheetLines(s: Session, d: Drawing, sh: Sheet): string[] {
     const where = dim.type === "angle" && r.c && r.d ? ` between ${fmt2(r.a)}–${fmt2(r.b ?? r.a)} and ${fmt2(r.c)}–${fmt2(r.d)}${dim.reflex ? ", outside" : ""}` : dim.b ? ` from ${fmt2(r.a)} to ${fmt2(r.b ?? r.a)}` : ` at ${fmt2(r.a)}`;
     return `- D${k + 1} ${viewName(page, dim.view)}: ${label} (${dim.type === "arcLength" ? "arc length" : dim.type}${dim.type === "ordinate" ? (dim.axis === "v" ? " up" : " across") : ""}${where})${r.found ? "" : " — LOST: what it measured isn't there any more"}`;
   });
-  const notes = (page.notes ?? []).map((n, k) => `- N${k + 1}: ${n.symbol ? describeSymbol(n.symbol) : n.cutList ? `cut list${n.cutList.studio ? ` of ${studioName(s.wholeDoc(), n.cutList.studio)}` : ""} — ${tableText(sh.info.cutList ?? [])}` : n.table ? tableText(n.table) : `note "${n.text.replace(/\n/g, " / ")}"`} at (${r2(n.at[0])}, ${r2(n.at[1])})${n.leader ? `, its leader pointing to (${r2(n.leader[0])}, ${r2(n.leader[1])})` : ""}`);
+  const notes = (page.notes ?? []).map((n, k) => `- N${k + 1}: ${n.sketch ? sketchText(n.sketch, n.at) : n.image ? `picture ${r2(n.image.w)} × ${r2(n.image.h)} mm, its top-left corner` : n.symbol ? describeSymbol(n.symbol) : n.cutList ? `cut list${n.cutList.studio ? ` of ${studioName(s.wholeDoc(), n.cutList.studio)}` : ""} — ${tableText(sh.info.cutList ?? [])}` : n.table ? tableText(n.table) : `note "${n.text.replace(/\n/g, " / ")}"`} at (${r2(n.at[0])}, ${r2(n.at[1])})${n.leader ? `, its leader pointing to (${r2(n.leader[0])}, ${r2(n.leader[1])})` : ""}`);
   const t = page.title;
   const title = [t.title && `title "${t.title}"`, t.partNumber && `part number "${t.partNumber}"`, t.material && `material "${t.material}"`, t.drawnBy && `drawn by "${t.drawnBy}"`, t.company && `company "${t.company}"`, t.notes && `notes "${t.notes.replace(/\n/g, " / ")}"`].filter(Boolean);
   return [
@@ -945,4 +945,14 @@ function parseTolerance(raw: unknown, s: Session): Dimension["tolerance"] | unde
   }
   const v = amount(raw, "tolerance", s.scope(), { positive: true }).value;
   return { plus: v, minus: v };
+}
+
+/** A sheet sketch shape in words (describe_drawing). */
+function sketchText(k: SheetSketch, at: [number, number]): string {
+  const look = `${k.weight ? `, ${k.weight} mm` : ""}${k.dashed ? ", dashed" : ""}`;
+  const pts = (n: number) => k.pts.slice(0, n).map((p) => `(${r2(at[0] + p[0])}, ${r2(at[1] + p[1])})`).join(" to ");
+  if (k.kind === "hatch") return `hatched area (${(k.loops?.length ?? 1) - 1} hole${(k.loops?.length ?? 1) === 2 ? "" : "s"}), its outline starting`;
+  if (k.kind === "circle") return `sketch circle r${r2(k.r ?? 0)}${look}, its centre`;
+  if (k.kind === "polyline") return `sketch ${k.closed ? "closed " : ""}polyline of ${k.pts.length} points${look}, starting`;
+  return `sketch ${k.kind === "rect" ? "rectangle" : k.kind} ${pts(k.kind === "arc" ? 3 : 2)}${look}, starting`;
 }

@@ -18,11 +18,14 @@ import { studiosOf } from "../model/studios";
 import { cutListNote, NO_MEMBERS } from "../drawing/cutListTable";
 import { bendTableLines, hasFlatView, withBendTable } from "../drawing/bendTable";
 import type { Drawing, DrawingNote, DrawingSymbol, GdtCharacteristic } from "../model/types";
+import { hatchNote, hatchRegion, hatchSources, sketchNote } from "../drawing/sheetSketch";
+import { imageNote, LEAST_IMAGE_SIZE, NEW_IMAGE_WIDTH } from "../drawing/sheetImage";
+import { pictureForSheet } from "./sheetPictureFile";
 import { amount, bool, InputError, list, noExtras, object, oneOf, text } from "./args";
 import { assembliesOf } from "./assemblyTools";
 import { commitDrawing, DRAWING_REF, findDrawing, pageIdFor, SHEET_REF, sheetLines, sheetOf, sourceFrom, viewKeyFor, viewName, viewPoint } from "./drawingTools";
 import type { Session } from "./session";
-import { say, type ToolDef } from "./toolKit";
+import { needFolder, say, type ToolDef } from "./toolKit";
 
 type P2 = [number, number];
 const round1 = (v: number) => Math.round(v * 10) / 10;
@@ -114,15 +117,37 @@ export const DRAWING_EXTRA_TOOLS: ToolDef[] = [
     name: "add_drawing_note",
     title: "Add a note or symbol to a drawing",
     description:
-      `Add a note or a drawing symbol to a sheet. "text": a note (several lines with \\n). "symbol": {"kind": "datum", "letter": "A"} (a datum feature symbol; letter default the next free one), {"kind": "gdt", "characteristic": one of ${CHARACTERISTICS.join(", ")}, "tolerance": 0.05, "diameter": true for a round zone, "datums": ["A", "B"]} (a geometric tolerance frame), or {"kind": "finish", "ra": 1.6, "machined": true} (a surface finish mark). "cut_list": true puts a Cut list table instead — the frame members' lengths (item, how many, profile, length, end cuts and the total per profile), kept up to date; it lists the sheet's part's Part Studio or the sheet's assembly, or "studio" (a Part Studio name). One per sheet. "bend_table": true puts a Bend table on a sheet with a flat pattern view ("flat"): each bend line labelled B1, B2… and listed with its direction (up/down), angle, inside radius, K-factor and bend allowance; "at" moves its top-left corner (default above the title block); "bend_table": false takes it off. "pointing_at": {"view": "front", "point": [x, y, z]} draws a leader to that point (a model point seen from the view, or [across, up] in the view's own mm; symbols usually have one). "at": [x, y] where it goes, in sheet mm from the paper's bottom-left corner (its top-left corner for a note); default a little up and right of what it points at, or bottom-left of the sheet. Weld symbols aren't in JuraCAD yet.`,
+      `Add a note or a drawing symbol to a sheet. "text": a note (several lines with \\n). "symbol": {"kind": "datum", "letter": "A"} (a datum feature symbol; letter default the next free one), {"kind": "gdt", "characteristic": one of ${CHARACTERISTICS.join(", ")}, "tolerance": 0.05, "diameter": true for a round zone, "datums": ["A", "B"]} (a geometric tolerance frame), or {"kind": "finish", "ra": 1.6, "machined": true} (a surface finish mark). "cut_list": true puts a Cut list table instead — the frame members' lengths (item, how many, profile, length, end cuts and the total per profile), kept up to date; it lists the sheet's part's Part Studio or the sheet's assembly, or "studio" (a Part Studio name). One per sheet. "bend_table": true puts a Bend table on a sheet with a flat pattern view ("flat"): each bend line labelled B1, B2… and listed with its direction (up/down), angle, inside radius, K-factor and bend allowance; "at" moves its top-left corner (default above the title block); "bend_table": false takes it off. "pointing_at": {"view": "front", "point": [x, y, z]} draws a leader to that point (a model point seen from the view, or [across, up] in the view's own mm; symbols usually have one). "at": [x, y] where it goes, in sheet mm from the paper's bottom-left corner (its top-left corner for a note); default a little up and right of what it points at, or bottom-left of the sheet. "lines": sketch on the sheet — a list of lines, each a list of [x, y] points in sheet mm ([[20, 20], [80, 20]] is one line; more points make a polyline), with "closed": true to join each back to its start, "weight" (line width, mm: 0.18, 0.25, 0.35 — the usual —, 0.5 or 0.7) and "dashed": true. "hatch_at": [x, y] fills the closed area round that point (made of the views' outlines, the border and lines on the sheet) with section hatching. "image": the name of a PNG or JPEG file in the JuraCAD folder (a logo for the title block…), "width" mm across (default 40; the height keeps its proportions), "at" its top-left corner. Weld symbols aren't in JuraCAD yet.`,
     inputSchema: {
       type: "object",
-      properties: { drawing: DRAWING_REF, sheet: SHEET_REF, text: { type: "string" }, symbol: { type: "object" }, cut_list: { type: "boolean" }, bend_table: { type: "boolean" }, studio: { type: "string" }, pointing_at: { type: "object" }, at: { type: "array", items: {} } },
+      properties: {
+        drawing: DRAWING_REF,
+        sheet: SHEET_REF,
+        text: { type: "string" },
+        symbol: { type: "object" },
+        cut_list: { type: "boolean" },
+        bend_table: { type: "boolean" },
+        studio: { type: "string" },
+        pointing_at: { type: "object" },
+        at: { type: "array", items: {} },
+        lines: { type: "array", items: {} },
+        closed: { type: "boolean" },
+        weight: { type: "number" },
+        dashed: { type: "boolean" },
+        hatch_at: { type: "array", items: {} },
+        image: { type: "string" },
+        width: { type: "number" },
+      },
     },
     run: async (s, a) => {
-      noExtras(a, ["drawing", "sheet", "text", "symbol", "cut_list", "bend_table", "studio", "pointing_at", "at"], "add_drawing_note");
+      noExtras(a, ["drawing", "sheet", "text", "symbol", "cut_list", "bend_table", "studio", "pointing_at", "at", "lines", "closed", "weight", "dashed", "hatch_at", "image", "width"], "add_drawing_note");
       const d = findDrawing(s, a.drawing);
       const pageId = pageIdFor(d, a.sheet);
+      const sketchy = a.lines !== undefined || a.hatch_at !== undefined || a.image !== undefined;
+      const others = ["text", "symbol", "cut_list", "bend_table", "studio", "pointing_at"].filter((k) => a[k] !== undefined);
+      if (sketchy && others.length) throw new InputError(`"lines", "hatch_at" and "image" go on their own: leave out ${others.map((k) => `"${k}"`).join(", ")}.`);
+      if (!sketchy && ["closed", "weight", "dashed", "width"].some((k) => a[k] !== undefined)) throw new InputError('"closed", "weight" and "dashed" go with "lines"; "width" with "image".');
+      if (sketchy) return sheetSketchNote(s, a, d, pageId);
       if (a.bend_table !== undefined) {
         if (a.text !== undefined || a.symbol !== undefined || a.pointing_at !== undefined || a.cut_list !== undefined || a.studio !== undefined) throw new InputError('A bend table is a table on its own: leave out "text", "symbol", "cut_list", "studio" and "pointing_at".');
         const on = bool(a.bend_table, "bend_table");
@@ -335,3 +360,60 @@ export const DRAWING_EXTRA_TOOLS: ToolDef[] = [
     },
   },
 ];
+
+/** add_drawing_note's "lines", "hatch_at" and "image": shapes and pictures on the sheet (see drawing/sheetSketch.ts, sheetImage.ts). */
+async function sheetSketchNote(s: Session, a: Record<string, unknown>, d: Drawing, pageId: string) {
+  const page = pageOf(d, pageId);
+  const [W, H] = SHEETS[page.sheet];
+  const point = (v: unknown, where: string): P2 => {
+    if (!Array.isArray(v) || v.length !== 2) throw new InputError(`${where} should be [x, y] in sheet mm from the paper's bottom-left corner, e.g. [20, 40].`);
+    const p: P2 = [Math.round(amount(v[0], `${where}[0]`, s.scope()).value * 1000) / 1000, Math.round(amount(v[1], `${where}[1]`, s.scope()).value * 1000) / 1000];
+    if (p[0] < -1 || p[0] > W + 1 || p[1] < -1 || p[1] > H + 1) throw new InputError(`${where} (${p.join(", ")}) is off the paper: ${page.sheet} is ${W} × ${H} mm.`);
+    return p;
+  };
+  const added: DrawingNote[] = [];
+  const said: string[] = [];
+  if (a.lines !== undefined) {
+    const weight = a.weight === undefined ? undefined : amount(a.weight, "weight", s.scope()).value;
+    if (weight !== undefined && !(weight > 0 && weight <= 2)) throw new InputError("weight is the line's width on paper in mm, e.g. 0.35 (0.18 to 0.7 are usual).");
+    const dashed = a.dashed === undefined ? false : bool(a.dashed, "dashed");
+    const closed = a.closed === undefined ? false : bool(a.closed, "closed");
+    const runs = list(a.lines, "lines");
+    // (A single line given as a plain list of points is taken as one.)
+    const many = runs.every((r) => Array.isArray(r) && r.every((q) => Array.isArray(q)));
+    for (const [i, run] of (many ? runs : [runs]).entries()) {
+      const pts = list(run, `lines[${i}]`).map((q, k) => point(q, `lines[${i}][${k}]`));
+      if (pts.length < 2) throw new InputError(`lines[${i}] needs at least two points.`);
+      const kind = pts.length === 2 && !closed ? "line" : "polyline";
+      const note = sketchNote(newId("nt"), kind, pts, { ...(weight !== undefined ? { weight } : {}), dashed }, closed);
+      if (!note) throw new InputError(`lines[${i}] has no length (its points are all in one place).`);
+      added.push(note);
+    }
+    said.push(`${added.length} line${added.length === 1 ? "" : "s"}`);
+  }
+  if (a.hatch_at !== undefined) {
+    const at = point(a.hatch_at, "hatch_at");
+    // (Lines added in the same call count.)
+    const sh = await sheetOf(s, changePage(d, pageId, (p) => added.reduce(putNote, p)), pageId);
+    const loops = hatchRegion(at, hatchSources(sh.layout.prims));
+    if (!loops) throw new InputError(`hatch_at (${at.join(", ")}) isn't inside a closed area. Point inside a view's outline, or close the area off with "lines" first.`);
+    added.push(hatchNote(newId("nt"), loops));
+    said.push("a hatched area");
+  }
+  if (a.image !== undefined) {
+    const folder = needFolder(s);
+    const path = folder.pathFor(text(a.image, "image"), [".png", ".jpg", ".jpeg"], "picture");
+    const pic = pictureForSheet(folder.readBytes(path, 20), text(a.image, "image"));
+    const width = a.width === undefined ? Math.min(NEW_IMAGE_WIDTH, W / 2) : amount(a.width, "width", s.scope()).value;
+    if (!(width >= LEAST_IMAGE_SIZE && width <= W)) throw new InputError(`width should be between ${LEAST_IMAGE_SIZE} and ${W} mm.`);
+    const at = a.at === undefined ? ([20, H - 20] as P2) : point(a.at, "at");
+    const note = imageNote(newId("nt"), at, pic.src, pic.px, width);
+    added.push(note);
+    said.push(`a picture ${note.image!.w} × ${note.image!.h} mm (${pic.px[0]} × ${pic.px[1]} pixels) at (${note.at.join(", ")})`);
+  } else if (a.at !== undefined) throw new InputError('"at" places a picture or note; lines are placed by their own points.');
+  const changed = changePage(d, pageId, (p) => added.reduce(putNote, p));
+  const sh = await commitDrawing(s, updateDrawing(s.doc, d.id, () => changed), changed, pageId, "add it");
+  const n = (sh.page.notes ?? []).length;
+  const first = n - added.length + 1;
+  return say(`Added ${said.join(" and ")} (${added.length === 1 ? `N${n}` : `N${first}–N${n}`}).`, "Look at the sheet with view_drawing; delete_drawing_item removes them.");
+}

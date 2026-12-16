@@ -8,6 +8,8 @@ import { FIRST_PAGE, PAGE_FIELDS } from "./pages";
 import { ARROWABLE, FITTABLE } from "./dimensions";
 import { parseCrop } from "./crop";
 import { parseTable } from "./tables";
+import { parseSketch } from "./sheetSketch";
+import { parseImage } from "./sheetImage";
 import type { TitleField } from "../model/types";
 
 const drawingsOf = (doc: JuraCADDocument) => doc.drawings ?? [];
@@ -387,6 +389,13 @@ export function parseDrawings(raw: unknown): Drawing[] {
         const table = symbol ? null : parseTable(n.table);
         const cl = n.cutList && typeof n.cutList === "object" ? (n.cutList as Record<string, unknown>) : null;
         const cutList = cl ? (typeof cl.studio === "string" ? { studio: cl.studio } : {}) : null;
+        // (A sketch shape or a picture is a note of its own kind: one that can't be read is dropped, not shown as empty text.)
+        if (n.sketch !== undefined || n.image !== undefined) {
+          const sketch = n.sketch !== undefined ? parseSketch(n.sketch) : null;
+          const image = sketch || n.image === undefined ? null : parseImage(n.image);
+          if (!sketch && !image) return null;
+          return { id: n.id, at, text: "", ...(sketch ? { sketch } : {}), ...(image ? { image } : {}) };
+        }
         return { id: n.id, at, text: n.text.slice(0, 2000), ...(symbol ? { symbol } : {}), ...(leader ? { leader } : {}), ...(table ? { table } : {}), ...(cutList ? { cutList } : {}) };
       })
       .filter((x): x is DrawingNote => x !== null);

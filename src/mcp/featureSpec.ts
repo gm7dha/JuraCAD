@@ -31,6 +31,7 @@ import { NEW_DRAFT, withDraftDef } from "../model/draftDef";
 import { applyMeasured, MEASURED_KEYS } from "./measuredSpec";
 import { applyFrame, applyGusset, applyTrimFrame, FRAME_KEYS, GUSSET_KEYS, TRIM_KEYS } from "./frameSpec";
 import type { SketchData, SketchLine } from "../sketch/types";
+import { applySheet, SHEET_KEYS } from "./sheetSpec";
 
 /** The feature kinds Claude can add, by the name used in the tools. */
 export const FEATURE_KINDS = {
@@ -65,6 +66,13 @@ export const FEATURE_KINDS = {
   scale_part: "transform",
   measured_variable: "variable",
   wrap: "wrap",
+  sheet_metal: "sheetMetal",
+  flange: "flange",
+  hem: "hem",
+  tab: "tab",
+  bend: "bend",
+  jog: "jog",
+  corner_break: "cornerBreak",
 } as const satisfies Record<string, FeatureType>;
 export type FeatureKind = keyof typeof FEATURE_KINDS;
 export const KIND_OF: Partial<Record<FeatureType, FeatureKind>> = Object.fromEntries(Object.entries(FEATURE_KINDS).map(([k, v]) => [v, k as FeatureKind]));
@@ -104,6 +112,13 @@ export const KIND_KEYS: Record<FeatureKind, string[]> = {
   scale_part: ["part", "scale", "about", "copy"],
   measured_variable: MEASURED_KEYS,
   wrap: ["part", "face", "sketch", "areas", "faces", "faces_part", "makes", "depth", "round", "along", "turn", "flip"],
+  sheet_metal: [...SHEET_KEYS.sheet_metal],
+  flange: [...SHEET_KEYS.flange],
+  hem: [...SHEET_KEYS.hem],
+  tab: [...SHEET_KEYS.tab],
+  bend: [...SHEET_KEYS.bend],
+  jog: [...SHEET_KEYS.jog],
+  corner_break: [...SHEET_KEYS.corner_break],
 };
 
 /** Most copies in one direction of a pattern, and in all (bigger takes minutes to build). */
@@ -1274,6 +1289,16 @@ export function applyFeature(f: Feature, kind: FeatureKind, a: Obj, ctx: SpecCon
       }
       break;
     }
+
+    case "sheet_metal":
+    case "flange":
+    case "hem":
+    case "tab":
+    case "bend":
+    case "jog":
+    case "corner_break":
+      applySheet(f, kind, a, ctx);
+      break;
 
     case "boolean": {
       const b = { ...f.booleanDef! };

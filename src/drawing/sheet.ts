@@ -24,13 +24,17 @@ import { symbolPrims } from "./symbols";
 import { clipToCircle } from "./details";
 import { textWidth } from "./export";
 import { clipToOutline, cropKeeps, cropOutline, outlineBox } from "./crop";
+import { sketchPrims } from "./sheetSketch";
 
 /** "centre" is the long-and-short dashed line for centre lines and cutting planes. */
 export type LineStyle = "border" | "visible" | "hidden" | "thin" | "centre";
 
 export type Prim =
-  | { kind: "path"; points: number[]; closed?: boolean; fill?: boolean; style: LineStyle }
-  | { kind: "text"; x: number; y: number; text: string; size: number; anchor: "start" | "middle" | "end"; bold?: boolean; rotate?: number };
+  /** `width`: its own line width (mm) instead of its style's; `from`: drawn by a sheet sketch shape or its hatching (sheetSketch.ts). */
+  | { kind: "path"; points: number[]; closed?: boolean; fill?: boolean; style: LineStyle; width?: number; from?: "sketch" | "hatch" }
+  | { kind: "text"; x: number; y: number; text: string; size: number; anchor: "start" | "middle" | "end"; bold?: boolean; rotate?: number }
+  /** A picture (sheetImage.ts): its bottom-left corner and size (mm), and its PNG/JPEG data URL. */
+  | { kind: "image"; x: number; y: number; w: number; h: number; src: string };
 
 export const SHEETS: Record<SheetSize, [number, number]> = {
   A4: [297, 210],
@@ -119,8 +123,8 @@ export interface SheetLayout {
   ownTooBig?: boolean;
   views: PlacedView[];
   dims: PlacedDim[];
-  /** Notes: where each one's text sits (sheet mm), for picking and dragging. */
-  notes: { id: string; box: [number, number, number, number] }[];
+  /** Notes: where each one's text sits (sheet mm), for picking and dragging; sketch shapes also their lines (x, y, x, y…; `fill` for a hatched region's outline). */
+  notes: { id: string; box: [number, number, number, number]; lines?: number[][]; fill?: boolean }[];
   /** The hole table's outline (sheet mm: x0, y0, x1, y1), for dragging; and true when it's taller than the room for it. */
   holeTable?: { box: [number, number, number, number]; tall: boolean };
   /** The bend table's outline and whether it's too tall, as holeTable's. */
@@ -596,6 +600,7 @@ function dimPoints(l: SheetLayout, from: number, to: number): [number, number][]
       for (let i = 0; i + 1 < p.points.length; i += 2) out.push([p.points[i], p.points[i + 1]]);
       continue;
     }
+    if (p.kind === "image") continue;
     const w = textWidth(p.text, p.size);
     const x0 = p.anchor === "middle" ? -w / 2 : p.anchor === "end" ? -w : 0;
     const a = ((p.rotate ?? 0) * Math.PI) / 180;
@@ -946,6 +951,18 @@ function layoutAt(drawing: Drawing, projections: Projections, info: SheetInfo, s
       const drawn = tablePrims(note.at, note.table);
       prims.push(...drawn.prims);
       notes.push({ id: note.id, box: drawn.box });
+      continue;
+    }
+    if (note.sketch) {
+      const drawn = sketchPrims(note.at, note.sketch);
+      prims.push(...drawn.prims);
+      notes.push({ id: note.id, box: drawn.box, lines: drawn.lines, ...(note.sketch.kind === "hatch" ? { fill: true } : {}) });
+      continue;
+    }
+    if (note.image) {
+      const { w, h, src } = note.image;
+      prims.push({ kind: "image", x: note.at[0], y: note.at[1] - h, w, h, src });
+      notes.push({ id: note.id, box: [note.at[0], note.at[1] - h, note.at[0] + w, note.at[1]] });
       continue;
     }
     if (note.symbol) {

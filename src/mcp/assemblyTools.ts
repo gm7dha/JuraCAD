@@ -881,15 +881,27 @@ function boxesInWith(s: Session, asm: Assembly, solved: SolveResult, doc: JuraCA
 }
 
 /** Export an assembly's parts in their places (export_model with "assembly"). */
-export async function exportAssemblyBytes(s: Session, asm: Assembly, format: "stl" | "3mf" | "step"): Promise<{ bytes: Uint8Array; count: number; notes: string[] }> {
+export async function exportAssemblyBytes(s: Session, asm: Assembly, format: "stl" | "3mf" | "step" | "obj" | "glb", mtlName = "model.mtl"): Promise<{ bytes: Uint8Array; count: number; notes: string[]; mtl?: Uint8Array }> {
   await s.buildAllAsync();
   const solved = solve(s, asm);
   const instances = instancesForKernel(asm, builtParts(s), assembliesOf(s.doc), solved);
   if (!instances.length) throw new InputError(`${asm.name} has nothing in it to export yet. Insert parts with insert_into_assembly.`);
   await s.checkpoint();
   const notes: string[] = [];
+  let mtl = undefined as Uint8Array | undefined;
   const bytes = await s.withWholeEngine(async (e) => {
     const said = (r: { cutNotes?: string[] }) => notes.push(...(r.cutNotes ?? []).map((n) => `PROBLEM (assembly feature): ${n}`));
+    if (format === "obj") {
+      const r = e.exportObj([], "normal", `${s.doc.name} ${asm.name}`, mtlName, exportColours(s.doc), s.doc.finishes ?? {}, instances, faceColoursForExport(s.doc));
+      said(r);
+      mtl = new TextEncoder().encode(r.mtl);
+      return new TextEncoder().encode(r.obj);
+    }
+    if (format === "glb") {
+      const r = e.exportGlb([], "normal", `${s.doc.name} ${asm.name}`, exportColours(s.doc), s.doc.finishes ?? {}, instances, faceColoursForExport(s.doc));
+      said(r);
+      return new Uint8Array(r.data);
+    }
     if (format === "stl") {
       const r = e.exportStl([], "normal", instances);
       said(r);
@@ -910,5 +922,5 @@ export async function exportAssemblyBytes(s: Session, asm: Assembly, format: "st
     said(r);
     return new Uint8Array(r.step);
   });
-  return { bytes, count: instances.length, notes };
+  return { bytes, count: instances.length, notes, ...(mtl ? { mtl } : {}) };
 }
