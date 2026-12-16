@@ -78,6 +78,8 @@ import { fromRel, sectionGeometry, type BreakOutRequest, type SectionRequest } f
 import { dropCoveredHidden } from "../drawing/hidden";
 import type { ViewKind } from "../model/types";
 import { write3mf } from "../geometry/threeMf";
+import { writeGlb, writeObj, type ExportMesh, type ExportLook } from "../geometry/meshExport";
+import { finishOf } from "../model/finishes";
 import { writeFilament3mf, type PaintedPart } from "../geometry/filament3mf";
 import { resolveFaceColours, type FaceColour } from "../model/faceColours";
 import { analysePrint, type PrintMesh } from "./printAnalysis";
@@ -9508,6 +9510,52 @@ export class GeometryEngine {
     const data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
     return { data, triangleCount: meshes.reduce((n, m) => n + m.triangles.length / 3, 0), ...this.notesOf(instances) };
     });
+  }
+
+  /**
+   * The chosen parts (or an assembly's placed copies) as meshes with their colour, finish and face colours, at the
+   * same quality STL/3MF use — for OBJ and glTF export.
+   */
+  private exportMeshes(partIds: string[], quality: MeshQuality, colours: Record<string, string>, finishes: Record<string, string>, instances?: InstanceInput[], faces?: FilamentColours): { meshes: ExportMesh[]; lost: number } {
+    this.ensureShown();
+    const tol = MESH_TOLERANCES[quality];
+    return this.withChosen(partIds, instances, (chosen) => {
+      let lost = 0;
+      const meshes = chosen.map((p): ExportMesh => {
+        const part = this.basePartOf(p.id);
+        const base = part?.id ?? p.id;
+        const m = p.shape.mesh(tol);
+        const f = finishOf(finishes[p.id] ?? finishes[base]);
+        const look: ExportLook = { name: f.id, roughness: f.roughness, metalness: f.metalness, opacity: f.opacity, clearcoat: f.clearcoat, clearcoatRoughness: f.clearcoatRoughness, shininess: f.shininess };
+        const list = faces?.faceAppearance[base] ?? [];
+        const painting = list.length && part ? this.facePainting(part.shape, p.shape, m.faceGroups, m.triangles.length / 3, list) : null;
+        if (painting) lost += painting.lost;
+        return {
+          name: p.name,
+          vertices: m.vertices,
+          triangles: m.triangles,
+          colour: colours[p.id] ?? colours[base] ?? DEFAULT_PART_COLOUR,
+          look,
+          ...(painting && painting.filaments.length ? { paint: painting.paint, faceColours: painting.filaments.map((x) => x.colour) } : {}),
+        };
+      });
+      return { meshes, lost };
+    });
+  }
+
+  /** An OBJ file and its MTL (each part's colour and finish; face colours as materials of their own). `mtlName` = the MTL's file name. */
+  exportObj(partIds: string[], quality: MeshQuality, title: string, mtlName: string, colours: Record<string, string> = {}, finishes: Record<string, string> = {}, instances?: InstanceInput[], faces?: FilamentColours): { obj: string; mtl: string; triangleCount: number; lostFaces?: number; cutNotes?: string[] } {
+    const { meshes, lost } = this.exportMeshes(partIds, quality, colours, finishes, instances, faces);
+    const r = writeObj(meshes, title, mtlName);
+    return { ...r, ...(lost ? { lostFaces: lost } : {}), ...this.notesOf(instances) };
+  }
+
+  /** A glTF binary (.glb): each part a mesh, colours and finishes as PBR materials. */
+  exportGlb(partIds: string[], quality: MeshQuality, title: string, colours: Record<string, string> = {}, finishes: Record<string, string> = {}, instances?: InstanceInput[], faces?: FilamentColours): { data: ArrayBuffer; triangleCount: number; lostFaces?: number; cutNotes?: string[] } {
+    const { meshes, lost } = this.exportMeshes(partIds, quality, colours, finishes, instances, faces);
+    const r = writeGlb(meshes, title);
+    const data = r.data.buffer.slice(r.data.byteOffset, r.data.byteOffset + r.data.byteLength) as ArrayBuffer;
+    return { data, triangleCount: r.triangleCount, ...(lost ? { lostFaces: lost } : {}), ...this.notesOf(instances) };
   }
 
   /** The built part a chosen item is (an assembly copy's id is its part's, maybe with "@<configuration>"). */

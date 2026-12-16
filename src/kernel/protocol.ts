@@ -343,6 +343,23 @@ export interface FilamentColours {
   partSpools?: Record<string, string>;
 }
 
+/** OBJ export: the .obj text and its .mtl (colours/finishes as materials). */
+export interface ObjResult {
+  obj: string;
+  mtl: string;
+  triangleCount: number;
+  lostFaces?: number;
+  cutNotes?: string[];
+}
+
+/** glTF binary export (.glb contents). */
+export interface GlbResult {
+  data: ArrayBuffer;
+  triangleCount: number;
+  lostFaces?: number;
+  cutNotes?: string[];
+}
+
 export interface ThreeMfResult {
   /** An assembly's features that couldn't be made or couldn't cut, in plain words (see InstanceInput.cuts). */
   cutNotes?: string[];
@@ -401,6 +418,8 @@ export type KernelRequest =
   | { type: "deleteFaceBlockers"; features: Feature[]; featureId: string; variables: Record<string, number> }
   | { type: "sketchCandidates"; studioId: string; sketchId: string; known?: number }
   | { type: "export3mf"; partIds: string[]; quality: MeshQuality; title: string; colours?: Record<string, string>; instances?: InstanceInput[]; faces?: FilamentColours }
+  | { type: "exportObj"; partIds: string[]; quality: MeshQuality; title: string; mtlName: string; colours?: Record<string, string>; finishes?: Record<string, string>; instances?: InstanceInput[]; faces?: FilamentColours }
+  | { type: "exportGlb"; partIds: string[]; quality: MeshQuality; title: string; colours?: Record<string, string>; finishes?: Record<string, string>; instances?: InstanceInput[]; faces?: FilamentColours }
   | { type: "printCheck"; parts: PrintCheckPart[]; settings: PrintCheckSettings }
   | { type: "exportPrint3mf"; parts: PrintCheckPart[]; bed: [number, number]; gap: number; quality: MeshQuality; title: string; colours?: Record<string, string>; faces?: FilamentColours };
 
@@ -418,6 +437,8 @@ export type KernelResponseBody =
   | { type: "deleteFaceBlockers"; result: DeleteFaceBlockers }
   | { type: "sketchCandidates"; result: { version: number; list?: RefEdge[] } | null }
   | { type: "export3mf"; result: ThreeMfResult }
+  | { type: "exportObj"; result: ObjResult }
+  | { type: "exportGlb"; result: GlbResult }
   | { type: "printCheck"; result: PrintPartResult[] }
   | { type: "exportPrint3mf"; result: PrintExportResult }
   | { type: "clashes"; result: ContactMeasure[] }

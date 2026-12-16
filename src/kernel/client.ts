@@ -5,7 +5,7 @@ import type { Feature, MeshQuality, ViewKind } from "../model/types";
 import type { BreakOutRequest, SectionRequest } from "../drawing/sections";
 import type { PrintPartResult } from "../model/printCheck";
 import type { LaserOutline, LaserSource } from "../laser/sources";
-import type { AssemblyCutsResult, CheckResult, ContactMeasure, DeleteFaceBlockers, ExportResult, FilamentColours, InstanceInput, Measurement, PartMesh, PrintCheckPart, PrintCheckSettings, PrintExportResult, StepResult, StepTree, StudioInput, ThreeMfResult, ViewProjection, FromWorker, KernelRequest, KernelResponseBody, RebuildResult, ToWorker } from "./protocol";
+import type { AssemblyCutsResult, CheckResult, ContactMeasure, DeleteFaceBlockers, ExportResult, FilamentColours, InstanceInput, Measurement, PartMesh, PrintCheckPart, PrintCheckSettings, PrintExportResult, StepResult, StepTree, StudioInput, ThreeMfResult, ObjResult, GlbResult, ViewProjection, FromWorker, KernelRequest, KernelResponseBody, RebuildResult, ToWorker } from "./protocol";
 import { NO_REBUILD_CACHE } from "./protocol";
 import { STOPPED_CALL } from "./engineCrash";
 
@@ -143,6 +143,14 @@ export class KernelClient {
 
   export3mf(partIds: string[], quality: MeshQuality, title: string, colours?: Record<string, string>, instances?: InstanceInput[], faces?: FilamentColours): Promise<ThreeMfResult> {
     return this.send({ type: "export3mf", partIds, quality, title, colours, instances, ...(faces ? { faces } : {}) }).then((body) => body.result as ThreeMfResult);
+  }
+
+  exportObj(partIds: string[], quality: MeshQuality, title: string, mtlName: string, colours?: Record<string, string>, finishes?: Record<string, string>, instances?: InstanceInput[], faces?: FilamentColours): Promise<ObjResult> {
+    return this.send({ type: "exportObj", partIds, quality, title, mtlName, colours, finishes, instances, ...(faces ? { faces } : {}) }).then((body) => body.result as ObjResult);
+  }
+
+  exportGlb(partIds: string[], quality: MeshQuality, title: string, colours?: Record<string, string>, finishes?: Record<string, string>, instances?: InstanceInput[], faces?: FilamentColours): Promise<GlbResult> {
+    return this.send({ type: "exportGlb", partIds, quality, title, colours, finishes, instances, ...(faces ? { faces } : {}) }).then((body) => body.result as GlbResult);
   }
 
   /** 3D-print check of parts, each with its own "down" onto the bed. */

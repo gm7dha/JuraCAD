@@ -809,7 +809,13 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   or edited) connect.ts builds `convertPreview`: the features before it, then it with `sheetConvertCheck` (engine copy only,
   never saved) — checked, errors/notes shown, but the part left as it was, so its faces and edges stay clickable (the smoke
   test clicks a shelled box's five walls one by one, then a rip). Starting Sheet metal with flat faces of a solid, non-sheet part
-  selected opens it in this mode. Not in the Claude extension (it has no sheet metal tools yet).
+  selected opens it in this mode. Claude (`src/mcp/sheetSpec.ts`, add_feature kinds via featureSpec's switch): `sheet_metal` (sketch
+  + thickness/depth/bend_radius/k_factor/flip, or `from_part` + `walls` (faces, first stays flat) + `rips` (edges) + rip_gap/
+  metal_outside → `sheetConvert` + picks walls-then-rips), `flange` (edges on the latest sheet part, length/angle/down/position/
+  inset/relief/corner_relief/close_corners/mitre_corners), `hem` (hem_type/folded_flat/alignment/under → `hemDef`), `tab`,
+  `bend`/`jog` (a sketched line; down/keep_other_side), `corner_break` (style cut_off = `breakStyle` "chamfer"); `sheetSummary`
+  for summaries; describe_design adds `sheetLine` (thickness, K, each bend with its allowance, flat-pattern size) to sheet parts;
+  export_for_laser's flat_pattern was already there. Tests: tests/mcpSheetMetal (bracket flat = 60 + 2·(allowance + 20 − (R+T))).
 - Sweep: `src/kernel/sweep.ts`. Twist (the "twist" box, degrees; + = anticlockwise seen from the path's end looking back)
   winds a guide curve round the path on a rotation-minimising frame (`twistGuide`) and gives it to OCCT's pipe shell as an
   auxiliary spine; at most `MAX_TWIST` (3600°) either way. `sweepControl.lockOrientation` ("Keep profile orientation") uses a fixed
@@ -1956,6 +1962,15 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   "Error creating WebGL context." is replaced). A see-through finish stays see-through when hovered/selected (`seeThroughHighlight`).
   The print layout 3MF (PrintPanel) gets plain #RRGGBB colours (slicers); only Export's 3MF/STEP carry see-through.
   The smoke test decodes the saved PNG (`pngPixels`, zlib) and checks transparent corners and solid pixels in the middle.
+- OBJ and glTF export (Export dialog, Claude's export_model "obj"/"glb"): pure `src/geometry/meshExport.ts` — `planMeshes` (each
+  part welded, triangles grouped by material = colour + finish (+ alpha); face colours from the engine's `facePainting` are
+  materials of their own), `writeObj` (mm, Z up like STL; `o` per part, `usemtl` per material; MTL Kd sRGB, d, Pr/Pm),
+  `writeGlb` (glTF 2.0 binary: a root node scaled 0.001 and turned −90° about X, numbers stored in mm Z-up; a mesh per part, a
+  primitive per material, POSITION min/max, uint32 indices, no normals = flat shading; PBR baseColor in linear light, metallic/
+  roughness from `FINISHES`, BLEND + doubleSided when see-through, KHR_materials_clearcoat), `readGlb` (tests). Engine
+  `exportObj`/`exportGlb` over `exportMeshes` (same tolerances as STL/3MF, assembly copies placed; worker requests
+  "exportObj"/"exportGlb"). The dialog saves OBJ as a .zip of the .obj + .mtl (`zipStored`); Claude writes the .mtl beside the
+  .obj. Tests: meshExport (pure), mcpMeshExport (real OCCT; an assembly's two copies 40 mm apart); the smoke test checks both.
 - Touch screens (iPad, Android tablets, Apple Pencil), as in Onshape's tablet app. The mouse never takes these paths, so mouse
   behaviour is unchanged. Gestures are pure in `src/viewport/gestures.ts` (`GestureTracker`: pointers in with times, actions out —
   tap (count 2 = double-tap), dragStart/drag/dragEnd, longPress/holdDrag/holdEnd, pinchStart/pan/zoom/pinchEnd, and `cancel` when a
