@@ -14,6 +14,7 @@ import { solveWithParts } from "../assembly/mates";
 import { stepTree } from "../assembly/stepTree";
 import { cutsInsideSubAssemblies, FLAT_STEP_NOTE } from "../assembly/placed";
 import { exportColours } from "../model/finishes";
+import { zipStored } from "../geometry/threeMf";
 import { faceColoursForExport, filamentsFor, filamentsNote, lostFacesNote } from "../model/faceColours";
 
 const QUALITY: { value: MeshQuality; label: string; hint: string }[] = [
@@ -22,7 +23,7 @@ const QUALITY: { value: MeshQuality; label: string; hint: string }[] = [
   { value: "fine", label: "Fine", hint: "Smoothest curves, larger file" },
 ];
 
-export type ExportFormat = "step" | "stl" | "3mf";
+export type ExportFormat = "step" | "stl" | "3mf" | "obj" | "glb";
 
 const FORMATS: { value: ExportFormat; label: string; hint: string }[] = [
   {
@@ -39,6 +40,16 @@ const FORMATS: { value: ExportFormat; label: string; hint: string }[] = [
     value: "3mf",
     label: "3MF (.3mf)",
     hint: "Triangles too, but tidier: keeps part names and is preferred by modern slicers (Bambu, Prusa, Cura).",
+  },
+  {
+    value: "obj",
+    label: "OBJ (.obj + .mtl)",
+    hint: "Triangles with each part's colour, for Blender and other 3D programs. Saved as a .zip holding the .obj and its .mtl colour file.",
+  },
+  {
+    value: "glb",
+    label: "glTF (.glb)",
+    hint: "One file with colours and finishes (shiny, metal, see-through) — for web viewers, AR, games and rendering.",
   },
 ];
 
@@ -98,6 +109,18 @@ export function ExportDialog() {
         downloadFile(data, name, "model/3mf");
         const colourNote = filaments ? `. ${filamentsNote(filaments)}${lostFaces ? ` ${lostFacesNote(lostFaces)}` : ""}` : "";
         showToast(`Saved ${name} (${triangleCount.toLocaleString()} triangles)${colourNote}${cutNotes?.length ? `. Problem: ${cutNotes.join(" ")}` : ""}`, cutNotes?.length ? "error" : "success");
+      } else if (format === "obj") {
+        const base = safeFileName(fileName, "juracad");
+        const { obj, mtl, triangleCount, cutNotes } = await getKernel().exportObj(partIds, quality, doc.name, `${base}.mtl`, exportColours(doc), doc.finishes ?? {}, chosenInstances, faceColours);
+        const zip = zipStored([{ name: `${base}.obj`, data: obj }, { name: `${base}.mtl`, data: mtl }]);
+        const name = `${base}.zip`;
+        downloadFile(zip.buffer.slice(zip.byteOffset, zip.byteOffset + zip.byteLength) as ArrayBuffer, name, "application/zip");
+        showToast(`Saved ${name} (${base}.obj and ${base}.mtl, ${triangleCount.toLocaleString()} triangles)${cutNotes?.length ? `. Problem: ${cutNotes.join(" ")}` : ""}`, cutNotes?.length ? "error" : "success");
+      } else if (format === "glb") {
+        const { data, triangleCount, cutNotes } = await getKernel().exportGlb(partIds, quality, doc.name, exportColours(doc), doc.finishes ?? {}, chosenInstances, faceColours);
+        const name = `${safeFileName(fileName, "juracad")}.glb`;
+        downloadFile(data, name, "model/gltf-binary");
+        showToast(`Saved ${name} (${triangleCount.toLocaleString()} triangles)${cutNotes?.length ? `. Problem: ${cutNotes.join(" ")}` : ""}`, cutNotes?.length ? "error" : "success");
       } else {
         const { stl, triangleCount, cutNotes } = await getKernel().exportStl(partIds, quality, chosenInstances);
         const name = `${safeFileName(fileName, "juracad")}.stl`;
@@ -227,7 +250,7 @@ export function ExportDialog() {
         <label htmlFor="export-name">File name</label>
         <div className="param-input">
           <input id="export-name" value={fileName} onChange={(e) => setFileName(e.target.value)} disabled={working} />
-          <span className="unit">.{format}</span>
+          <span className="unit">.{format === "obj" ? "zip" : format}</span>
         </div>
       </div>
       <p className="muted small">

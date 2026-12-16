@@ -71,6 +71,15 @@ ctx.onmessage = (event) => {
           body = { type: "export3mf", result };
           break;
         }
+        case "exportObj":
+          body = { type: "exportObj", result: engine.exportObj(request.partIds, request.quality, request.title, request.mtlName, request.colours, request.finishes, request.instances, request.faces) };
+          break;
+        case "exportGlb": {
+          const result = engine.exportGlb(request.partIds, request.quality, request.title, request.colours, request.finishes, request.instances, request.faces);
+          transfer.push(result.data);
+          body = { type: "exportGlb", result };
+          break;
+        }
         case "printCheck": {
           const result = engine.printCheck(request.parts, request.settings);
           transfer.push(...printCheckTransfers(result));

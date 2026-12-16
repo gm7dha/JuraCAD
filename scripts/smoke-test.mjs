@@ -702,6 +702,31 @@ try {
     throw new Error(`the 3MF file doesn't look right (${mfDownload.suggestedFilename()})`);
   }
 
+  step = "exporting OBJ and glTF";
+  {
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    await page.getByRole("radio", { name: /OBJ/ }).check();
+    const objPromise = page.waitForEvent("download", { timeout: 60_000 });
+    await page.getByRole("button", { name: "Check & export" }).click();
+    const objDownload = await objPromise;
+    const objBytes = readFileSync(await objDownload.path());
+    // A zip holding the .obj and its .mtl.
+    if (objBytes[0] !== 0x50 || objBytes[1] !== 0x4b || !objDownload.suggestedFilename().endsWith(".zip")) throw new Error(`the OBJ download doesn't look right (${objDownload.suggestedFilename()})`);
+    const zipText = objBytes.toString("latin1");
+    if (!/\.obj/.test(zipText) || !/\.mtl/.test(zipText) || !/\nv [-\d.]+ [-\d.]+ [-\d.]+\n/.test(zipText) || !/newmtl /.test(zipText)) throw new Error("the OBJ zip is missing its .obj or .mtl");
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    await page.getByRole("radio", { name: /glTF/ }).check();
+    const glbPromise = page.waitForEvent("download", { timeout: 60_000 });
+    await page.getByRole("button", { name: "Check & export" }).click();
+    const glbDownload = await glbPromise;
+    const glb = readFileSync(await glbDownload.path());
+    if (!glbDownload.suggestedFilename().endsWith(".glb") || glb.toString("latin1", 0, 4) !== "glTF" || glb.readUInt32LE(4) !== 2 || glb.readUInt32LE(8) !== glb.length || glb.length < 500) {
+      throw new Error(`the glTF file doesn't look right (${glbDownload.suggestedFilename()}, ${glb.length} bytes)`);
+    }
+    const json = JSON.parse(glb.toString("utf8", 20, 20 + glb.readUInt32LE(12)));
+    if (!json.meshes?.length || !json.materials?.length) throw new Error("the glTF file has no meshes or materials");
+  }
+
   step = "colouring a face and exporting a multi-colour 3MF";
   {
     // Right-click the block's top face: "Colour this face…", PETG, a Bambu PETG HF colour.
