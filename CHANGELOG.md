@@ -8,6 +8,12 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.174 — Sketching and pictures on drawings
+- Draw lines, rectangles, circles, arcs and polylines straight onto a drawing sheet. They snap to the views' corners and middles and to each other, and line up level or upright (hold Shift for no snapping). Set each one's line weight and dashes; drag to move; Delete removes.
+- Hatch region: click inside any closed area on the sheet to fill it with section hatching (holes inside are left clear).
+- Insert image: put a PNG, JPEG or SVG (a company logo…) on a sheet; drag it and resize it by its corner (it keeps its shape). It's saved in the drawing and comes out in PDF and SVG files (DXF gets its outline). Drawing templates keep their logos.
+- Claude can draw lines, hatch areas and add a picture to a sheet too.
+
 ## v0.173 — OBJ and glTF export; sheet metal for Claude
 - Export now saves **OBJ** (with its colours in a .mtl file, both in a .zip) and **glTF (.glb)** with each part's colour and finish — metal, glossy and see-through parts look right in other programs. Parts and whole assemblies, at the quality you choose.
 - Claude can make sheet metal: a sheet from a sketch or from a hollowed part, flanges, hems, tabs, bends, jogs and corner breaks; it lists each sheet's bends and flat-pattern size, and can save the flat pattern for the laser.
