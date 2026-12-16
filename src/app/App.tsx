@@ -46,6 +46,7 @@ import { SectionPanel } from "./SectionPanel";
 import { PrintBedPanel } from "./PrintBedPanel";
 import { PrintPanel } from "./PrintPanel";
 import { LaserPanel } from "./LaserPanel";
+import { StrengthPanel } from "./StrengthPanel";
 import { openFile, openFromFile, saveToFile } from "./fileActions";
 import { SaveNameDialog } from "./SaveNameDialog";
 import { inPopup } from "./popupGuard";
@@ -449,6 +450,7 @@ export function App() {
               <PrintBedPanel />
               <PrintPanel />
               <LaserPanel />
+              <StrengthPanel />
             </>
           )}
         </main>

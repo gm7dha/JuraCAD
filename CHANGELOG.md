@@ -8,6 +8,12 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.175 — Strength check
+- New **Strength** tool (in the 3D print ▾ on the toolbar): hold faces still, push on others with a force (or a weight in kg) and see how far the part bends, the highest stress, and whether it's comfortably strong, close to its limit or likely to break.
+- The part is coloured by stress, or shown bent (exaggerated so you can see it), with a key, and a "Make it stronger" hint says where and what helps.
+- Materials from PLA to steel; printed plastics come with a reminder that prints are weaker between layers.
+- Runs in the background with a progress bar and Cancel. Nothing is saved in the design.
+
 ## v0.174 — Sketching and pictures on drawings
 - Draw lines, rectangles, circles, arcs and polylines straight onto a drawing sheet. They snap to the views' corners and middles and to each other, and line up level or upright (hold Shift for no snapping). Set each one's line weight and dashes; drag to move; Delete removes.
 - Hatch region: click inside any closed area on the sheet to fill it with section hatching (holes inside are left clear).

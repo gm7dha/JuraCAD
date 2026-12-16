@@ -282,6 +282,13 @@ export const Icons = {
       <path d="M4 20h16M7 20v-3h10v3" />
     </Svg>
   ),
+  Strength: (p: IconProps) => (
+    <Svg {...p}>
+      <path d="M3 4v10M3 8h11c3 0 5 1.5 6 4" />
+      <path d="M3 12h10c2.5 0 4 1 5 3" />
+      <path d="M19 15v5M17 18l2 2 2-2" />
+    </Svg>
+  ),
   Surface: (p: IconProps) => (
     <Svg {...p}>
       <path d="M3 17c4-6 8 2 12-4s4-6 6-4" />
