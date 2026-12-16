@@ -3428,6 +3428,33 @@ kbd {
   stroke-dasharray: 1 0.8;
 }
 
+/* Lines sketched on a drawing sheet: a wide invisible stroke along them to grab; shown blue when hovered or selected. */
+.drawing-sketch-handle {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: stroke;
+  cursor: move;
+}
+
+.drawing-sketch-handle.area {
+  fill: transparent;
+  pointer-events: all;
+}
+
+.drawing-sketch-handle:hover,
+.drawing-sketch-handle.selected {
+  stroke: rgba(31, 111, 209, 0.35);
+}
+
+.drawing-sketch-handle.area:hover,
+.drawing-sketch-handle.area.selected {
+  fill: rgba(31, 111, 209, 0.12);
+  stroke: none;
+}
+
 /* Mate relations (gears, rack and pinion, screws) in the assembly panel. */
 .relations h3 {
   display: flex;

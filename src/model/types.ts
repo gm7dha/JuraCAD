@@ -1159,6 +1159,39 @@ export interface DrawingNote {
   table?: string[][];
   /** A Cut list table of frame members instead of text, filled in afresh each time (`studio`: which Part Studio's; missing = the sheet's part's). See drawing/cutListTable.ts. */
   cutList?: { studio?: string };
+  /** A shape sketched on the sheet instead of text (its points are measured from `at`). See drawing/sheetSketch.ts. */
+  sketch?: SheetSketch;
+  /** A picture (a logo…) instead of text; `at` is its top-left corner. See drawing/sheetImage.ts. */
+  image?: SheetImage;
+}
+
+/**
+ * A shape drawn on a drawing sheet (Onshape's drawing sketch), sheet mm
+ * measured from its note's `at`: a line (pts: its ends), a rectangle (two
+ * opposite corners), a circle (`r` round `at`), a 3-point arc (start, a point
+ * on it, end), a polyline (its points; `closed`), or a hatched region (`loops`:
+ * its outline then any holes).
+ */
+export interface SheetSketch {
+  kind: "line" | "rect" | "circle" | "arc" | "polyline" | "hatch";
+  pts: [number, number][];
+  r?: number;
+  closed?: boolean;
+  /** Hatch: its outline and holes, and the hatching's spacing (mm) and angle (degrees; missing = 2.5 and 45). */
+  loops?: [number, number][][];
+  spacing?: number;
+  angle?: number;
+  /** Line weight on paper (mm; missing = 0.35). */
+  weight?: number;
+  dashed?: boolean;
+}
+
+/** A picture on a drawing sheet: a PNG or JPEG data URL, its size on paper (mm) and its pixel size. */
+export interface SheetImage {
+  src: string;
+  w: number;
+  h: number;
+  px: [number, number];
 }
 
 /** Geometric tolerance characteristics (GD&T). */

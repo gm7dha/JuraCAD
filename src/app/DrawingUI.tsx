@@ -41,6 +41,9 @@ import { Icons } from "./icons";
 import { ToolGroupButton } from "./ToolGroupButton";
 import { detectPlatform, shortcut } from "./platform";
 import { inPopup } from "./popupGuard";
+import { hatchNote, hatchRegion, hatchSources, pathSnapPoints, sketchKeyPoints, sketchNote, sketchPrims, snapSketch, type SketchSnap } from "../drawing/sheetSketch";
+import { resizedImage } from "../drawing/sheetImage";
+import { ImageNoteProperties, insertSheetImage, SketchNoteProperties, useSketchLook } from "./DrawingSketchPanel";
 
 
 /** What a drawing sheet can show: each Part Studio's parts, then the assemblies (sub-assemblies are assemblies too). */
@@ -433,6 +436,38 @@ export function DrawingToolbar() {
             onClick: () => useStore.getState().setDrawingTool(tool === t ? "select" : t),
           }))}
         />
+        <ToolGroupButton
+          id="drawing-sketch"
+          name="sketch"
+          items={[
+            ...(
+              [
+                ["sketchLine", "Line", <Icons.Line key="l" />, "Line — click its two ends on the sheet. Ends snap to the views' corners and middles and to other lines (Shift: no snapping); it lines up level or upright with the last point"],
+                ["sketchRect", "Rectangle", <Icons.Rectangle key="r" />, "Rectangle — click two opposite corners on the sheet"],
+                ["sketchCircle", "Circle", <Icons.Circle key="c" />, "Circle — click its centre, then a point on it"],
+                ["sketchArc", "Arc", <Icons.Arc key="a" />, "Arc — click where it starts, where it ends, then a point it passes through"],
+                ["sketchPolyline", "Polyline", <Icons.Polyline key="p" />, "Polyline — click point after point; click the first point again to close it, or the last one again (or Enter) to finish"],
+                ["hatch", "Hatch region", <Icons.HatchRegion key="h" />, "Hatch region — click inside a closed area (a view's outline, lines you drew, a box in the title block…) to fill it with section hatching"],
+              ] as const
+            ).map(([t, label, icon, title]) => ({
+              key: t,
+              label,
+              icon,
+              title,
+              active: tool === t,
+              onClick: () => useStore.getState().setDrawingTool(tool === t ? "select" : t),
+            })),
+            {
+              key: "image",
+              label: "Insert image",
+              icon: <Icons.Picture key="i" />,
+              title: "Insert image — put a picture (PNG, JPEG or SVG: a company logo for the title block…) on the sheet. Drag it to move it, drag its corner to resize it; it's saved in the drawing and in PDF and SVG files",
+              active: false,
+              onClick: () => insertSheetImage(changeShownPage),
+              divider: true,
+            },
+          ]}
+        />
         <ToolButton label="Table" icon={<Icons.Table />} onClick={() => pickCsvTable(changeShownPage)} title="Table from a CSV file — put a table (a parts list, a cut list, sizes…) saved from a spreadsheet on the sheet. Drag it to move it; Delete removes it" />
         <ToolButton label="Cut list" icon={<Icons.Table />} onClick={() => addCutListTable(changeShownPage)} title="Cut list — a table of the frame members' lengths (profile, length, end cuts, how many), from the sheet's Part Studio or assembly, kept up to date. Drag it to move it; Delete removes it" />
         <ToolButton label="Bend table" icon={<Icons.Table />} onClick={() => addBendTable(changeShownPage)} title="Bend table — label each bend line on the flat pattern view (B1, B2…) and list its direction, angle, inside radius, K-factor and bend allowance. Drag it to move it" />
@@ -503,6 +538,8 @@ function NoteProperties({ drawing, change }: { drawing: Drawing; change: (fn: (d
   const selected = useStore((s) => s.selectedDim);
   const note = drawing.notes?.find((n) => n.id === selected);
   if (!note) return null;
+  if (note.sketch) return <SketchNoteProperties note={{ ...note, sketch: note.sketch }} change={change} />;
+  if (note.image) return <ImageNoteProperties note={{ ...note, image: note.image }} change={change} />;
   if (note.cutList) return <CutListNoteProperties note={note} change={change} />;
   if (note.table) {
     const rows = note.table.length;
@@ -1722,6 +1759,13 @@ export function DrawingSheet({ drawing: whole }: { drawing: Drawing }) {
   const [shortStart, setShortStart] = useState<{ view: string; at: P2 } | null>(null);
   /** Crop tools: the view and the points clicked on it so far (view mm). */
   const [cropPts, setCropPts] = useState<{ view: string; pts: P2[] } | null>(null);
+  /** Sketch tools: the points clicked so far (sheet mm), and where the pointer would click now (snapped). */
+  const sketching = tool === "sketchLine" || tool === "sketchRect" || tool === "sketchCircle" || tool === "sketchArc" || tool === "sketchPolyline" || tool === "hatch";
+  const [sketchPts, setSketchPts] = useState<P2[]>([]);
+  const [sketchHover, setSketchHover] = useState<SketchSnap | null>(null);
+  const look = useSketchLook();
+  /** A picture's corner being dragged: its left edge and top, and the width it's going to. */
+  const [imgResize, setImgResize] = useState<{ id: string; left: number; w: number } | null>(null);
   const [cursor, setCursor] = useState<P2 | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [W, H] = SHEETS[drawing.sheet];
@@ -1741,6 +1785,8 @@ export function DrawingSheet({ drawing: whole }: { drawing: Drawing }) {
     setCropPts(null);
     setRun(null);
     setSelView(null);
+    setSketchPts([]);
+    setSketchHover(null);
   }, [tool, drawing.id, pageId]);
 
   // While a view or a dimension is dragged, show it where it's going.
@@ -1750,10 +1796,11 @@ export function DrawingSheet({ drawing: whole }: { drawing: Drawing }) {
     if (resize) d = { ...d, views: d.views.map((v) => (v.id === resize.viewId ? { ...v, scale: resize.scale } : v)) };
     if (dimDrag) d = { ...d, dimensions: d.dimensions?.map((x) => (x.id === dimDrag.id ? withDimPatch(x, dimDrag.patch) : x)) };
     if (noteDrag) d = { ...d, notes: d.notes?.map((x) => (x.id === noteDrag.id ? { ...x, at: noteDrag.at } : x)) };
+    if (imgResize) d = { ...d, notes: d.notes?.map((x) => (x.id === imgResize.id && x.image ? { ...x, image: resizedImage(x.image, imgResize.w) } : x)) };
     // While cropping, every view is shown whole (and found by its whole outline), so a crop can be drawn bigger.
     if ((tool === "crop" || tool === "cropShape") && d.views.some((v) => v.crop)) d = { ...d, views: d.views.map((v) => withoutCrop(v)) };
     return d;
-  }, [drawing, drag, resize, dimDrag, noteDrag, tool]);
+  }, [drawing, drag, resize, dimDrag, noteDrag, imgResize, tool]);
   const unit = useLengthUnit();
   const taps = useMemo(() => tapSizes(doc, drawing), [doc, drawing]);
   const ownInfo = useMemo<SheetInfo>(
@@ -1771,6 +1818,55 @@ export function DrawingSheet({ drawing: whole }: { drawing: Drawing }) {
     if (layout && projections && !drag && !dimDrag && !resize) shownSheet = { drawingId: drawing.id, pageId, layout, name: drawing.name, projections, info };
   }, [layout, projections, drag, dimDrag, resize, drawing.id, pageId, drawing.name, info]);
   const snaps = useMemo(() => (layout && projections && tool !== "select" ? snapsOf(layout, projections) : []), [layout, projections, tool]);
+  /** What sketch tools snap to: the views' corners, line ends and middles, circle centres, the border, and other sketch shapes' points. */
+  const sketchSnapPts = useMemo((): P2[] => {
+    if (!sketching || !layout) return [];
+    const paths = layout.prims.filter((p): p is Extract<Prim, { kind: "path" }> => p.kind === "path" && !p.fill && p.from !== "hatch" && (p.style === "visible" || p.style === "border"));
+    const own = (drawing.notes ?? []).flatMap((n) => (n.sketch ? sketchKeyPoints(n.sketch, n.at) : []));
+    const views = snaps.flatMap((x): P2[] => (x.kind === "point" || x.kind === "circle" ? [x.sheet] : []));
+    return [...pathSnapPoints(paths), ...views, ...own];
+  }, [sketching, layout, snaps, drawing.notes]);
+  /** Where a sketch click lands (snapped; the points clicked so far count too). */
+  const sketchSnap = (at: P2, free: boolean) => snapSketch(at, sketchPts.length ? [...sketchSnapPts, ...sketchPts] : sketchSnapPts, tolerance(), sketchPts[sketchPts.length - 1] ?? null, free);
+  /** A sketch shape from points clicked (an arc's are start, end, a point on it). */
+  const sketchFrom = (pts: P2[], closed = false): DrawingNote | null => {
+    const style = { weight: look.weight, dashed: look.dashed };
+    if (tool === "sketchArc") return pts.length >= 3 ? sketchNote(newId("nt"), "arc", [pts[0], pts[2], pts[1]], style) : sketchNote(newId("nt"), "line", pts, style);
+    const kind = tool === "sketchRect" ? "rect" : tool === "sketchCircle" ? "circle" : tool === "sketchPolyline" ? "polyline" : "line";
+    return sketchNote(newId("nt"), kind, pts, style, closed);
+  };
+  /** Finish the shape being drawn (a polyline: open, or closed). */
+  const finishSketch = (pts: P2[], closed = false) => {
+    setSketchPts([]);
+    const note = sketchFrom(pts, closed);
+    if (note) change((d) => putNote(d, note));
+  };
+  const sketchClick = (e: ReactPointerEvent<SVGSVGElement>) => {
+    const raw = toSheet(e);
+    if (tool === "hatch") {
+      if (!layout) return;
+      const loops = hatchRegion(raw, hatchSources(layout.prims));
+      if (!loops) {
+        useStore.getState().showToast("That isn't inside a closed area. Click inside a view's outline or a box, or close the area off with lines first.", "info");
+        return;
+      }
+      const note = hatchNote(newId("nt"), loops);
+      change((d) => putNote(d, note));
+      return;
+    }
+    const at = sketchSnap(raw, shiftHeld(e)).at;
+    const same = (a: P2 | undefined) => !!a && Math.hypot(a[0] - at[0], a[1] - at[1]) < 1e-6;
+    if (tool === "sketchPolyline") {
+      // The first point again closes it; the last one again finishes it.
+      if (sketchPts.length >= 3 && same(sketchPts[0])) return finishSketch(sketchPts, true);
+      if (sketchPts.length >= 2 && same(sketchPts[sketchPts.length - 1])) return finishSketch(sketchPts);
+      if (!same(sketchPts[sketchPts.length - 1])) setSketchPts([...sketchPts, at]);
+      return;
+    }
+    const pts = [...sketchPts, at];
+    if (pts.length < (tool === "sketchArc" ? 3 : 2)) return setSketchPts(pts);
+    finishSketch(pts);
+  };
 
   // Delete removes the selected dimension; Esc steps back.
   useEffect(() => {
@@ -1785,8 +1881,14 @@ export function DrawingSheet({ drawing: whole }: { drawing: Drawing }) {
         const ids = s.selectedDims;
         changeShownPage((d) => ids.reduce((acc, id) => removeNote(removeDimension(acc, id), id), d));
         s.selectDim(null);
+      } else if (e.key === "Enter" && tool === "sketchPolyline" && sketchPts.length >= 2) {
+        e.preventDefault();
+        finishSketch(sketchPts);
       } else if (e.key === "Escape") {
-        if (symbolStart) setSymbolStart(null);
+        if (sketchPts.length) {
+          if (tool === "sketchPolyline" && sketchPts.length >= 2) finishSketch(sketchPts);
+          else setSketchPts([]);
+        } else if (symbolStart) setSymbolStart(null);
         else if (cutStart) setCutStart(null);
         else if (detailStart) setDetailStart(null);
         else if (breakStart) setBreakStart(null);
@@ -1803,7 +1905,7 @@ export function DrawingSheet({ drawing: whole }: { drawing: Drawing }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [pending, cutStart, run, detailStart, breakStart, shortStart, symbolStart, selView, cropPts]);
+  }, [pending, cutStart, run, detailStart, breakStart, shortStart, symbolStart, selView, cropPts, sketchPts, tool, look]);
 
   const toSheet = (e: { clientX: number; clientY: number }): P2 => {
     const svg = svgRef.current;
@@ -2359,6 +2461,10 @@ export function DrawingSheet({ drawing: whole }: { drawing: Drawing }) {
     if (e.button !== 0) return;
     // An old version open to look at: nothing on the sheet can be added or moved.
     if (tool !== "select" && useStore.getState().refuseReadOnly()) return;
+    if (sketching) {
+      sketchClick(e);
+      return;
+    }
     if (tool === "note") {
       const at = toSheet(e);
       const id = newId("nt");
@@ -2398,6 +2504,11 @@ export function DrawingSheet({ drawing: whole }: { drawing: Drawing }) {
     }
     const here = toSheet(e);
     if (tool !== "select") setCursor(here);
+    if (sketching && tool !== "hatch") setSketchHover(sketchSnap(here, shiftHeld(e)));
+    if (imgResize) {
+      const w = Math.max(2, here[0] - imgResize.left);
+      if (Math.abs(w - imgResize.w) > 0.05) setImgResize({ ...imgResize, w });
+    }
     if (selBox) setSelBox({ ...selBox, to: here });
     if (drag) setDrag({ ...drag, at: [drag.from[0] + here[0] - drag.start[0], drag.from[1] + here[1] - drag.start[1]] });
     if (resize) {
@@ -2456,6 +2567,11 @@ export function DrawingSheet({ drawing: whole }: { drawing: Drawing }) {
         change((d) => ({ ...d, notes: d.notes?.map((x) => (x.id === id ? { ...x, at: [Math.round(at[0] * 10) / 10, Math.round(at[1] * 10) / 10] } : x)) }));
       }
     }
+    if (imgResize) {
+      const { id, w } = imgResize;
+      setImgResize(null);
+      change((d) => ({ ...d, notes: d.notes?.map((x) => (x.id === id && x.image && Math.abs(x.image.w - w) > 0.05 ? { ...x, image: resizedImage(x.image, Math.round(w * 10) / 10) } : x)) }));
+    }
     if (tableDrag) {
       const { at, from, which } = tableDrag;
       setTableDrag(null);
@@ -2493,6 +2609,29 @@ export function DrawingSheet({ drawing: whole }: { drawing: Drawing }) {
   else if (tool === "chamfer") message = "Click a chamfer's slanted edge to label it (e.g. 1 × 45°). Drag the label to move it.";
   else if (tool === "arcLength") message = "Click an arc to give the length round it. Drag the number to move it.";
   else if (tool === "note") message = "Click where the note goes (its top-left corner). Then type its text in the panel on the left.";
+  else if (tool === "hatch") message = "Click inside a closed area to fill it with hatching (a view's outline, lines you drew, a box on the sheet).";
+  else if (sketching) {
+    const n = sketchPts.length;
+    const snapHelp = " Points snap to corners, middles and other lines; hold Shift not to snap.";
+    message =
+      tool === "sketchLine"
+        ? (n ? "Click the line's other end." : "Click where the line starts.") + snapHelp
+        : tool === "sketchRect"
+          ? (n ? "Click the opposite corner." : "Click one corner of the rectangle.") + snapHelp
+          : tool === "sketchCircle"
+            ? n
+              ? "Click a point on the circle (sets its size)."
+              : "Click the circle's centre." + snapHelp
+            : tool === "sketchArc"
+              ? n === 0
+                ? "Click where the arc starts." + snapHelp
+                : n === 1
+                  ? "Click where the arc ends."
+                  : "Click a point the arc passes through (sets how much it bends)."
+              : n === 0
+                ? "Click the polyline's first point." + snapHelp
+                : "Click the next point. Click the first point again to close it, or the last again (or press Enter) to finish. Esc finishes too.";
+  }
   else if (linear) {
     const what = tool === "baseline" ? "each measured from it" : tool === "chain" ? "each measured from the one before" : "each labelled with its distance from it";
     message = run
@@ -2574,6 +2713,11 @@ export function DrawingSheet({ drawing: whole }: { drawing: Drawing }) {
   const cutFrom = cutStart ? viewAt(cutStart.view)?.(cutStart.at) : null;
   const preview = previewDim();
   const previewPrims = ((): Prim[] => {
+    if (sketching && tool !== "hatch" && sketchPts.length && sketchHover) {
+      const pts = [...sketchPts, sketchHover.at];
+      const note = sketchFrom(pts);
+      return note?.sketch ? sketchPrims(note.at, note.sketch).prims : [];
+    }
     if ((tool === "crop" || tool === "cropShape") && cropPts) {
       const at = viewAt(cropPts.view);
       if (!at) return [];
@@ -2610,11 +2754,12 @@ export function DrawingSheet({ drawing: whole }: { drawing: Drawing }) {
   const lost = new Set(layout?.dims.filter((d) => !d.found).map((d) => d.id));
 
   const renderPrim = (p: Prim, i: number, colour: string) => {
+    if (p.kind === "image") return <image key={i} href={p.src} x={p.x} y={H - p.y - p.h} width={p.w} height={p.h} preserveAspectRatio="none" />;
     if (p.kind === "path") {
       const st = LINE_STYLES[p.style];
       const pts = [];
       for (let k = 0; k < p.points.length; k += 2) pts.push(`${p.points[k]},${H - p.points[k + 1]}`);
-      const props = { points: pts.join(" "), fill: p.fill ? colour : "none", stroke: colour, strokeWidth: st.width, strokeDasharray: st.dash?.join(" "), strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+      const props = { points: pts.join(" "), fill: p.fill ? colour : "none", stroke: colour, strokeWidth: p.width ?? st.width, strokeDasharray: st.dash?.join(" "), strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
       return p.closed || p.fill ? <polygon key={i} {...props} /> : <polyline key={i} {...props} />;
     }
     return (
@@ -2699,29 +2844,77 @@ export function DrawingSheet({ drawing: whole }: { drawing: Drawing }) {
           </rect>
         )}
         {tool === "select" &&
-          layout?.notes.map((n) => (
-            <rect
-              key={n.id}
-              className={`drawing-note-handle${isSelected(n.id) ? " selected" : ""}`}
-              x={n.box[0] - 1}
-              y={H - n.box[3] - 1}
-              width={n.box[2] - n.box[0] + 2}
-              height={n.box[3] - n.box[1] + 2}
-              onPointerDown={(e) => {
-                if (e.button !== 0 || useStore.getState().refuseReadOnly()) return;
-                e.stopPropagation();
-                const st = useStore.getState();
-                setSelView(null);
-                if (addHeld(e)) return st.selectDims(toggled(st.selectedDims, n.id));
-                st.selectDim(n.id);
-                (e.target as Element).setPointerCapture(e.pointerId);
-                const note = drawing.notes?.find((x) => x.id === n.id);
-                if (note) setNoteDrag({ id: n.id, start: toSheet(e), from: note.at, at: note.at });
-              }}
-            >
-              <title>Drag to move this note; edit its text in the panel; Delete removes it</title>
-            </rect>
-          ))}
+          layout?.notes.map((n) => {
+            const onPointerDown = (e: ReactPointerEvent<SVGElement>) => {
+              if (e.button !== 0 || useStore.getState().refuseReadOnly()) return;
+              e.stopPropagation();
+              const st = useStore.getState();
+              setSelView(null);
+              if (addHeld(e)) return st.selectDims(toggled(st.selectedDims, n.id));
+              st.selectDim(n.id);
+              (e.target as Element).setPointerCapture(e.pointerId);
+              const note = drawing.notes?.find((x) => x.id === n.id);
+              if (note) setNoteDrag({ id: n.id, start: toSheet(e), from: note.at, at: note.at });
+            };
+            // Sketch shapes are grabbed along their lines (a hatched area anywhere inside), so ones close together can each be picked.
+            if (n.lines)
+              return (
+                <g key={n.id} data-sketch-note={n.id}>
+                  {n.lines.map((l, k) => {
+                    const points = l.map((v, j) => (j % 2 ? H - v : v)).join(" ");
+                    const cls = `drawing-sketch-handle${n.fill ? " area" : ""}${isSelected(n.id) ? " selected" : ""}`;
+                    return n.fill ? (
+                      <polygon key={k} className={cls} points={points} onPointerDown={onPointerDown}>
+                        <title>A hatched area — drag to move it; Delete removes it</title>
+                      </polygon>
+                    ) : (
+                      <polyline key={k} className={cls} points={points} onPointerDown={onPointerDown}>
+                        <title>Drag to move this line; set its weight in the panel; Delete removes it</title>
+                      </polyline>
+                    );
+                  })}
+                </g>
+              );
+            return (
+              <rect
+                key={n.id}
+                className={`drawing-note-handle${isSelected(n.id) ? " selected" : ""}`}
+                x={n.box[0] - 1}
+                y={H - n.box[3] - 1}
+                width={n.box[2] - n.box[0] + 2}
+                height={n.box[3] - n.box[1] + 2}
+                data-note={n.id}
+                onPointerDown={onPointerDown}
+              >
+                <title>Drag to move this note; edit its text in the panel; Delete removes it</title>
+              </rect>
+            );
+          })}
+        {tool === "select" &&
+          selectedDims.length === 1 &&
+          (() => {
+            const note = drawing.notes?.find((x) => x.id === selectedDims[0] && x.image);
+            const placed = note && layout?.notes.find((x) => x.id === note.id);
+            if (!note?.image || !placed || noteDrag) return null;
+            return (
+              <rect
+                className="drawing-view-resize"
+                x={placed.box[2] - 1.8}
+                y={H - placed.box[1] - 1.8}
+                width={3.6}
+                height={3.6}
+                data-testid="image-resize"
+                onPointerDown={(e) => {
+                  if (e.button !== 0 || useStore.getState().refuseReadOnly()) return;
+                  e.stopPropagation();
+                  (e.target as Element).setPointerCapture(e.pointerId);
+                  setImgResize({ id: note.id, left: note.at[0], w: note.image!.w });
+                }}
+              >
+                <title>Drag to make the picture bigger or smaller (it keeps its shape)</title>
+              </rect>
+            );
+          })()}
         {tool === "select" && layout?.holeTable && (
           <rect
             className="drawing-note-handle"
@@ -2825,6 +3018,9 @@ export function DrawingSheet({ drawing: whole }: { drawing: Drawing }) {
             );
           })}
         {previewPrims.map((p, i) => renderPrim(p, -1 - i, "#1f6fd1"))}
+        {sketching && sketchHover && sketchHover.kind === "point" && <circle cx={sketchHover.at[0]} cy={H - sketchHover.at[1]} r={1.2} className="drawing-snap" />}
+        {sketching &&
+          sketchPts.map((q, i) => <circle key={`sp${i}`} cx={q[0]} cy={H - q[1]} r={0.8} className="drawing-snap picked" />)}
         {firstMark?.point && <circle cx={firstMark.point[0]} cy={H - firstMark.point[1]} r={1.2} className="drawing-snap picked" />}
         {firstMark?.line && (
           <line x1={firstMark.line[0][0]} y1={H - firstMark.line[0][1]} x2={firstMark.line[1][0]} y2={H - firstMark.line[1][1]} className="drawing-snap-line picked" />

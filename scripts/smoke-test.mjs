@@ -2767,6 +2767,90 @@ try {
   const pdf = await pdfPromise;
   const pdfText = readFileSync(await pdf.path(), "latin1");
   if (!pdfText.startsWith("%PDF-1.4") || !pdfText.includes("(Smoke test) Tj")) throw new Error("the PDF doesn't look right");
+  step = "sketching on the drawing sheet and inserting a picture";
+  {
+    const notesNow = () => page.evaluate(() => window.juracadStore.getState().history.present.drawings[0].notes ?? []);
+    const before = (await notesNow()).length;
+    /** Screen point of sheet mm (y up). */
+    const onSheet = (x, y) =>
+      page.locator('[data-testid="drawing-sheet"]').evaluate(
+        (svg, c) => {
+          const H = svg.querySelector(".drawing-paper").getBBox().height;
+          const pt = svg.createSVGPoint();
+          pt.x = c.x;
+          pt.y = H - c.y;
+          const q = pt.matrixTransform(svg.getScreenCTM());
+          return { x: q.x, y: q.y };
+        },
+        { x, y },
+      );
+    await tool("Line");
+    const a = await onSheet(30, 60);
+    const b = await onSheet(70, 61);
+    await page.mouse.click(a.x, a.y);
+    await page.mouse.move(b.x, b.y, { steps: 3 });
+    await page.mouse.click(b.x, b.y);
+    await page.waitForFunction((n) => (window.juracadStore.getState().history.present.drawings[0].notes ?? []).length === n + 1, before, { timeout: 5_000 });
+    const line = (await notesNow()).at(-1);
+    // (It lined up level with its first point.)
+    if (line.sketch?.kind !== "line" || Math.abs(line.sketch.pts[1][1]) > 1e-9) throw new Error(`the sketched line isn't a level line: ${JSON.stringify(line.sketch)}`);
+    if (!(await page.locator('[data-testid="drawing-sheet"] polyline[stroke-width="0.35"]').count())) throw new Error("the sketched line isn't drawn");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    // Insert image: a tiny PNG made here.
+    const { deflateSync } = await import("node:zlib");
+    const crcT = Array.from({ length: 256 }, (_, n) => {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      return c >>> 0;
+    });
+    const crc = (buf) => {
+      let c = 0xffffffff;
+      for (const v of buf) c = crcT[(c ^ v) & 0xff] ^ (c >>> 8);
+      return (c ^ 0xffffffff) >>> 0;
+    };
+    const chunk = (type, data) => {
+      const out = Buffer.alloc(12 + data.length);
+      out.writeUInt32BE(data.length, 0);
+      out.write(type, 4, "latin1");
+      data.copy(out, 8);
+      out.writeUInt32BE(crc(out.subarray(4, 8 + data.length)), 8 + data.length);
+      return out;
+    };
+    const head = Buffer.alloc(13);
+    head.writeUInt32BE(20, 0);
+    head.writeUInt32BE(10, 4);
+    head[8] = 8;
+    head[9] = 2;
+    const raw = Buffer.alloc((20 * 3 + 1) * 10, 0);
+    for (let y = 0; y < 10; y++) for (let x = 0; x < 20; x++) raw[y * 61 + 1 + x * 3] = 220;
+    const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+    const picChooser = page.waitForEvent("filechooser", { timeout: 10_000 });
+    await tool("Insert image");
+    await (await picChooser).setFiles({ name: "logo.png", mimeType: "image/png", buffer: png });
+    await page.waitForFunction((n) => (window.juracadStore.getState().history.present.drawings[0].notes ?? []).length === n + 2, before, { timeout: 10_000 });
+    const pic = (await notesNow()).at(-1);
+    if (!pic.image || Math.abs(pic.image.h * 2 - pic.image.w) > 0.02) throw new Error(`the picture didn't keep its proportions: ${JSON.stringify({ ...pic.image, src: undefined })}`);
+    await page.waitForSelector('[data-testid="drawing-sheet"] image', { timeout: 5_000 });
+    // Its corner makes it bigger, keeping its shape.
+    const corner = await page.locator('[data-testid="image-resize"]').boundingBox();
+    await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(corner.x + corner.width / 2 + 10 * mm, corner.y + corner.height / 2, { steps: 4 });
+    await page.mouse.up();
+    await page.waitForFunction((w) => (window.juracadStore.getState().history.present.drawings[0].notes ?? []).at(-1).image.w > w + 5, pic.image.w, { timeout: 5_000 });
+    const picPdf = page.waitForEvent("download", { timeout: 30_000 });
+    await page.getByRole("button", { name: "PDF", exact: true }).click();
+    const picPdfText = readFileSync(await (await picPdf).path(), "latin1");
+    if (!picPdfText.includes("/Subtype /Image /Width 20 /Height 10") || !picPdfText.includes("/Im1 Do")) throw new Error("the PDF doesn't carry the picture");
+    await shot("drawingsketch");
+    // Undo the resize, the picture and the line.
+    for (let i = 0; i < 3; i++) await page.evaluate(() => window.juracadStore.getState().undo());
+    await page.waitForFunction((n) => (window.juracadStore.getState().history.present.drawings[0].notes ?? []).length === n, before, { timeout: 5_000 });
+    // (The picture was selected: let it go.)
+    await page.evaluate(() => window.juracadStore.getState().selectDim(null));
+  }
+
   step = "auto dimension";
   {
     await page.getByRole("button", { name: "Auto dimension", exact: true }).click();

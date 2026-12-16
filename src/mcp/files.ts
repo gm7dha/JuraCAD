@@ -65,6 +65,14 @@ export class DesignFolder {
     return readFileSync(path, "utf8");
   }
 
+  /** A file's bytes (a picture to put on a drawing…), refused past `mostMb`. */
+  readBytes(path: string, mostMb = 20): Uint8Array {
+    if (!existsSync(path)) throw new InputError(`There's no file called "${basename(path)}" in ${this.root}.`);
+    if (!statSync(path).isFile()) throw new InputError(`"${basename(path)}" isn't a file.`);
+    if (statSync(path).size > mostMb * 1024 * 1024) throw new InputError(`"${basename(path)}" is too big (over ${mostMb} MB).`);
+    return new Uint8Array(readFileSync(path));
+  }
+
   /** Write via a temporary file, so a failed save never leaves half a design. */
   write(path: string, data: string | Uint8Array): void {
     // A fresh, random name, created new ("wx" fails rather than follow anything already there).

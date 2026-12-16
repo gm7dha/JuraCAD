@@ -49,6 +49,8 @@ export function sheetPicture(prims: readonly Prim[], size: [number, number], wid
   const at = (x: number, y: number): [number, number] => [x * k, H - y * k];
   for (const p of prims) {
     if (p.kind === "path") drawPath(paper, p, at, k);
+    // (A picture is shown as its frame.)
+    else if (p.kind === "image") drawPath(paper, { kind: "path", points: [p.x, p.y, p.x + p.w, p.y, p.x + p.w, p.y + p.h, p.x, p.y + p.h], closed: true, style: "thin" }, at, k);
     else drawText(paper, p, at, k);
   }
   return { png: encodePng(W, H, paper.rgb), width: W, height: H, pxPerMm: k };
