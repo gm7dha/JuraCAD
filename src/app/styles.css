@@ -5447,3 +5447,45 @@ kbd {
   border-radius: 3px;
   border: 1px solid var(--line);
 }
+
+/* Mates in the 3D view (Onshape's): an icon of each mate's kind at its connector, on top of the parts. */
+.mate-icons {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 4;
+}
+.mate-icon {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--glass);
+  color: var(--accent);
+  pointer-events: auto;
+  cursor: pointer;
+  will-change: transform;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+.mate-icon:hover,
+.mate-icon.lit {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+.mate-icon.inactive {
+  opacity: 0.45;
+}
+.panel-section.mates .feature-row.lit {
+  background: var(--accent-soft);
+}
+.mate-dialog .mate-next-hint {
+  margin: 4px 0 0;
+}

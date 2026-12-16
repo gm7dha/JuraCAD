@@ -540,6 +540,25 @@ rule in a `<style>` element (`styleRules`; the XML reader keeps a style element'
   Fasten 1's parts and removes the mark. Connectors can sit at an edge's ends, halfway round,
   or where clicked (`MateConnector.spot`/`point`, `spotFrame`). UI in `src/app/AssemblyUI.tsx`; instances are drawn as
   copies of part meshes moved with `SceneManager.setPlacements`.
+  Mates in the view and quicker mating (Onshape's): pure `src/assembly/mateView.ts` — `mateIconPlaces` (each mate's icon at
+  its first connector — the other end's for the origin — as the solve places it; `keys` = leaf keys of its parts, `inactive`),
+  `spreadIcons` (icons within a size on screen put side by side), `draftAfterPick` (the store's pickMateConnector uses it) and
+  `previewDraft` (the mate if the face under the pointer were clicked: first end picked, second not, not Width; `forPreview`
+  drops `point` unless spot "clicked", so moving across a face doesn't re-solve), `snapTurn`/`fastenedPlacement`/`snapMate`
+  (Snap mode: a face-to-face Fasten between the face dropped on (a, spot "clicked") and the face dragged by (b), the quarter
+  turn keeping the dragged part's turn nearest), `isMated`. Session state `src/app/mateViewState.ts` (`useMateView`: showMates,
+  hoverMate, pickedMate, hoverConnector, snap). `src/app/MateIcons.tsx` (in App's assembly block; `.mate-icons` overlay placed
+  per frame by addFrameListener + worldToScreen; hidden when exploded; hover = hoverMate, click = pickedMate, double-click =
+  editMate; zoomGuard passes its wheels on); MateRow hover/click do the same; Viewport lights `mateKeys` via setListHover in
+  assemblies; Esc lets a picked mate go, Delete removes it. Live preview: SceneManager `onHover` → Viewport `hoverInView` →
+  hoverConnector → Viewport solves `withDraftMate(previewDraft(…))` and draws the copies that would move as ghosts
+  (`setGhosts(meshes, matrices)`, never picked — the parts stay put, so the click picks what was hovered; `ghostsShown` for the
+  smoke test). Accept in the dialog = `commitMateDraft(true)`: a new create draft of the same type starts (Esc ends);
+  `addMate` = putMate + settleSolved (one undo step). Snap (toolbar "Snap", "Show mates"): dragStart keeps the face pressed
+  (an edge press: the face behind it along the view, `faceAlong`), dragEnd's `snapDrop` = `faceAlong` past the dragged copy →
+  snapMate → addMate instead of commitDrag; mated copies drag as usual (toast). Tests: tests/mateView (pure + store: preview =
+  what Accept stores, tool kept ready, Snap one step); the smoke test hovers the second face (ghost shown), keeps Fasten 2
+  ready then Esc, toggles Show mates, and snaps Part 1 <1> onto Part 2 <1>'s top (Fasten 2, undone).
   Replace every copy (Onshape's all instances): `replaceEveryCopy(a, oldPartId, part)` = replaceInstancePart on each top-level copy
   of the part (pattern/Replicate copies follow their seeds), `copiesOfPart`; store `replaceInstancePart(id, part, every)`; the
   instance panel's "Change every copy (N)" tick (shown with ≥ 2 copies; also mends copies of a re-made part shown as "(missing part)").

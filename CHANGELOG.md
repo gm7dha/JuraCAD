@@ -8,6 +8,12 @@ designs that use newer tools won't open in an older version until those tools ar
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCAD/commits/main).
 
+## v0.172 — Mates you can see, and quicker mating
+- Every mate now shows as a small icon in the 3D view where it joins its parts; hover it to light up the parts, click to pick it, double-click to change it. "Show mates" in the assembly toolbar hides them.
+- While making a mate, the part is shown see-through where it would go as soon as you point at the second face.
+- After accepting a mate, the next one of the same kind is ready to pick — press Esc to finish.
+- New Snap mode: drag a part by a face onto another part's face and it's fastened there.
+
 ## v0.171 — Draft for moulds
 - Draft has a **Parting line** type: the part is split by a plane and both sides taper away from it, ready for a two-part mould.
 - **Tangent propagation** (on for new drafts): one side of a rounded box tapers the whole smooth ring.
